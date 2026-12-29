@@ -2170,7 +2170,7 @@
  },
  "refused: unknown option": {
   "refused": "fea.frame.input",
-  "message": "sizing has no option \"shape\": it takes groups, choices, only, fits, ends, limits, cases, by, pieces, search, every"
+  "message": "sizing has no option \"shape\": it takes groups, choices, only, fits, ends, limits, parts, cases, by, pieces, search, every"
  },
  "refused: no groups": {
   "refused": "fea.frame.input",

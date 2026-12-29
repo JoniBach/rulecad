@@ -146,7 +146,13 @@ const NODE_LOAD_KEYS = ['node', 'force', 'moment'],
 const FRAME_OPTIONS = ['shear'];
 const STATICS_OPTIONS = ['loads', 'gravity', 'masses', 'samples'],
   BUCKLING_OPTIONS = ['count', 'loads', 'gravity', 'masses'],
-  MODES_OPTIONS = ['count', 'masses'];
+  MODES_OPTIONS = ['count', 'masses'],
+  PART_OPTIONS = ['loads', 'gravity', 'masses'];
+// two buckling factors this close (as a share) are the same one: the solve itself settles no nearer than some millionths
+const SAME = 1e-6;
+// what rounding leaves of a load in a force it does not reach, as a share of the load (a few billionths, through the
+// stiffest springs a frame's joins have)
+const ROUNDING = 1e-8;
 
 // ---- one element, in its own axes: [u, v, w, θx, θy, θz] at a, then the same at b ----
 
@@ -405,8 +411,9 @@ const multiply = (P, x, y = new Float64Array(P.n)) => {
   return y;
 };
 // Cholesky, L Lᵀ, in the same rows. A pivot that all but vanishes is a freedom nothing holds: it is noted, held,
-// and the factorisation goes on, so every loose freedom is found in one pass.
-function factorise(P) {
+// and the factorisation goes on, so every loose freedom is found in one pass; but it stops, and gives null, at one that
+// is not in `known`, where that is given.
+function factorise(P, known) {
   const { n, first, start } = P,
     v = Float64Array.from(P.v),
     loose = [];
@@ -424,6 +431,7 @@ function factorise(P) {
     let d = a;
     for (let k = fi; k < i; k++) d -= v[ri + k] * v[ri + k];
     if (!(d > 1e-11 * a)) {
+      if (known && !known.includes(i)) return null;
       loose.push(i);
       d = Math.max(a, 1) * 1e20;
     }
@@ -1062,6 +1070,24 @@ const condensedLoad = (el, fb) => {
 };
 
 /**
+ * @typedef {object} FramePart loads solved once, to be added up with others (`combine`)
+ * @property {FrameLoad[]} [loads] none if left out: nothing is taken from the model
+ * @property {Vec3} [gravity] none if left out @property {Record<string, number>} [masses] none if left out
+ */
+/**
+ * @typedef {object} CombinedLoads load cases that are sums of parts, each sum as how many times it takes each part by
+ *   name: { weights: 1, push: -1 }
+ * @property {(sum: Record<string, number>, o?: { samples?: number }) => StaticResult} statics a sum's statics, from the
+ *   parts' solves added up: every figure is linear in the loads but the stress, which is read from the added forces.
+ *   Each figure is worked out when it is first read
+ * @property {(sums: Record<string, number>[], o?: { from?: number }) => null | { at: number, factors: number[],
+ *   modes: BucklingMode[], tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[],
+ *   solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its place in the list; the
+ *   first of those that come to the same), and its first factor, what buckling() gives for its loads; null where no
+ *   sum squeezes anything. solves: how many sums were solved for their factor; tests: how many tests of many at once
+ *   showed that the rest come to no less. from: the sum to try first (0), a good guess saving work
+ */
+/**
  * A frame, read, checked and factorised once, ready for its solves. What is wrong with the model is said here, by
  * name, before any solve: each refusal is an Error with a `code` ("fea.frame." then node, length, section, material,
  * axes, join, support, load, mass, input, unheld or mechanism; buckling adds compression, and sizing fit). A key the
@@ -1077,11 +1103,13 @@ const condensedLoad = (el, fb) => {
  *   rests?: { node: string, freedom: string }[] },
  *   modes: (o?: { count?: number, masses?: Record<string, number> }) => { frequencies: number[], modes: VibrationMode[]
  *   },
+ *   combine: (parts: Record<string, FramePart>) => CombinedLoads,
  *   freedoms: number, nodes: string[], loose: { node: string, freedom: string }[], mechanisms:
  *   { node: string, freedom: string, shape: Record<string, Six> }[] }}
  *   statics, buckling and modes use the model's own loads, gravity and masses unless given others (another load case on
  *   the same factorisation). samples: stations along each element (11). count: how many modes (1 for buckling, 6 for
- *   vibration; fewer come back if the frame has fewer). freedoms: how many unknowns were solved for. loose: the
+ *   vibration; fewer come back if the frame has fewer). combine: loads in parts, each solved once, for the many load
+ *   cases that are sums of them. freedoms: how many unknowns were solved for. loose: the
  *   freedoms held where nothing resists them (the model's loose: 'hold'), by node; none otherwise. The statics stand
  *   with them held, as the loads do no work there. mechanisms: for each held freedom, the way the frame moves there
  *   with nothing resisting, as each node's six (its largest movement 1, or its largest turn 1 where nothing moves): a
@@ -1269,16 +1297,28 @@ export function frame(model, o = {}) {
   const buckling = (c) => solveBuckling(options(c, BUCKLING_OPTIONS, 'buckling'));
   const modes = (c) => solveModes(options(c, MODES_OPTIONS, 'modes'));
 
-  function solveStatics(c) {
+  const samplesOf = (c) => {
     const samples = c.samples ?? 11;
     if (!(Number.isInteger(samples) && samples >= 2))
       refuse('input', `samples is ${said(samples)}: a whole number of stations along each element, 2 or more`, {
         field: 'samples',
         got: samples,
       });
-    const { nodal, spread } = loadCase(f, caseOf(c)),
-      p = Float64Array.from(nodal);
+    return samples;
+  };
+
+  // The statics in three steps. `solved` gives every figure that is linear in the loads (the movements, the end forces,
+  // what the supports give), so that the solves of several parts can be added up (combine); `refuseUnheld` refuses what
+  // nothing holds, and `readStatics` reads the results, both of one solve or of a sum
+  const solveStatics = (c) => {
+    const samples = samplesOf(c);
+    return readStatics(refuseUnheld(solved(caseOf(c))), samples);
+  };
+
+  function refuseUnheld(r) {
+    const u = r.u;
     for (const { node, v } of idle) {
+      const nodal = r.nodal;
       const m = [nodal[6 * node + 3], nodal[6 * node + 4], nodal[6 * node + 5]];
       if (Math.abs(m[0] * v[0] + m[1] * v[1] + m[2] * v[2]) > 1e-9 * Math.hypot(...m))
         refuse(
@@ -1289,6 +1329,22 @@ export function frame(model, o = {}) {
           { field: 'loads', got: undefined, node: ids[node] },
         );
     }
+    if (ways.length) refuseDriven(r.pf);
+    let most = 0;
+    for (let q = 0; q < N; q++) most = Math.max(most, Math.hypot(u[6 * q], u[6 * q + 1], u[6 * q + 2]));
+    if (!r.finite || most > 1e6 * (f.span || 1))
+      refuse(
+        'mechanism',
+        'the frame is barely held: under this load it moves many times its own size. Add supports, or join its ' +
+          'elements more stiffly',
+        { field: 'supports', got: undefined, loose: [] },
+      );
+    return r;
+  }
+
+  const solved = (c) => solvedUnder(loadCase(f, c));
+  function solvedUnder({ nodal, spread }) {
+    const p = Float64Array.from(nodal);
     const ends = els.map((el, e) => {
       const fb = spreadEnds(el.L, spread[3 * e], spread[3 * e + 1], spread[3 * e + 2]),
         fc = condensedLoad(el, fb);
@@ -1300,7 +1356,6 @@ export function frame(model, o = {}) {
       return { fb, fc };
     });
     const pf = Float64Array.from(back, (d) => p[d]);
-    if (ways.length) refuseDriven(pf);
     const x = factor.solve(pf),
       u = new Float64Array(6 * N),
       residual = Float64Array.from(nodal, (v) => -v);
@@ -1310,28 +1365,14 @@ export function frame(model, o = {}) {
         along = u[o] * v[0] + u[o + 1] * v[1] + u[o + 2] * v[2];
       for (let c = 0; c < 3; c++) u[o + c] = held[o + c] || Math.abs(v[c]) === 1 ? 0 : u[o + c] - along * v[c];
     }
-    let most = 0,
-      mostAt = 0;
-    for (let q = 0; q < N; q++) {
-      const d = Math.hypot(u[6 * q], u[6 * q + 1], u[6 * q + 2]);
-      if (d > most) {
-        most = d;
-        mostAt = q;
-      }
-    }
-    if (!x.every(Number.isFinite) || most > 1e6 * (f.span || 1))
-      refuse(
-        'mechanism',
-        'the frame is barely held: under this load it moves many times its own size. Add supports, or join its ' +
-          'elements more stiffly',
-        { field: 'supports', got: undefined, loose: [] },
-      );
-    const elements = els.map((el, e) => {
-      const { L, R } = el,
+    // each element's end forces, and its beam's own end freedoms (behind any springs), in its own axes
+    const force = new Float64Array(12 * els.length),
+      beam = new Float64Array(12 * els.length);
+    els.forEach((el, e) => {
+      const { R } = el,
         { fb, fc } = ends[e],
-        w = [spread[3 * e], spread[3 * e + 1], spread[3 * e + 2]],
         d = new Float64Array(12),
-        F = new Float64Array(12);
+        F = force.subarray(12 * e, 12 * e + 12);
       for (let q = 0; q < 4; q++) d.set(toLocal3(R, u, 6 * (q < 2 ? el.a : el.b) + 3 * (q % 2)), 3 * q);
       for (let i = 0; i < 12; i++) {
         let s = -fc[i];
@@ -1358,171 +1399,292 @@ export function frame(model, o = {}) {
           });
         });
       }
-      // N, V and M as polynomials in x, from the forces on end a and the spread load between
-      const poly = {
-        N: [-F[0], -w[0], 0],
-        Vy: [-F[1], -w[1], 0],
-        Vz: [-F[2], -w[2], 0],
-        T: [-F[3], 0, 0],
-        My: [-F[4], -F[2], -w[2] / 2],
-        Mz: [-F[5], F[1], w[1] / 2],
-      };
-      const value = (c, s) => c[0] + s * (c[1] + s * c[2]),
-        inside = (s) => s > 1e-9 * L && s < L * (1 - 1e-9);
-      const xs = Array.from({ length: samples }, (_, i) => (L * i) / (samples - 1));
-      for (const c of [poly.My, poly.Mz]) if (c[2] !== 0 && inside(-c[1] / (2 * c[2]))) xs.push(-c[1] / (2 * c[2]));
-      xs.sort((a, b) => a - b);
-      const along = { x: xs, N: [], Vy: [], Vz: [], T: [], My: [], Mz: [], d: [] },
-        peak = {};
-      for (const key of ['N', 'Vy', 'Vz', 'T', 'My', 'Mz']) {
-        along[key] = xs.map((s) => value(poly[key], s));
-        let b = 0;
-        along[key].forEach((v, i) => {
-          if (Math.abs(v) > Math.abs(along[key][b])) b = i;
-        });
-        peak[key] = { value: along[key][b], x: xs[b] };
-      }
-      along.d = xs.map((s) => {
-        const xi = s / L,
-          ny = shape(xi, L, el.phi[0]).N,
-          nz = shape(xi, L, el.phi[1]).N,
-          bend = (s * s * (L - s) * (L - s)) / 24,
-          sh = (s * (L - s)) / 2;
-        const local = [
-          (1 - xi) * db[0] + xi * db[6] + (w[0] * sh) / el.EA,
-          ny[0] * db[1] +
-            ny[1] * db[5] +
-            ny[2] * db[7] +
-            ny[3] * db[11] +
-            (w[1] * bend) / el.EIz +
-            (el.GAy ? (w[1] * sh) / el.GAy : 0),
-          nz[0] * db[2] -
-            nz[1] * db[4] +
-            nz[2] * db[8] -
-            nz[3] * db[10] +
-            (w[2] * bend) / el.EIy +
-            (el.GAz ? (w[2] * sh) / el.GAz : 0),
-        ];
-        return /** @type {Vec3} */ (toGlobal3(R, local));
-      });
-      const result = {
-        id: el.id,
-        ...(el.of !== undefined ? { of: el.of } : {}),
-        length: L,
-        axes: /** @type {[Vec3, Vec3, Vec3]} */ ([0, 3, 6].map((o) => Array.from(R.subarray(o, o + 3)))),
-        ends: {
-          a: /** @type {Six} */ (Array.from(F.subarray(0, 6))),
-          b: /** @type {Six} */ (Array.from(F.subarray(6, 12))),
-        },
-        along,
-        peak: /** @type {ElementResult['peak']} */ (peak),
-        axial: value(poly.N, L / 2),
-      };
-      if (el.Wy && el.Wz) {
-        // |N|/A + |My|/Wy + |Mz|/Wz is a quadratic wherever no term changes sign: its peak is at an end, where a
-        // moment peaks (both already stations), or where one of the signed sums is level
-        const terms = [
-            [poly.N, 1 / el.A],
-            [poly.My, 1 / el.Wy],
-            [poly.Mz, 1 / el.Wz],
-          ],
-          at = (s) => terms.reduce((sum, [c, k]) => sum + Math.abs(value(c, s)) * k, 0),
-          tries = [...xs];
-        for (const sy of [1, -1])
-          for (const sz of [1, -1]) {
-            const c1 = poly.N[1] / el.A + (sy * poly.My[1]) / el.Wy + (sz * poly.Mz[1]) / el.Wz,
-              c2 = (sy * poly.My[2]) / el.Wy + (sz * poly.Mz[2]) / el.Wz;
-            if (c2 !== 0 && inside(-c1 / (2 * c2))) tries.push(-c1 / (2 * c2));
-          }
-        let best = 0,
-          bending = 0;
-        for (const s of tries) {
-          if (at(s) > at(best)) best = s;
-          bending = Math.max(bending, Math.abs(value(poly.My, s)) / el.Wy + Math.abs(value(poly.Mz, s)) / el.Wz);
-        }
-        result.stress = { peak: at(best), bending, axial: value(poly.N, best) / el.A, x: best };
-      }
-      return result;
+      beam.set(db, 12 * e);
     });
-    const six = (v, q) => /** @type {Six} */ (Array.from(v.subarray(6 * q, 6 * q + 6)));
+    return { nodal, spread, pf, finite: x.every(Number.isFinite), u, residual, force, beam };
+  }
+
+  // One element's results, from its end forces, its beam's end freedoms and its spread load, in pieces: a solve reads
+  // them all, a sum of parts each when it is asked for (readWhenAsked)
+  const value = (c, s) => c[0] + s * (c[1] + s * c[2]);
+  const insideOf = (L) => (s) => s > 1e-9 * L && s < L * (1 - 1e-9);
+  // N, V and M as polynomials in x, from the forces on end a and the spread load between
+  function polynomials({ spread, force }, e) {
+    const w = spread.subarray(3 * e, 3 * e + 3),
+      F = force.subarray(12 * e, 12 * e + 6);
     return {
-      displacements: Object.fromEntries(ids.map((id, q) => [id, six(u, q)])),
-      reactions: Object.fromEntries(
-        f.supported.map((q) => [
-          ids[q],
-          six(residual, q).map((v, d) => (held[6 * q + d] || ground[6 * q + d] ? v : 0)),
-        ]),
-      ),
-      elements,
-      deflection: { most, node: ids[mostAt] },
+      N: [-F[0], -w[0], 0],
+      Vy: [-F[1], -w[1], 0],
+      Vz: [-F[2], -w[2], 0],
+      T: [-F[3], 0, 0],
+      My: [-F[4], -F[2], -w[2] / 2],
+      Mz: [-F[5], F[1], w[1] / 2],
+    };
+  }
+  // where each bending moment peaks between the ends
+  const momentPeaks = (poly, L) =>
+    [poly.My, poly.Mz]
+      .filter((c) => c[2] !== 0)
+      .map((c) => -c[1] / (2 * c[2]))
+      .filter(insideOf(L));
+  const shapesAt = (el, s) => el.phi.map((phi) => shape(s / el.L, el.L, phi).N);
+  // the stations along an element, evenly spaced and where a moment peaks, each with its shape functions (those of the
+  // even ones are the same in every solve, so they are kept)
+  function stationsOf(el, poly, samples) {
+    if (el.even?.length !== samples)
+      el.even = Array.from({ length: samples }, (_, i) => {
+        const x = (el.L * i) / (samples - 1);
+        return { x, by: shapesAt(el, x) };
+      });
+    const more = momentPeaks(poly, el.L);
+    return more.length
+      ? [...el.even, ...more.map((x) => ({ x, by: shapesAt(el, x) }))].sort((a, b) => a.x - b.x)
+      : el.even;
+  }
+  // how the element moves at a station, in global axes
+  function movementAt({ spread, beam }, el, e, { x: s, by: [ny, nz] }) {
+    const { L, R } = el,
+      w = spread.subarray(3 * e, 3 * e + 3),
+      db = beam.subarray(12 * e, 12 * e + 12),
+      xi = s / L,
+      bend = (s * s * (L - s) * (L - s)) / 24,
+      sh = (s * (L - s)) / 2;
+    const local = [
+      (1 - xi) * db[0] + xi * db[6] + (w[0] * sh) / el.EA,
+      ny[0] * db[1] +
+        ny[1] * db[5] +
+        ny[2] * db[7] +
+        ny[3] * db[11] +
+        (w[1] * bend) / el.EIz +
+        (el.GAy ? (w[1] * sh) / el.GAy : 0),
+      nz[0] * db[2] -
+        nz[1] * db[4] +
+        nz[2] * db[8] -
+        nz[3] * db[10] +
+        (w[2] * bend) / el.EIy +
+        (el.GAz ? (w[2] * sh) / el.GAz : 0),
+    ];
+    return /** @type {Vec3} */ (toGlobal3(R, local));
+  }
+  // The largest stress along the element. |N|/A + |My|/Wy + |Mz|/Wz is a quadratic wherever no term changes sign: its
+  // peak is at an end, where a moment peaks (both among `stations`), or where one of the signed sums is level
+  function stressOf(el, poly, stations) {
+    const terms = [
+        [poly.N, 1 / el.A],
+        [poly.My, 1 / el.Wy],
+        [poly.Mz, 1 / el.Wz],
+      ],
+      at = (s) => terms.reduce((sum, [c, k]) => sum + Math.abs(value(c, s)) * k, 0),
+      inside = insideOf(el.L),
+      tries = [...stations];
+    for (const sy of [1, -1])
+      for (const sz of [1, -1]) {
+        const c1 = poly.N[1] / el.A + (sy * poly.My[1]) / el.Wy + (sz * poly.Mz[1]) / el.Wz,
+          c2 = (sy * poly.My[2]) / el.Wy + (sz * poly.Mz[2]) / el.Wz;
+        if (c2 !== 0 && inside(-c1 / (2 * c2))) tries.push(-c1 / (2 * c2));
+      }
+    let best = 0,
+      bending = 0;
+    for (const s of tries) {
+      if (at(s) > at(best)) best = s;
+      bending = Math.max(bending, Math.abs(value(poly.My, s)) / el.Wy + Math.abs(value(poly.Mz, s)) / el.Wz);
+    }
+    return { peak: at(best), bending, axial: value(poly.N, best) / el.A, x: best };
+  }
+  const axesOf = ({ R }) => /** @type {[Vec3, Vec3, Vec3]} */ ([0, 3, 6].map((o) => Array.from(R.subarray(o, o + 3))));
+  const endsOf = ({ force }, e) => ({
+    a: /** @type {Six} */ (Array.from(force.subarray(12 * e, 12 * e + 6))),
+    b: /** @type {Six} */ (Array.from(force.subarray(12 * e + 6, 12 * e + 12))),
+  });
+
+  function readElement(r, samples, el, e) {
+    const poly = polynomials(r, e),
+      stations = stationsOf(el, poly, samples),
+      xs = stations.map((q) => q.x),
+      along = { x: xs, N: [], Vy: [], Vz: [], T: [], My: [], Mz: [], d: [] },
+      peak = {};
+    for (const key of ['N', 'Vy', 'Vz', 'T', 'My', 'Mz']) {
+      along[key] = xs.map((s) => value(poly[key], s));
+      let b = 0;
+      along[key].forEach((v, i) => {
+        if (Math.abs(v) > Math.abs(along[key][b])) b = i;
+      });
+      peak[key] = { value: along[key][b], x: xs[b] };
+    }
+    along.d = stations.map((q) => movementAt(r, el, e, q));
+    return {
+      id: el.id,
+      ...(el.of !== undefined ? { of: el.of } : {}),
+      length: el.L,
+      axes: axesOf(el),
+      ends: endsOf(r, e),
+      along,
+      peak: /** @type {ElementResult['peak']} */ (peak),
+      axial: value(poly.N, el.L / 2),
+      ...(el.Wy && el.Wz ? { stress: stressOf(el, poly, xs) } : {}),
     };
   }
 
-  function solveBuckling(c) {
-    const count = c.count ?? 1;
-    if (!(Number.isInteger(count) && count >= 1))
-      refuse('input', `count is ${said(count)}: how many buckling modes, a whole number from 1`, {
-        field: 'count',
-        got: count,
-      });
-    const s = solveStatics(c),
-      axial = s.elements.map((e) => e.axial),
-      size = Math.max(...axial.map(Math.abs));
-    if (!axial.some((a) => a < -1e-9 * Math.max(size, 1e-300)))
-      refuse(
-        'compression',
-        'no element is in compression under these loads, so nothing can buckle: buckling needs a load that ' +
-          'squeezes at least one element along its length',
-        { field: 'loads', got: undefined },
-      );
-    const B = assemble(
-        (el) => toGlobal(el.kg, el.R),
-        axial.map((a) => -a),
-      ),
-      block = 2 * count + 16;
-    // Where the frame is held only by the hold (loose: 'hold'), K v = 0 along the way v it moves unresisted, so
-    // vᵀ (K − λ B) v = −λ vᵀ B v. If the loads lean on that way (vᵀ B v > 0, as a frame on pinned feet with its posts
-    // squeezed leans over), K − λ B loses its positive definiteness at any λ above 0: the frame tips over under any
-    // share of its loads, before anything buckles, and the factor is 0. A way the loads leave alone (B v = 0) does not
-    // change the factors: each shape has one copy with the held freedom at 0, of the same energies, so the hold is
-    // exact. A way the loads hold up (vᵀ B v < 0, a frame hanging from its pins) is stiffer held than it is: the
-    // factors are then at most the true ones' upper bound, and the ways are named as `rests`.
-    const rests = [];
-    if (ways.length) {
-      let bmax = 0;
-      for (let i = 0; i < n; i++) bmax = Math.max(bmax, Math.abs(B.v[diagonal(B, i)]));
-      const tipped = [];
-      for (const w of ways) {
-        const Bv = multiply(B, w.v);
-        let g = 0,
-          vv = 0,
-          bb = 0;
-        for (let q = 0; q < n; q++) {
-          g += w.v[q] * Bv[q];
-          vv += w.v[q] * w.v[q];
-          bb += Bv[q] * Bv[q];
-        }
-        const tol = 1e-6 * bmax * vv;
-        if (g > tol || (g >= -tol && Math.sqrt(bb) > 1e-6 * bmax * Math.sqrt(vv))) tipped.push(w);
-        else if (g < -tol) rests.push({ node: w.node, freedom: w.freedom });
-      }
-      if (tipped.length) {
-        const shown = tipped.slice(0, count).map((w) => ({ factor: 0, shape: shapeOf(w.v) }));
-        return {
-          factors: shown.map((m) => m.factor),
-          modes: shown,
-          statics: s,
-          tipped: tipped.map(({ node, freedom }) => ({ node, freedom })),
-        };
+  // The same figures, each worked out only when it is asked for: a frame is judged under many sums, and few of what
+  // each gives are read
+  function readWhenAsked(r, samples, el, e) {
+    let all = null,
+      poly = null,
+      along = null;
+    const whole = () => (all ??= readElement(r, samples, el, e)),
+      polys = () => (poly ??= polynomials(r, e));
+    const alongOf = () => {
+      const stations = stationsOf(el, polys(), samples);
+      return {
+        x: stations.map((q) => q.x),
+        d: stations.map((q) => movementAt(r, el, e, q)),
+        get N() {
+          return whole().along.N;
+        },
+        get Vy() {
+          return whole().along.Vy;
+        },
+        get Vz() {
+          return whole().along.Vz;
+        },
+        get T() {
+          return whole().along.T;
+        },
+        get My() {
+          return whole().along.My;
+        },
+        get Mz() {
+          return whole().along.Mz;
+        },
+      };
+    };
+    return {
+      id: el.id,
+      ...(el.of !== undefined ? { of: el.of } : {}),
+      length: el.L,
+      axial: axialAt(r, el, e),
+      get axes() {
+        return axesOf(el);
+      },
+      get ends() {
+        return endsOf(r, e);
+      },
+      get along() {
+        return (along ??= alongOf());
+      },
+      get peak() {
+        return whole().peak;
+      },
+      // (stressOf tries every point between the ends where the stress peaks, so the ends and the moments' peaks are
+      // stations enough; where the axial force varies too, bending alone peaks elsewhere, and every station is read)
+      get stress() {
+        if (!el.Wy || !el.Wz) return undefined;
+        const p = polys(),
+          sloped = p.N[1] !== 0 && (p.My[2] !== 0 || p.Mz[2] !== 0);
+        return stressOf(el, p, sloped ? alongOf().x : [0, ...momentPeaks(p, el.L), el.L]);
+      },
+    };
+  }
+
+  const six = (v, q) => /** @type {Six} */ (Array.from(v.subarray(6 * q, 6 * q + 6)));
+  const displacementsOf = ({ u }) => Object.fromEntries(ids.map((id, q) => [id, six(u, q)]));
+  const reactionsOf = ({ residual }) =>
+    Object.fromEntries(
+      f.supported.map((q) => [ids[q], six(residual, q).map((v, d) => (held[6 * q + d] || ground[6 * q + d] ? v : 0))]),
+    );
+  function deflectionOf({ u }) {
+    let most = 0,
+      mostAt = 0;
+    for (let q = 0; q < N; q++) {
+      const d = Math.hypot(u[6 * q], u[6 * q + 1], u[6 * q + 2]);
+      if (d > most) {
+        most = d;
+        mostAt = q;
       }
     }
-    // K φ = λ B φ, B = −Kg, for the smallest λ above 0. B is indefinite: with the loads reversed, whatever is in
-    // tension would buckle, and those (negative) factors can be far smaller in size and crowd the iteration. So it
-    // is shifted to just under the first factor: K − σ B has a Cholesky factor exactly when σ is under it (and over
-    // the first negative one), which brackets it between a σ that factorises and one that does not, and the
-    // iteration on (K − σ B)⁻¹ B then finds 1 / (λ − σ), where the first factor leads every negative one at least
-    // fourfold. (Factors more than about twice the first still have to outlast the negative ones, by a wider block:
-    // the first is always quick, the rest only when little is in tension.)
+    return { most, node: ids[mostAt] };
+  }
+  const readStatics = (r, samples) => ({
+    displacements: displacementsOf(r),
+    reactions: reactionsOf(r),
+    elements: els.map((el, e) => readElement(r, samples, el, e)),
+    deflection: deflectionOf(r),
+  });
+  function readSum(r, samples) {
+    let moved = null;
+    return {
+      get displacements() {
+        return (moved ??= displacementsOf(r));
+      },
+      get reactions() {
+        return reactionsOf(r);
+      },
+      elements: els.map((el, e) => readWhenAsked(r, samples, el, e)),
+      get deflection() {
+        return deflectionOf(r);
+      },
+    };
+  }
+
+  // each element's mean axial force in a solve or a sum, and minus the geometric stiffness it gives
+  const axialAt = ({ force, spread }, el, e) => -force[12 * e] - (el.L / 2) * spread[3 * e],
+    axialOf = (r) => Float64Array.from(els, (el, e) => axialAt(r, el, e));
+  const squeezes = (axial) => {
+    const size = axial.reduce((t, a) => Math.max(t, Math.abs(a)), 0);
+    return axial.some((a) => a < -1e-9 * Math.max(size, 1e-300));
+  };
+  const geometric = (el) => (el.Kg ??= toGlobal(el.kg, el.R));
+  const leaning = (axial) =>
+    assemble(
+      geometric,
+      axial.map((a) => -a),
+    );
+  // K - sigma B, factorised; with `known`, null where a freedom that is not one of those is loose
+  const shiftedBy = (B, sigma, known) => {
+    const A = profile(first);
+    for (let i = 0; i < A.v.length; i++) A.v[i] = K.v[i] - sigma * B.v[i];
+    return factorise(A, known);
+  };
+
+  // Where the frame is held only by the hold (loose: 'hold'), K v = 0 along the way v it moves unresisted, so
+  // vᵀ (K − λ B) v = −λ vᵀ B v. If the loads lean on that way (vᵀ B v > 0, as a frame on pinned feet with its posts
+  // squeezed leans over), K − λ B loses its positive definiteness at any λ above 0: the frame tips over under any
+  // share of its loads, before anything buckles, and the factor is 0. A way the loads leave alone (B v = 0) does not
+  // change the factors: each shape has one copy with the held freedom at 0, of the same energies, so the hold is
+  // exact. A way the loads hold up (vᵀ B v < 0, a frame hanging from its pins) is stiffer held than it is: the
+  // factors are then at most the true ones' upper bound, and the ways are named as `rests`.
+  function leanedOn(B) {
+    const tipped = [],
+      rests = [];
+    if (!ways.length) return { tipped, rests };
+    let bmax = 0;
+    for (let i = 0; i < n; i++) bmax = Math.max(bmax, Math.abs(B.v[diagonal(B, i)]));
+    for (const w of ways) {
+      const Bv = multiply(B, w.v);
+      let g = 0,
+        vv = 0,
+        bb = 0;
+      for (let q = 0; q < n; q++) {
+        g += w.v[q] * Bv[q];
+        vv += w.v[q] * w.v[q];
+        bb += Bv[q] * Bv[q];
+      }
+      const tol = 1e-6 * bmax * vv;
+      if (g > tol || (g >= -tol && Math.sqrt(bb) > 1e-6 * bmax * Math.sqrt(vv))) tipped.push(w);
+      else if (g < -tol) rests.push({ node: w.node, freedom: w.freedom });
+    }
+    return { tipped, rests };
+  }
+
+  // K φ = λ B φ, B = −Kg, for the smallest λ above 0. B is indefinite: with the loads reversed, whatever is in
+  // tension would buckle, and those (negative) factors can be far smaller in size and crowd the iteration. So it
+  // is shifted to just under the first factor: K − σ B has a Cholesky factor exactly when σ is under it (and over
+  // the first negative one), which brackets it between a σ that factorises and one that does not, and the
+  // iteration on (K − σ B)⁻¹ B then finds 1 / (λ − σ), where the first factor leads every negative one at least
+  // fourfold. (Factors more than about twice the first still have to outlast the negative ones, by a wider block:
+  // the first is always quick, the rest only when little is in tension.)
+  function firstFactors(B, count) {
+    const block = 2 * count + 16;
     let high = Infinity,
       low = 0,
       shifted = factor;
@@ -1538,9 +1700,7 @@ export function frame(model, o = {}) {
         tries < 60 && low < 0.8 * high;
         tries++, sigma = low ? (low + high) / 2 : high / 2
       ) {
-        const A = profile(first);
-        for (let i = 0; i < A.v.length; i++) A.v[i] = K.v[i] - sigma * B.v[i];
-        const fa = factorise(A);
+        const fa = shiftedBy(B, sigma);
         if (fa.loose.length) high = sigma;
         else {
           low = sigma;
@@ -1548,8 +1708,241 @@ export function frame(model, o = {}) {
         }
       }
     const { values, vectors } = lowest(shifted.solve, B, count, block);
-    const modes = values.map((mu, i) => ({ factor: low + 1 / mu, shape: shapeOf(vectors[i]) }));
-    return { factors: modes.map((m) => m.factor), modes, statics: s, ...(rests.length ? { rests } : {}) };
+    return { factors: values.map((mu) => low + 1 / mu), vectors };
+  }
+
+  // the first `count` factors under these axial forces and their shapes, each vector over the free freedoms too
+  function buckled(axial, count) {
+    const B = leaning(axial),
+      { tipped, rests } = leanedOn(B),
+      found = tipped.length
+        ? { factors: tipped.slice(0, count).map(() => 0), vectors: tipped.slice(0, count).map((w) => w.v) }
+        : firstFactors(B, count);
+    return {
+      factors: found.factors,
+      modes: found.factors.map((k, i) => ({ factor: k, shape: shapeOf(found.vectors[i]) })),
+      vectors: found.vectors,
+      more: tipped.length
+        ? { tipped: tipped.map(({ node, freedom }) => ({ node, freedom })) }
+        : rests.length
+          ? { rests }
+          : {},
+    };
+  }
+
+  function solveBuckling(c) {
+    const count = c.count ?? 1;
+    if (!(Number.isInteger(count) && count >= 1))
+      refuse('input', `count is ${said(count)}: how many buckling modes, a whole number from 1`, {
+        field: 'count',
+        got: count,
+      });
+    const samples = samplesOf(c),
+      r = refuseUnheld(solved(caseOf(c))),
+      axial = axialOf(r);
+    if (!squeezes(axial))
+      refuse(
+        'compression',
+        'no element is in compression under these loads, so nothing can buckle: buckling needs a load that ' +
+          'squeezes at least one element along its length',
+        { field: 'loads', got: undefined },
+      );
+    const { factors, modes, more } = buckled(axial, count);
+    return { factors, modes, statics: readStatics(r, samples), ...more };
+  }
+
+  // Loads solved in parts, each once, and any sum of them read from those solves (`combine`, below). Every figure
+  // `solved` gives is linear in the loads, so a sum's are the parts' added up, each as many times as the sum takes it
+  function combine(parts) {
+    if (!parts || typeof parts !== 'object' || Array.isArray(parts))
+      refuse(
+        'input',
+        `combine takes loads in parts, by name: { weights: { gravity }, push: { loads } } (got ${said(parts)})`,
+        { field: 'parts', got: parts },
+      );
+    const each = new Map(
+      Object.entries(parts).map(([name, c]) => {
+        const { loads = [], gravity, masses = {} } = options(c, PART_OPTIONS, `the part ${said(name)}`);
+        return [name, solved({ loads, gravity, masses })];
+      }),
+    );
+    const none = solved({ loads: [], masses: {} });
+    const added = (sum) => {
+      if (!sum || typeof sum !== 'object' || Array.isArray(sum))
+        refuse('input', `a sum is how many times it takes each part, { weights: 1, push: -1 } (got ${said(sum)})`, {
+          field: 'sum',
+          got: sum,
+        });
+      const taken = Object.entries(sum).map(([name, k]) => {
+        if (!each.has(name))
+          refuse('input', `a sum takes ${said(name)}, which is not a part (parts: ${[...each.keys()].join(', ')})`, {
+            field: `sum.${name}`,
+            got: k,
+          });
+        if (!Number.isFinite(k))
+          refuse('input', `a sum takes ${said(name)} ${said(k)} times: a number`, { field: `sum.${name}`, got: k });
+        return { part: each.get(name), k };
+      });
+      // (each figure is added up when it is first read, as few of them are read of most sums)
+      const kept = {},
+        of = (key) => {
+          if (kept[key]) return kept[key];
+          const out = new Float64Array(none[key].length);
+          for (const { part, k } of taken) {
+            const one = part[key];
+            if (k) for (let i = 0; i < out.length; i++) out[i] += k * one[i];
+          }
+          return (kept[key] = out);
+        };
+      return {
+        finite: taken.every(({ part }) => part.finite),
+        get nodal() {
+          return of('nodal');
+        },
+        get spread() {
+          return of('spread');
+        },
+        get pf() {
+          return of('pf');
+        },
+        get u() {
+          return of('u');
+        },
+        get residual() {
+          return of('residual');
+        },
+        get force() {
+          return of('force');
+        },
+        get beam() {
+          return of('beam');
+        },
+      };
+    };
+    return {
+      statics: (sum, c) => {
+        const samples = samplesOf(options(c, ['samples'], "a sum's statics"));
+        return readSum(refuseUnheld(added(sum)), samples);
+      },
+      soonest: (sums, c) => soonestOf(sums, added, options(c, ['from'], 'soonest').from ?? 0),
+    };
+  }
+
+  // The one of several sums whose loads buckle the frame soonest. Its factor is no sum of the parts' factors, so every
+  // sum is judged, and in one of two ways: solved in full, or ruled out by a test that proves it buckles later.
+  // - The test is one factorisation: K − λ B is positive definite exactly when the first factor is over λ
+  //   (firstFactors). λ is the least factor found so far.
+  // - One test can rule out many sums. B is the elements' squeezes, each times a matrix that takes no energy below 0 (its
+  //   shape's slope, squared), so more squeeze in any element never makes a frame buckle later. So the test is put to the
+  //   most any of them squeezes each element: where that passes, each of them does. Where it does not, they are split in
+  //   two by the element that tells them most apart, down to a sum by itself, which is then solved in full.
+  // - To have a small λ from the start, it climbs first. In the shape x the frame has just been found to buckle into, a
+  //   sum's factor is no more than xᵀ K x / xᵀ B x, which is read for every sum at once: the sum with the least is solved
+  //   next, for as long as that comes under the least factor so far.
+  // The sums to judge: those that squeeze something, and of those that squeeze every element alike (loads that only bend
+  // the frame, or push where nothing passes them on) the first, as the rest buckle at the same factor. Alike is to a
+  // share of the largest force there is, as what a load leaves by rounding is a share of the load
+  function apart(axials) {
+    const grain = ROUNDING * axials.reduce((t, a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), t), 0),
+      seen = new Set();
+    return new Set(
+      axials.keys().filter((i) => {
+        if (!squeezes(axials[i])) return false;
+        const key = axials[i].map((v) => Math.round(v / grain)).join();
+        return !seen.has(key) && !!seen.add(key);
+      }),
+    );
+  }
+  function soonestOf(sums, added, from) {
+    const axials = sums.map((sum) => axialOf(refuseUnheld(added(sum)))),
+      left = apart(axials);
+    if (ways.length)
+      for (const i of left)
+        if (leanedOn(leaning(axials[i])).tipped.length) {
+          const { factors, modes, more } = buckled(axials[i], 1);
+          return { at: i, factors, modes, ...more, solves: 1, tests: 0 };
+        }
+    let best = null,
+      solves = 0,
+      tests = 0;
+    const telling = new Float64Array(els.length); // (how much each element's squeeze counts, in the shapes found so far)
+    // solve a sum in full; whether it is the soonest so far
+    const solve = (i) => {
+      left.delete(i);
+      solves++;
+      // (its statics solved afresh from its loads, so that its factor is to the last digit what buckling() gives)
+      const r = buckled(axialOf(solvedUnder(added(sums[i]))), 1),
+        [least] = r.factors;
+      if (least === undefined) return false; // (nothing it squeezes ever buckles)
+      const so = best?.factors[0] ?? Infinity;
+      // (of two that come to the same, the first in the list)
+      if (!(least < so * (1 - SAME) || (least <= so * (1 + SAME) && i < best.at))) return false;
+      best = { at: i, ...r, squeeze: squeezeWork(r.vectors[0]) };
+      best.squeeze.forEach((w, e) => (telling[e] = Math.max(telling[e], w)));
+      return true;
+    };
+    // the sum left that comes to the most (1 over its factor) in the shape of the best so far, and what it comes to
+    const reaches = () => {
+      let top = null;
+      for (const i of left) {
+        const most = best.squeeze.reduce((t, w, e) => t - w * axials[i][e], 0);
+        if (!top || most > top.most * (1 + SAME)) top = { i, most };
+      }
+      return top;
+    };
+    // whether a test rules all of these out
+    const ruledOut = (list) => {
+      const worst = axials[list[0]].slice();
+      for (const i of list) for (let e = 0; e < worst.length; e++) worst[e] = Math.min(worst[e], axials[i][e]);
+      tests++;
+      return !!shiftedBy(leaning(worst), best.factors[0] * (1 - SAME), factor.loose);
+    };
+    const split = (list) => {
+      let by = { wide: -1, at: 0, e: 0 };
+      for (let e = 0; e < els.length; e++) {
+        let [lo, hi] = [Infinity, -Infinity];
+        for (const i of list) {
+          lo = Math.min(lo, axials[i][e]);
+          hi = Math.max(hi, axials[i][e]);
+        }
+        const wide = (hi - lo) * telling[e];
+        if (wide > by.wide) by = { wide, at: (lo + hi) / 2, e };
+      }
+      const less = list.filter((i) => axials[i][by.e] < by.at),
+        more = list.filter((i) => !(axials[i][by.e] < by.at));
+      return less.length && more.length
+        ? [more, less]
+        : [list.slice(0, list.length >> 1), list.slice(list.length >> 1)];
+    };
+    if (left.has(from)) solve(from);
+    while (left.size) {
+      const top = best ? reaches() : { i: left.values().next().value, most: Infinity };
+      if (!best || top.most > (1 + SAME) / best.factors[0]) {
+        solve(top.i);
+        continue;
+      }
+      const open = [[...left]];
+      while (open.length) {
+        const list = open.pop();
+        if (ruledOut(list)) for (const i of list) left.delete(i);
+        else if (list.length > 1) open.push(...split(list));
+        else if (solve(list[0])) break; // (a smaller factor to rule the rest out with: from the top)
+      }
+    }
+    if (!best) return null;
+    const { at, factors, modes, more } = best;
+    return { at, factors, modes, ...more, solves, tests };
+  }
+  // for a shape: what each element's squeeze, for each newton of it, gives of the energy the frame's stiffness takes
+  function squeezeWork(x) {
+    const KX = multiply(K, x);
+    let taken = 0;
+    for (let q = 0; q < n; q++) taken += x[q] * KX[q];
+    return Float64Array.from(els, (el) => {
+      const G = geometric(el),
+        own = Array.from(el.dofs, (d) => (d >= 0 ? x[d] : 0));
+      return own.reduce((t, v, i) => t + v * own.reduce((u, w, j) => u + G[12 * i + j] * w, 0), 0) / taken;
+    });
   }
 
   function solveModes(c) {
@@ -1598,7 +1991,7 @@ export function frame(model, o = {}) {
   // each way the frame moves unresisted, as each node's six (its largest movement 1): what a caller reads to say
   // how it moves
   const mechanisms = ways.map((w) => ({ node: w.node, freedom: w.freedom, shape: shapeOf(w.v) }));
-  return { statics, buckling, modes, freedoms: n, nodes: ids, loose, mechanisms };
+  return { statics, buckling, modes, combine, freedoms: n, nodes: ids, loose, mechanisms };
 }
 
 // statics, buckling and modes as one call take frame()'s options and the solve's: split here, each refused by
@@ -1774,7 +2167,8 @@ export function subdivide(model, pieces = 4) {
  *   ends?: (design: Record<string, string>) => Record<string, { a?: EndJoin, b?: EndJoin }>,
  *   limits: SizingLimits, cases?:
  *   { label?: string, loads?: FrameLoad[], masses?: Record<string, number>, inertia?: Record<string, number>, gravity?:
- *   Vec3, limits?: string[] }[],
+ *   Vec3, limits?: string[], sum?: Record<string, number> }[],
+ *   parts?: Record<string, { loads?: FrameLoad[], gravity?: Vec3 }>,
  *   by?: 'mass' | 'cost', pieces?: number, search?: 'every' | 'steps', every?: number }} o
  *   groups: members by group name, each an element's id or the member its pieces came from (`of`); only: the
  *   choices a group may take, by name (all of them if left out); fits: whether a design's choices go together, given
@@ -1787,8 +2181,12 @@ export function subdivide(model, pieces = 4) {
  *   model's own if left out), loads and masses as statics takes them, inertia: masses whose weight is already in
  *   loads, which ring in the modes only, gravity: the case's own (a side push alone: [0, 0, 0]), and limits: the
  *   limits it is held to, by name (every limit where left out; a deflection limit's own cases narrow it further);
+ *   parts: loads by name, each solved once a design, for cases that are sums of them: a case's sum is how many times it
+ *   takes each part, in place of loads and gravity of its own (loads that may each act either way make many cases of
+ *   few parts);
  *   by: what is least (mass); pieces: each member cut into this many for buckling and modes (4)
- * @returns {{ ok: boolean, by: 'mass' | 'cost', search: 'every' | 'steps', tried: number, total: number,
+ * @returns {{ ok: boolean, by: 'mass' | 'cost', search: 'every' | 'steps', tried: number,
+ *   solves: { loads: number, buckling: number, tests: number }, total: number,
  *   groups:
  *   { name: string, members: (string | number)[], choice: string, length: number, mass: number, cost: number | null,
  *     lighter: string | null, governs: (SizingCheck & { lighter: string, broken: number }) |
@@ -1797,7 +2195,8 @@ export function subdivide(model, pieces = 4) {
  *   { member: string, why: 'no strength' | 'no section modulus' | 'no strength and no section modulus' }[],
  *   worst: SizingCheck | null, model: FrameModel }}
  *   ok: the limits are met (else the design that came nearest, and its checks say by how much); total: kg (or cost) of
- *   the grouped members; tried: designs solved; each group's length (mm), mass (kg) and cost; lighter: the next choice
+ *   the grouped members; tried: designs solved; solves: what they took: loads solved, cases solved for their buckling
+ *   factor, and tests that ruled out many cases at once; each group's length (mm), mass (kg) and cost; lighter: the next choice
  *   that weighs (or costs) less; governs: the limit that lighter choice breaks, its ratio there as `broken`; margin:
  *   how many times inside that limit the design is, as chosen; unchecked: under a stress limit, the members outside
  *   every group whose stress it could not check, each once (by the member its pieces came from) with why: its material
