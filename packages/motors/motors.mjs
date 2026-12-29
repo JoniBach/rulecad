@@ -550,6 +550,12 @@ export function motorParts(m, ops = booleans) {
     rod = null;
   if (m.type === 'brushless') solid = ops.subtract(solid, disc(shaft.diameter, low - 1, high + 1));
   else if (shaft.length) {
+    if (shaft.flats && shaft.across > shaft.diameter)
+      refuse(
+        'motors.fit',
+        `motor: ${m.name}'s shaft is ${shaft.diameter} mm across (shaft_diameter), and ${shaft.across} mm across its flat (shaft_flat_across), which is cut from it, so is no more than that: give both`,
+        { field: 'm.shaft.across', got: shaft.across },
+      );
     const flatFrom = shaft.flats ? shaft.tip - shaft.flatLength : shaft.tip,
       rods = [];
     if (flatFrom > shaft.base) rods.push(disc(shaft.diameter, shaft.base, flatFrom));
@@ -636,7 +642,7 @@ const LEAST = engagementSet.rules.steel;
 // How the mount prints (mount.printable): the pose it is drawn for, and whether anything in it needs supports there.
 // sunk: the screw heads are counterbored; pocket: the boss's pocket, where the motor has a boss; seat: outer face
 // down, how deep a counterbore goes with its 45° cone, and the plate it has to fit in
-function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
+function printPose(f, m, { pose, roof, recess, sunk, pocket, inShaft, plate, seat }) {
   const { body } = m;
   if (m.mount.side === -1) {
     f(
@@ -680,7 +686,9 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
       ? `the boss's pocket ends in a 45° cone ${roof.rise} mm high, ` +
         (roof.through ? `running out of the far face ${roof.top} mm across` : 'closing on the shaft hole')
       : pocket
-        ? "the boss's pocket goes right through the plate, so nothing is over it"
+        ? inShaft
+          ? "the shaft's hole is as wide as the boss's pocket, so nothing is over it"
+          : "the boss's pocket goes right through the plate, so nothing is over it"
         : 'there is no boss pocket to roof') +
     (sunk ? ", and the screw heads' counterbores open upward" : '');
   if (recess) {
@@ -765,9 +773,13 @@ function cutSizes(m, pr, clear, seat) {
 
 // Printed motor face down, the boss's pocket opens onto the bed: its roof is a 45° cone in to the shaft hole, or
 // out of the far face where the plate is thinner than that, never a flat ring with nothing under it. A plate no
-// thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails)
-function roofOf({ pocket, pocketDepth, shaftHole }, plate, pose, side) {
+// thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails). Nor
+// has a pocket no wider than the shaft's hole (inShaftHole), which goes on through the plate over all of it
+const inShaftHole = ({ pocket, shaftHole }) => pocket - shaftHole < 1e-3;
+function roofOf(cuts, plate, pose, side) {
+  const { pocket, pocketDepth, shaftHole } = cuts;
   if (!pocket || !pocketDepth || pose !== 'motor' || side !== 1 || !(plate > pocketDepth + 1e-9)) return null;
+  if (inShaftHole(cuts)) return null;
   return {
     rise: r3(Math.min((pocket - shaftHole) / 2, plate - pocketDepth)),
     top: r3(Math.max(shaftHole, pocket - 2 * (plate - pocketDepth))),
@@ -822,8 +834,8 @@ function engagedIn(f, m, fx, { under, thickest, screwLength, sunk }) {
  *   side: which side of the mounting face the plate is on, +1 above it (a motor's face against the part), -1 below it
  *   (a servo through it); roof: printed motor face down, the 45° cone over the boss's pocket: how high it rises over
  *   the pocket, and how wide it is where it stops: the shaft hole, or the plate's far face where it runs out of it
- *   (through); null where there is none to draw (no boss, the other pose, or a plate no thicker than the pocket is
- *   deep, which the pocket goes right through);
+ *   (through); null where there is none to draw (no boss, the other pose, a plate no thicker than the pocket is
+ *   deep, which the pocket goes right through, or a pocket no wider than the shaft's hole);
  *   screw.model: the fixing (fixingModel); engaged: the thread engaged in the motor (mm), where its holes are tapped
  */
 export function mountModel(m, p) {
@@ -893,6 +905,7 @@ export function mountModel(m, p) {
     recess: p.recess ?? 0,
     sunk: !!seat,
     pocket: pocketDepth ? pocket : 0,
+    inShaft: plate > pocketDepth && inShaftHole(cuts),
     plate,
     seat: cone ? { head: screw.headHeight, cone: r3(cone), deep: r3(screw.headHeight + cone) } : null,
   });

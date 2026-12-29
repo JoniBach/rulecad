@@ -26,9 +26,16 @@ bump: minor
   (it said `counterbore: length`), a mount hole with no place names the hole (it said `counterbore: at`), a model with no
   shaft names the shaft (it said `shaft is a size`), and a part of `powerBudget` that is no part names the part (it said
   `undefined: give watts`).
+- A shaft that is wider across its flat than it is round is refused by `motor` and `motorParts` with both sizes. It said
+  "the given geometry cannot be empty".
 
 Upgrading: nothing to do where your motors' figures are numbers. If your code tells one of these errors by its words,
 use its `code`.
+
+### Fixed
+
+- `mount` draws the mount of a motor whose boss is no wider than the shaft's hole, printed with the motor's face on the
+  bed. There is nothing over such a boss's pocket to roof. It stopped with "height must be greater then zero".
 
 ### Printed sizes that moved
 

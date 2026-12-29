@@ -4,12 +4,14 @@
 // with each value in them given wrong in turn: whatever is thrown must carry a listed code, never a raw JavaScript error.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import jscad from '@jscad/modeling';
 import * as motors from '@rulecad/motors';
 import { torqueCurve } from '@rulecad/motors/diagram';
 import { codes } from '@rulecad/motors/codes';
 import { codes as shapesCodes } from '@rulecad/shapes/codes';
 import { codes as fixingsCodes } from '@rulecad/fixings/codes';
 
+const { measureVolume } = jscad.measurements;
 const M = motors;
 await M.load();
 const caught = (f) => {
@@ -389,6 +391,13 @@ const CASES = [
     4,
     /^mount: drawn to print with its outer face on the bed .*Make the plate at least /,
   ],
+  [
+    () => M.motor(M.motorModel('nema17', { shaft_diameter: 4 })),
+    'motors.fit',
+    'm.shaft.across',
+    4.5,
+    "motor: nema17's shaft is 4 mm across (shaft_diameter), and 4.5 mm across its flat (shaft_flat_across), which is cut from it, so is no more than that: give both",
+  ],
   // not a motor, a driver, or a motor of a type the function takes
   [
     () => M.motor({ kind: 'gear' }),
@@ -552,6 +561,13 @@ const SOUND = [
   ['motorParts', [lean(servo)]],
   ['mountModel', [lean(nema), plate]],
   ['mount', [lean(servo), { plate: 5, printer }]],
+  [
+    'mount',
+    [
+      { ...lean(nema), mount: { ...nema.mount, holes: [nema.mount.holes[0]] } },
+      { plate: 8, printer },
+    ],
+  ],
   ['boreModel', [lean(nema), { depth: 10, tip: 12, fit: 'slide', printer }]],
   ['performance', ['nema17', { speed: 100, ratio: 3, efficiency: 0.9, supply: 24 }]],
   ['torqueCurve', ['sg90', { supply: 5, at: { speed: 5, load: 1 }, width: 640, height: 380 }]],
@@ -559,7 +575,8 @@ const SOUND = [
   ['setting', [a4988, 1, { cooled: true, supply: 24, microsteps: 16 }]],
   ['powerBudget', [parts, { voltage: 24, current: 5, margin: 1.25, duty: 1 }]],
 ];
-const BAD = [null, undefined, NaN, -1, 'nonsense', {}, [null], 7n];
+// (and two numbers sound in themselves, one tiny and one far too large for the rest)
+const BAD = [null, undefined, NaN, -1, 'nonsense', {}, [null], 7n, 0.001, 1000];
 // Every place in a value, itself and what it holds, as the keys that lead to it
 const places = (v, at = []) => [
   at,
@@ -592,4 +609,19 @@ test('a rule set that gives the mounting alone still makes a mount, and the moto
   const m = M.motorModel(own({ body_length: { value: 40 } }));
   assert.equal(M.mountModel(m, { plate: 5 }).holes.length, 4);
   assert.equal(M.motorParts(m).shaft, null);
+});
+
+test("a boss no wider than the shaft's hole needs no roof over its pocket, and the mount is drawn", () => {
+  // (the roof was a cone of no height, which the library that draws it refused; the other pose always drew)
+  for (const change of [{ boss_diameter: 5 }, { shaft_diameter: 40 }]) {
+    const m = M.motorModel('nema17', change),
+      g = M.mountModel(m, { plate: 12 }),
+      drawn = (pose) => measureVolume(M.mount(m, { plate: 12, pose }));
+    assert.equal(g.roof, null);
+    const prints = g.findings.find((f) => f.code === 'mount.printable');
+    assert.equal(prints.level, 'pass');
+    assert.match(prints.text, /the shaft's hole is as wide as the boss's pocket/);
+    assert.ok(Math.abs(drawn('motor') - drawn('outside')) < 1e-6 * drawn('outside'));
+  }
+  assert.ok(M.mountModel('nema17', { plate: 12 }).roof.rise > 0, 'the motor as it is keeps its roof');
 });
