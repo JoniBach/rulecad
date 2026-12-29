@@ -17,8 +17,8 @@ bump: minor
 ### Fixed
 
 - Sizing a frame with several loads on its joints no longer takes longer for every mix it tries (#1126). Each load is
-  solved once and the mixes are added up. A box with four such loads is sized about twenty times as fast as in the
-  release before, with the same result.
+  solved once and the mixes are added up. A box with four such loads is sized ten to twenty times as fast as in
+  the release before, with the same result.
 - Of mixes that come to the same figure, the one `frame.size` names may differ.
 
 No printed size moves.
