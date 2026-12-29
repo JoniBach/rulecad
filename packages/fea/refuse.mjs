@@ -46,5 +46,8 @@ export function said(v) {
  * @returns {never}
  */
 export function refuse(code, text, { field, got, ...more }) {
-  throw Object.assign(new Error(text), { code, field, got, ...more });
+  const e = Object.assign(new Error(text), { code, field, got, ...more });
+  // (a stack keeps ten calls: this one is left out, so there is room for the line of the design that asked)
+  Error.captureStackTrace?.(e, refuse);
+  throw e;
 }

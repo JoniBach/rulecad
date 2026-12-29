@@ -55,6 +55,14 @@ export const mm2 = (x) => fixed(x, 2);
  * @param {unknown} x @returns {x is number} whether x is a finite number
  */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+// A value as JSON, or undefined where it cannot be (a function, a loop of objects)
+const inJson = (v) => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return undefined;
+  }
+};
 /**
  * What a function was handed, as a message shows it: undefined as "nothing", NaN and Infinity as themselves (JSON
  * writes them as null), anything else as JSON, cut to 80 characters so a whole rule set handed in by mistake is not
@@ -65,9 +73,9 @@ export const shown = (v) => {
   const s =
     v === undefined
       ? 'nothing'
-      : typeof v === 'number' && !Number.isFinite(v)
+      : typeof v === 'bigint' || (typeof v === 'number' && !Number.isFinite(v))
         ? String(v)
-        : (JSON.stringify(v) ?? String(v));
+        : (inJson(v) ?? (v && typeof v === 'object' ? 'an object it cannot show' : String(v)));
   return s.length > 80 ? `${s.slice(0, 77)}...` : s;
 };
 /**
@@ -88,7 +96,10 @@ export const shown = (v) => {
  * @returns {never}
  */
 export function refuse(code, text, { field, got, ...more }) {
-  throw Object.assign(new Error(text), { code, field, got, ...more });
+  const e = Object.assign(new Error(text), { code, field, got, ...more });
+  // (a stack keeps ten calls: this one is left out, so there is room for the line of the design that asked)
+  Error.captureStackTrace?.(e, refuse);
+  throw e;
 }
 /**
  * A caught refusal's words without the name of the function that refused ("hole: ..." is "..."), for a caller that

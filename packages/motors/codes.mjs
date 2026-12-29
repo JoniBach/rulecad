@@ -41,6 +41,34 @@ export const codes = {
     meaning: "The speed asked at the output, through the ratio, is past the motor's speed limit.",
     fix: 'Lower the ratio (more ratio makes it worse) or the speed asked, or choose a faster motor.',
   },
+  'motors.figure': {
+    levels: ['refused'],
+    meaning: 'A sum needs a figure this motor does not have: its torque curve, a rating.',
+    fix: "Give the figure the refusal names to motorModel, from the motor's data sheet or measured.",
+  },
+  'motors.fit': {
+    levels: ['refused'],
+    meaning:
+      "Sound values that do not go together: a screw of another thread than the motor's holes, a plate too thin for the counterbores it is asked to hold.",
+    fix: 'Change the value the refusal names, as its message says.',
+  },
+  'motors.input': {
+    levels: ['refused'],
+    meaning:
+      'A value is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given.',
+    fix: 'Give what the message asks, in the field it names.',
+  },
+  'motors.kind': {
+    levels: ['refused'],
+    meaning:
+      "What was given is not a motor's or a driver's model, or is a motor of a type the function does not take: a bore for a servo's spline.",
+    fix: 'Give a model as motorModel or driver makes it, of a type the message allows.',
+  },
+  'motors.name': {
+    levels: ['refused'],
+    meaning: 'There is no motor, driver, variant of a driver, screw or figure of a motor by that name.',
+    fix: 'Give one of the names the message lists, or a rule set of your own for a motor that is not in the kit.',
+  },
   'mount.engagement': {
     levels: ['pass', 'fail'],
     meaning:
