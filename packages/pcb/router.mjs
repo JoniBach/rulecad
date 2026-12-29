@@ -511,7 +511,7 @@ function routedTraces(solver, srj, json) {
     ];
   };
   // Copper joining the layers: a track may change layer in it, and does in its own net's before another's (the router
-  // sees each as a square, and the squares of two holes near each other can share a corner)
+  // sees each as a square round its copper, and the squares of two long pads side by side overlap)
   const holes = json
     .filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
     .map((e) => ({ e, net: e.type === 'pcb_via' ? nets.ofTrace(e.pcb_trace_id) : nets.ofPort(e.pcb_port_id) }));
