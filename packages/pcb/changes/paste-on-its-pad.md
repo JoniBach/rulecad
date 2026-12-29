@@ -29,9 +29,9 @@ and none of it moves. No copper or mask opening moves on any board.
 ### Changed
 
 - **`fromKicad` gives KiCad's `connect` pads, which it left out.** Each has `paste: false`, and `other_side: true` where
-  it is on the other side of the board. Of the 5,059 footprints of KiCad's own library that were tried, 78 that were read before
-  have more pads: 72 mounting holes gain a bare land on one side or on both, and 6 edge connectors gain their contacts. 44
-  more, edge connectors and a card slot, were refused as having no pads, and are now read. The land of a mounting
+  it is on the other side of the board. We read 5,059 footprints of KiCad's own library. 78 that were read before now
+  have more pads: 72 mounting holes gain a bare land on one side or on both, and 6 edge connectors gain their contacts.
+  44 more, edge connectors and a card slot, were refused as having no pads, and are now read. The land of a mounting
   hole is one pad with its plated hole, so nothing new has to be joined.
 - The KiCad files write a pad with `paste: false` as a `connect` pad, off the paste layer.
 - One pin with bare copper on both sides of the board and no hole to join them is two pads. On a net, `cad check` fails
