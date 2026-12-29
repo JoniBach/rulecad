@@ -118,7 +118,7 @@ async function plate3mf(ref, file) {
  * build from: no beams, nothing printed and nothing bought.
  * @param {object} s a built assembly @param {object[]} findings checkAssembly's
  * @param {{ pictures?: boolean, preview?: Function }} [o] pictures: draw the whole and each step (needs Chrome; preview is lib/preview.mjs's)
- * @returns {Promise<{ dir: string, files: string[], plates: object[], jigs: object | null, sheets: object[], steps: number, findings: object[] }>}
+ * @returns {Promise<{ dir: string, files: string[], plates: object[], kept: object[], renamed: object[], off: object[], jigs: object | null, sheets: object[], steps: number, findings: object[] }>}
  */
 export async function writeKit(s, findings, { pictures = false, preview = null } = {}) {
   const ref = `${s.project}/${s.name}`,
@@ -405,6 +405,9 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
         ),
         '',
       );
+      // (a part a person took off a plate by hand is in no file of the kit: said, or it is missed as the thing is built)
+      for (const x of pl?.off ?? [])
+        out.push(`${x.part} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`, '');
       const companions = list.printed.filter((x) => x.with);
       if (companions.length)
         out.push(
@@ -568,6 +571,10 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     dir,
     files: files.sort(),
     plates,
+    // (what became of the plates edited by hand: plates.mjs platesOf)
+    kept: pl?.kept ?? [],
+    renamed: pl?.renamed ?? [],
+    off: pl?.off ?? [],
     jigs: jigs
       ? {
           count: jigs.jigs.length,
