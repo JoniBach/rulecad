@@ -5,7 +5,7 @@ import { finding, measured, mm } from './board-finding.mjs';
 import { r4, segmentsGap, traceNets } from './geometry.mjs';
 import { leastDrill } from './board-basics.mjs';
 import { leastCopper, ringOf, within } from './board-shape.mjs';
-import { viaHoleGaps } from './repair.mjs';
+import { holeGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
 // place, and those the source has too: drc.found)
@@ -55,7 +55,7 @@ export function routed({ json, traces }) {
     json.filter((e) => e.type === 'source_trace').length -
     planeIds.size -
     traces.filter((t) => !planeIds.has(t.source_trace_id)).length +
-    toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
+    toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids?.[0])).length;
   const vias = json.filter((e) => e.type === 'pcb_via').length;
   return [
     unrouted > 0
@@ -443,7 +443,7 @@ function smallRingsFinding(list, jlc) {
 // thin ring leaves less room than the copper clearance suggests). A clone's kept vias as the source has them are said
 export function viaHoleToTrack({ json, jlcpcb: jlc, asSourceVia }) {
   if (!(jlc.via_hole_track && json.some((e) => e.type === 'pcb_via'))) return [];
-  const close = viaHoleGaps(json).filter((g) => g.gap < jlc.via_hole_track - 1e-6);
+  const close = holeGaps(json).filter((g) => g.gap < jlc.via_hole_track - 1e-6);
   const own = close.filter((g) => !(g.kept && asSourceVia(g.via)));
   return [
     own.length
@@ -488,7 +488,7 @@ function planeChecks(json) {
       const h = json.find(
         (e) =>
           e.type === 'pcb_plated_hole' &&
-          e.pcb_port_id === port.get(t.connected_source_port_ids[0]) &&
+          e.pcb_port_id === port.get(t.connected_source_port_ids?.[0]) &&
           !e.port_hints?.includes('castellated'),
       );
       if (h) pts.push(h);

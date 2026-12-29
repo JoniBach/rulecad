@@ -204,6 +204,34 @@ powerBudget([{ name: 'shoulder', current: 1.5, resistance: 1.1 }], { voltage: 24
 
 A chopper draws power, not the phase current, so a motor set to 2 A takes much less than 2 A from a 24 V supply. Microsteps add resolution, not accuracy.
 
+## Refusals
+
+What a function can't take it refuses, in words that name it. For a program, every refusal carries a `code`, the `field`
+refused and the value it `got`. Branch on `code` and `field`, never on the words, which may change between releases.
+
+```js
+import { mount, motorModel, load } from '@rulecad/motors';
+await load(['nema17']);
+
+for (const part of [{ plate: 'thin' }, { plate: 5, screw: 'M4' }])
+  try {
+    mount(motorModel('nema17'), part);
+  } catch (e) {
+    console.log(e.code, e.field, e.got);
+  }
+```
+
+```text
+motors.input plate thin
+motors.fit screw M4
+```
+
+`motors.input` is one value given wrong. `motors.fit` is sound values that do not go together: here, a screw of another
+thread than the motor's holes. `motors.name` is a motor, a driver or a figure there is none of, `motors.kind` something
+that is not a motor or a driver of the type the function takes, and `motors.figure` a sum that needs a figure the motor
+does not have. `codes`, from `@rulecad/motors/codes`, lists them with the findings' codes. A call on a motor not loaded
+yet carries the rule sets' own code (`rules.not-loaded`).
+
 ## Stability
 
 Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to

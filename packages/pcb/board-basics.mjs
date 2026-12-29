@@ -3,22 +3,27 @@
 import { rowCrossings } from '@rulecad/fea/geom';
 import { turnOf } from './geometry.mjs';
 import {
-  keptWith,
+  above0,
+  from0,
   given,
   isNum,
+  keptWith,
   listOf,
   mapOf,
   maybe,
+  MODEL,
   named,
   num,
   object,
   oneOf,
   pair,
   point,
+  pointOrPoints,
   refuse,
   text,
+  whole,
+  word,
 } from './given.mjs';
-import { pointOrPoints, triple, whole, word } from './given.mjs';
 
 export const SUB = 'subcircuit_source_group_0';
 /**
@@ -128,7 +133,7 @@ const TRACE = object(
   {
     from: PIN,
     to: PIN,
-    width: maybe(num),
+    width: above0,
     layer: maybe(word),
     path: maybe({ is: 'a list of points', ok: Array.isArray }),
   },
@@ -146,35 +151,42 @@ const LABEL = object(
   },
   'a label, { text, x, y, size }, or a bar, { rect }',
 );
-const BOX = object({ min: triple, max: triple }, 'a box, { min, max }');
 const PART = object({
   name: maybe({ is: 'a name', ok: (v) => typeof v === 'string' || isNum(v) }),
   layer: maybe(oneOf('top', 'bottom')),
   footprint: maybe({ is: "a standard footprint's name ('0603', 'soic8')", ok: (v) => typeof v === 'string' }),
-  courtyard: maybe(object({ w: num, h: num })),
+  courtyard: maybe(object({ w: above0, h: above0 })),
   sch: maybe(object({ pinLabels: maybe(mapOf(maybe(text), 'the labels by pin, { pin1: label }')) })),
-  model: maybe(
-    object({
-      boxes: maybe(listOf(BOX)),
-      box: maybe(BOX),
-      scale: maybe(triple),
-      rotate: maybe(triple),
-      offset: maybe(triple),
-      turn: maybe(num),
-    }),
-  ),
+  model: maybe(MODEL),
+});
+// a pad's copper by its points, [x, y]: three or more, round some copper
+const COPPER = {
+  is: 'a list of points, [x, y], round its copper',
+  ok: (v) => Array.isArray(v) && v.length > 2 && v.every(pair.ok) && round(v) > 1e-9,
+};
+const round = (v) => {
+  const next = (i) => v[(i + 1) % v.length];
+  return Math.abs(v.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0)) / 2;
+};
+const RECT = object({
+  offset: maybe(pair),
+  slot: maybe({ is: "a slot's size, [w, h], each above 0", ok: (v) => pair.ok(v) && v[0] > 0 && v[1] > 0 }),
+  corner: maybe(from0),
+  turn: maybe(num),
 });
 const padShape = (p) => ({
   pin: word,
   hint: maybe(named),
-  hole: maybe(num),
-  ...(p?.points ? { points: listOf(pair, 'a list of points, [x, y]', 3) } : p?.smd ? { w: num, h: num } : {}),
-  ...(p?.smd || p?.points
-    ? { corner: maybe(num) }
-    : { rect: maybe(object({ offset: maybe(pair), slot: maybe(pair), corner: maybe(num), turn: maybe(num) })) }),
+  ...(p?.points
+    ? { points: COPPER }
+    : p?.smd
+      ? { w: above0, h: above0, corner: maybe(from0) }
+      : { hole: above0, rect: maybe(RECT) }),
 });
 const PINS = listOf(word, "a list of pins (['U1.GND', 'J1.1'])"),
-  sizes = (...keys) => Object.fromEntries(keys.map((k) => [k, maybe(num)]));
+  sizes = (shape, ...keys) => Object.fromEntries(keys.map((k) => [k, maybe(shape)]));
+// a hole goes through: its diameter is above 0
+const HOLES = maybe(listOf(object({ d: above0 })));
 const REST = object({
   // (true or false: no nets here, as a board without them)
   nets: maybe({
@@ -183,15 +195,24 @@ const REST = object({
   }),
   planes: maybe(mapOf(object({ layer: word, pins: PINS }, 'a plane, { layer, pins }'))),
   copper: maybe(keptWith()),
-  route_via: maybe(object({ pad: num, hole: num })),
-  fab: maybe(object(sizes('track_min', 'gap_min'))),
+  holes: HOLES,
+  route_via: maybe(object({ pad: above0, hole: above0 })),
+  fab: maybe(object(sizes(num, 'track_min', 'gap_min'))),
   pipeline: maybe(word),
-  ...sizes('thickness', 'track', 'clearance', 'effort', 'neck', 'track_gap', 'via_hole_gap', 'via_pad', 'via_hole'),
-  ...sizes('plane_clearance', 'plane_track', 'plane_edge', 'silk_line', 'silk_text'),
+  ...sizes(num, 'thickness', 'track', 'clearance', 'effort', 'neck', 'track_gap', 'via_hole_gap'),
+  ...sizes(num, 'plane_clearance', 'plane_edge', 'silk_line', 'silk_text'),
+  ...sizes(above0, 'via_pad', 'via_hole', 'plane_track'),
 });
+const LISTS = {
+  parts: 'a list of parts',
+  holes: 'a list of holes ({ x, y, d })',
+  traces: 'a list of tracks ({ from, to, width, path })',
+  silk: 'a list of silkscreen ({ rect } or { text, x, y, size }), or an empty one',
+};
 // a part's own values, and its pads', where a standard footprint does not give them
 function partGiven(who, field, part) {
   given(who, field, part, PART);
+  given(who, `${field}.holes`, part.holes, HOLES);
   if (part.footprint) return;
   if (!part.pads)
     refuse('pcb.input', `${who}: give it pads, or a standard footprint's name (footprint: '0603')`, {
@@ -204,6 +225,9 @@ function partGiven(who, field, part) {
 }
 // a board's nets and planes, and its sizes
 function restGiven(board) {
+  // (left out, a board has none of them)
+  for (const k of ['parts', 'silk'])
+    if (k in board) given('the board', `board.${k}`, board[k], { is: LISTS[k], ok: Array.isArray });
   given('the board', 'board', board, REST);
   for (const [net, spec] of Object.entries(board.nets ?? {}))
     given(
@@ -286,13 +310,7 @@ export function checkBoard(board) {
       });
     place("the board's centre", 'board.center', { x: board.center.x, y: board.center.y });
   }
-  for (const [k, is] of Object.entries({
-    parts: 'a list of parts',
-    holes: 'a list of holes ({ x, y, d })',
-    traces: 'a list of tracks ({ from, to, width, path })',
-    silk: 'a list of silkscreen ({ rect } or { text, x, y, size })',
-  }))
-    listed(k, is);
+  for (const [k, is] of Object.entries(LISTS)) listed(k, is);
   (board.parts || []).forEach((part, i) => {
     const who = `part ${part?.name ?? '(no name)'}`,
       at = `board.parts[${i}]`;

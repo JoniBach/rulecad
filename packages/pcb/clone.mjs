@@ -268,6 +268,10 @@ export function sameCircuit(json, circuit, o = {}, added = []) {
     added,
     listOf(object({ pin: word, net: word, joins: maybe(listOf(word)) }), 'a list of the pins added'),
   );
+  added.forEach((a, i) => {
+    const known = circuit.nets[a.net] || added.slice(0, i).some((b) => b.net === a.net);
+    if (!known) given(what, `added[${i}].joins`, a.joins, listOf(word, 'a list of the pins its new net joins'));
+  });
   json.forEach((e, i) => {
     if (e.type === 'source_trace')
       given(what, `json[${i}].connected_source_port_ids`, e.connected_source_port_ids, IDS);

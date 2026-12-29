@@ -67,6 +67,18 @@ export const codes = {
     meaning: 'A hole has no size to drill (or no size for the copper round it), so the fab cannot make it.',
     fix: "Give the footprints the finding names their holes' sizes.",
   },
+  'pcb.fab': {
+    levels: ['refused'],
+    meaning:
+      "The fab files can't be made as asked: the board needs KiCad to plot it and KiCad isn't installed, or KiCad's own check, plots or drill files don't agree with the design.",
+    fix: 'Install KiCad, or name its kicad-cli in KICAD_CLI; else mend what the message names on the board.',
+  },
+  'pcb.file': {
+    levels: ['refused'],
+    meaning:
+      "Text given as a KiCad board or footprint that can't be read as one: another kind of file, one of KiCad 5 or older, or one with a place, a size or a drill missing.",
+    fix: 'Open the file in KiCad 6 or later, mend what the message names, save it and read it again.',
+  },
   'pcb.finish': {
     levels: ['pass', 'warn', 'fail'],
     meaning:
@@ -79,10 +91,22 @@ export const codes = {
       "Finish faults that the source's own routing has, with no room to change them without moving other copper.",
     fix: 'Nothing to do on the clone; fix them on the source if they matter.',
   },
+  'pcb.fit': {
+    levels: ['refused'],
+    meaning:
+      "Sound values that don't go together: a pin in two nets, a net that shorts a diode, more keys than the Pico has pins for, a corner rounder than its board, a pad with no way to its plane.",
+    fix: 'Change the value the refusal names, as its message says.',
+  },
   'pcb.inherited': {
     levels: ['info'],
     meaning: 'Design-rule errors the source has too, so not failed on the clone.',
     fix: 'Nothing to do on the clone; fix them on the source if they matter.',
+  },
+  'pcb.input': {
+    levels: ['refused'],
+    meaning:
+      'A value is missing, not a number, out of its range or not one of its words, or the wrong kind of thing was given.',
+    fix: 'Give what the message asks, in the field it names.',
   },
   'pcb.kept': {
     levels: ['pass', 'fail'],
@@ -104,10 +128,21 @@ export const codes = {
     meaning: 'KiCad is not installed, so its design-rule check, a second opinion, was skipped.',
     fix: 'Install KiCad (kicad-cli on the path) to have the board checked twice.',
   },
+  'pcb.limit': {
+    levels: ['refused'],
+    meaning:
+      'A model or a KiCad file is larger than the most that is read: 64 MB of text, 4 million bracketed lists, 2 million triangles.',
+    fix: 'Give a smaller file: export the model with fewer triangles, or take what the board does not need out of it.',
+  },
   'pcb.makeable': {
     levels: ['fail'],
     meaning: 'The board cannot be made as drawn: the finding lists what is broken.',
     fix: 'Fix each fault the finding lists.',
+  },
+  'pcb.name': {
+    levels: ['refused'],
+    meaning: 'There is no part, pin, net, layer, option or standard footprint by that name.',
+    fix: 'Give a name the board or the circuit has, as the message says.',
   },
   'pcb.notes': {
     levels: ['info'],
@@ -160,6 +195,12 @@ export const codes = {
     meaning: 'Whether every connection has a track.',
     fix: 'Route the connections left, by hand or with more room for the router.',
   },
+  'pcb.router': {
+    levels: ['refused'],
+    meaning:
+      "The board has connections left for the autorouter, and it can't be run: it isn't installed, it is of another version than pcb draws with, or Node is too old for it.",
+    fix: 'Run the install line the message gives, or install a newer Node, and build again.',
+  },
   'pcb.silkscreen': {
     levels: ['pass', 'fail'],
     meaning: "Silkscreen lines and text against the fab's least width and height.",
@@ -169,6 +210,12 @@ export const codes = {
     levels: ['pass', 'fail'],
     meaning: "Track widths and the gaps between tracks, measured on the board, against the fab's least.",
     fix: 'Widen the track or move the tracks apart where the finding says.',
+  },
+  'pcb.unrouted': {
+    levels: ['refused'],
+    meaning:
+      "Connections are left with no track: the autorouter couldn't route them, ran one through a part, or the board isn't autorouted.",
+    fix: 'Move the parts apart or give the board more room or layers; draw the track by hand; or set autoroute.',
   },
   'pcb.via.size': {
     levels: ['fail'],

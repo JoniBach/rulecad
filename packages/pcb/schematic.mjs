@@ -2,7 +2,7 @@
 // between neighbours.
 import { symbols } from 'schematic-symbols';
 import { SUB } from './board-basics.mjs';
-import { refuse } from './given.mjs';
+import { refuse, whole } from './given.mjs';
 
 // A part's port names, in pad order: a switch's pin1 and pin2, a diode's cathode and anode by its pads (diodePorts), a chip's pins by label
 export function portNames(part, pads, field) {
@@ -203,6 +203,12 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
     });
     // one symbol pin per pin: a pin with more than one pad (a hybrid switch's) draws its other pads as that one
     const firsts = sourcePorts.filter((sp, i) => sourcePorts.findIndex((o) => o.name === sp.name) === i);
+    if (firsts.length > symbol.ports.length)
+      refuse(
+        'pcb.fit',
+        `${part.name}: ${whole(part.ftype)} is drawn on the schematic with ${symbol.ports.length} pins, and this part has ${firsts.length}: give a part of more pins ftype 'simple_chip'`,
+        { field: `board.parts[${board.parts.indexOf(part)}].ftype`, got: part.ftype },
+      );
     firsts.forEach((sp, i) => {
       // (the diode symbol's first port is its anode, at the top: each diode port goes to its own end of the symbol)
       const k = part.ftype === 'simple_diode' ? (sp.port_hints.includes('anode') ? 0 : 1) : i;

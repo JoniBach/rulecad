@@ -59,6 +59,8 @@ export const listOf = (items, is = 'a list', least = 0) => ({
 export const mapOf = (items, is = 'an object') => ({ is, ok: isObject, items });
 /** One of these words. @param {...string} words @returns {Shape} */
 export const oneOf = (...words) => ({ is: words.map((w) => `'${w}'`).join(' or '), ok: (v) => words.includes(v) });
+/** The same, or left out, as an option with a default is: null is no value for one. @param {Shape} shape @returns {Shape} */
+export const leftOut = (shape) => ({ ...shape, ok: (v) => v === undefined || shape.ok(v) });
 /** The same, or nothing at all (null or left out). @param {Shape} shape @returns {Shape} */
 export const maybe = (shape) => ({ ...shape, ok: (v) => v == null || shape.ok(v) });
 
@@ -125,6 +127,20 @@ export const optionsGiven = (what, o, fields = {}) => given(what, 'o', o, object
 
 // ---------- the shapes the functions share ----------
 
+const BOX = object({ min: triple, max: triple }, 'a box, { min, max }');
+/** A part's 3D model, as pinHeaders and stripModel give one. @type {Shape} */
+export const MODEL = object(
+  {
+    boxes: maybe(listOf(BOX)),
+    box: maybe(BOX),
+    scale: maybe(triple),
+    rotate: maybe(triple),
+    offset: maybe(triple),
+    turn: maybe(num),
+  },
+  "a part's 3D model",
+);
+
 const HOLE = object({ x: num, y: num, d: num }, 'a hole, { x, y, d }');
 const PINS = listOf(word, "a list of pins (['U1.3', 'C4.1'])");
 const TRACK = object({ a: point, b: point, width: num, layer: word }, 'a track');
@@ -142,8 +158,8 @@ export const keptWith = (names = 'tracks vias islands') =>
       {
         tracks: listOf(TRACK, 'a list of tracks'),
         vias: listOf(VIA, 'a list of vias'),
-        islands: listOf(object({ pins: PINS })),
-        stubs: listOf(object({ pin: word, end: point })),
+        islands: listOf(object({ id: maybe(named), pins: PINS })),
+        stubs: listOf(object({ id: maybe(named), pin: word, end: point })),
       },
       names,
     ),
@@ -212,12 +228,12 @@ export function circuitWith({ part = '', pad = '', all = '', kept }) {
 }
 
 // The elements of a board's Circuit JSON that pcb reads, each by its type, with what it reads of them. (A hole or a pad
-// with no size, or one that is NaN, is not refused: the
-// checks find it, and say so)
+// with no size, or one that is NaN, is not refused: the checks find it, and say so)
 const real = { is: 'a number', ok: (v) => typeof v === 'number' },
   at = object({ x: real, y: real }, 'a point, { x, y }'),
   SIZE = maybe(real),
-  HINTS = maybe(listOf(word)),
+  // (a pad's first hint is its number, and it may have none)
+  HINTS = maybe(listOf(maybe({ is: 'a word', ok: (v) => typeof v === 'string' || isNum(v) }))),
   ANY = {};
 const DRILLED = {
   x: real,
@@ -227,8 +243,21 @@ const DRILLED = {
   hole_height: SIZE,
   hole_offset_x: SIZE,
   hole_offset_y: SIZE,
+  hole_ccw_rotation: SIZE,
+  rect_ccw_rotation: SIZE,
   outer_diameter: SIZE,
 };
+const RING = object({ vertices: listOf(at, 'a list of points', 1) }, 'a ring, { vertices }');
+/** A plane's copper as render pours it. @type {Shape} */
+export const POUR = object(
+  {
+    brep_shape: object(
+      { outer_ring: RING, inner_rings: listOf(RING) },
+      "a plane's copper, { outer_ring, inner_rings }",
+    ),
+  },
+  "a plane's copper",
+);
 const ELEMENTS = {
   pcb_board: { center: at, width: real, height: real, outline: maybe(listOf(at, 'a list of points', 3)) },
   pcb_component: { center: at, width: real, height: real },
@@ -238,8 +267,14 @@ const ELEMENTS = {
   pcb_trace: { route: listOf(at, 'a list of points', 1) },
   source_component: { name: maybe(named) },
   source_port: { name: maybe(named), port_hints: HINTS },
-  source_trace: { connected_source_port_ids: maybe(listOf(word)), connected_source_net_ids: maybe(listOf(word)) },
+  // (an id that is NaN is equal to nothing, itself among it: the nets' union would look for it for ever)
+  source_trace: {
+    source_trace_id: maybe(named),
+    connected_source_port_ids: maybe(listOf(word)),
+    connected_source_net_ids: maybe(listOf(word)),
+  },
   source_net: { name: maybe(named) },
+  cad_component: { rulecad_model: maybe(MODEL) },
 };
 // (a pad's copper: a polygon by its points, a circle by its radius, any other by its sides)
 const smtpad = (e) =>

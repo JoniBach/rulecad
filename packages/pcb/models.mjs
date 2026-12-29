@@ -9,13 +9,16 @@ import {
   given,
   listOf,
   mapOf,
+  leftOut,
   maybe,
   num,
   object,
   optionsGiven,
   point,
   refuse,
+  shown,
 } from './given.mjs';
+import { leastDrill } from './board-basics.mjs';
 import { r4 } from './geometry.mjs';
 import { circuitJson } from './circuit.mjs';
 import { holeShape } from './board-shape.mjs';
@@ -47,7 +50,7 @@ function* listed(list) {
 export function wrlMesh(text, unit = 2.54, limits = {}) {
   isText(text, 'the VRML model');
   given('wrlMesh', 'unit', unit, num);
-  given('wrlMesh', 'limits', limits, object({ triangles: maybe(from0) }, 'an object, { triangles }'));
+  given('wrlMesh', 'limits', limits, object({ triangles: leftOut(from0) }, 'an object, { triangles }'));
   const { triangles: most = WRL_TRIANGLES } = limits,
     out = [],
     tooMany = (n, what) =>
@@ -137,7 +140,7 @@ export function stepBounds(text) {
 export function pinHeaders(holes, o = {}) {
   given('pinHeaders', 'holes', holes, listOf(point, 'a list of points, { x, y }'));
   const named = ['thickness', 'pitch', 'pin', 'spacer', 'below', 'above'];
-  optionsGiven('pinHeaders', o, Object.fromEntries(named.map((k) => [k, maybe(num)])));
+  optionsGiven('pinHeaders', o, Object.fromEntries(named.map((k) => [k, leftOut(num)])));
   const { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 } = o;
   const bottom = -thickness - spacer; // the spacer's underside, from the board's top
   return {
@@ -185,7 +188,7 @@ const MESHES = mapOf({ is: 'a list of triangles', ok: Array.isArray }, 'the mesh
  */
 export function partModels(json, o) {
   circuitGiven('partModels', json, { board: false });
-  given('partModels', 'o', o, object({ thickness: num, meshes: maybe(MESHES) }, 'an object, { thickness, meshes }'));
+  given('partModels', 'o', o, object({ thickness: num, meshes: leftOut(MESHES) }, 'an object, { thickness, meshes }'));
   return modelsPlaced(json, o);
 }
 // The same, for what has been checked already
@@ -237,10 +240,21 @@ function modelsPlaced(json, { thickness, meshes = {} }) {
  */
 export const render = (board, options) => circuitJson(board, options);
 
+// the board and its holes as a solid needs them: real sizes, where the checks say what is wrong with any other
+const FLAT = object({ center: point, width: above0, height: above0 });
+const DRILL = object({
+  x: num,
+  y: num,
+  hole_offset_x: maybe(num),
+  hole_offset_y: maybe(num),
+  hole_ccw_rotation: maybe(num),
+  rect_ccw_rotation: maybe(num),
+});
+const DRILLS = ['pcb_hole', 'pcb_plated_hole', 'pcb_via'];
 const SOLID = object(
   {
     thickness: above0,
-    smooth: maybe({ is: 'a whole number, 3 or more', ok: (v) => Number.isInteger(v) && v > 2 }),
+    smooth: leftOut({ is: 'a whole number, 3 or more', ok: (v) => Number.isInteger(v) && v > 2 }),
     models: maybe(MESHES),
   },
   'an object, { thickness, smooth, models }',
@@ -256,6 +270,16 @@ const SOLID = object(
 export function solids(json, o) {
   circuitGiven('solids', json);
   given('solids', 'o', o, SOLID);
+  json.forEach((e, i) => {
+    if (e.type === 'pcb_board') given('solids', `json[${i}]`, e, FLAT);
+    if (!DRILLS.includes(e.type)) return;
+    given('solids', `json[${i}]`, e, DRILL);
+    if (!(leastDrill(e) > 0))
+      refuse('pcb.input', `solids: json[${i}] is a hole with a size above 0 (got ${shown(leastDrill(e))})`, {
+        field: `json[${i}].${e.hole_width == null ? 'hole_diameter' : 'hole_width'}`,
+        got: e.hole_diameter ?? e.hole_width,
+      });
+  });
   const { thickness, smooth = 16, models } = o;
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,

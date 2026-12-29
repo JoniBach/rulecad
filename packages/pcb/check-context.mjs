@@ -3,7 +3,21 @@
 import { copperShape, copperSized, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
 import { leastDrill, smtBounds } from './board-basics.mjs';
 import { onBoard } from './placement.mjs';
-import { circuitGiven, circuitWith, func, given, maybe, num, object, optionsGiven, sourceGiven } from './given.mjs';
+import {
+  POUR,
+  circuitGiven,
+  circuitWith,
+  func,
+  given,
+  listOf,
+  mapOf,
+  maybe,
+  named,
+  num,
+  object,
+  optionsGiven,
+  sourceGiven,
+} from './given.mjs';
 import { toSegment } from './geometry.mjs';
 
 /**
@@ -87,16 +101,18 @@ export async function sourceErrors(json, source) {
 
 // The design's values and the keys' matrix, as the checks read them
 const LIMITS =
-  'annular castellated_drill_min? castellated_gap_min? cheap_size drill_min gap_min silk_line silk_text track_min via_hole via_hole_track via_pad'
+  'annular annular_min? via_annular? via_annular_min? npth_min? castellated_drill_min? castellated_gap_min? cheap_size drill_min gap_min silk_line silk_text track_min via_hole via_hole_track via_pad'
     .split(' ')
     .map((k) => (k.endsWith('?') ? [k.slice(0, -1), maybe(num)] : [k, num]));
 const VALUES = object(
   { jlcpcb: object(Object.fromEntries(LIMITS), "the fab's limits, a rule set's figures") },
   "the design's values, { jlcpcb }",
 );
-const WIRED = maybe(object({}, 'the GPIO by name'));
+const WIRED = mapOf(maybe(named), 'the GPIO by name');
+const KEYS = listOf(object({ row: named, col: named }, 'a key, { row, col }'), 'a list of the keys');
 const MATRIX = {
-  ...object({ direct: WIRED }, "the keys' matrix, { keys, rows, cols }, or { direct }"),
+  ...object({}, "the keys' matrix, { keys, rows, cols }, or { direct }"),
+  fields: (m) => (m.direct ? { direct: WIRED } : { keys: KEYS, rows: WIRED, cols: WIRED }),
 };
 /**
  * The context the board checks read (see BoardContext), for running a check alone.
@@ -109,6 +125,7 @@ const MATRIX = {
 export async function boardContext(json, v, matrix, source, o = {}) {
   const what = 'checks';
   circuitGiven(what, json);
+  json.forEach((e, i) => e.type === 'pcb_copper_pour' && given(what, `json[${i}]`, e, POUR));
   given(what, 'v', v, VALUES);
   given(what, 'matrix', matrix, maybe(MATRIX));
   sourceGiven(what, source);

@@ -11,6 +11,7 @@ import {
   given,
   listOf,
   mapOf,
+  leftOut,
   maybe,
   named,
   num,
@@ -175,8 +176,8 @@ export function clearLabels(silk, circuit, o = {}) {
   given('clearLabels', 'silk', silk, SILK);
   given('clearLabels', 'circuit', circuit, circuitWith({ part: 'x y rotation', pad: 'x y w h', all: 'parts' }));
   optionsGiven('clearLabels', o, {
-    ...Object.fromEntries(['reach', 'gap', 'char', 'near'].map((k) => [k, maybe(num)])),
-    step: maybe(above0),
+    ...Object.fromEntries(['reach', 'gap', 'char', 'near'].map((k) => [k, leftOut(num)])),
+    step: leftOut(above0),
     area: maybe(object({ minX: num, maxX: num, minY: num, maxY: num }, 'a box, { minX, maxX, minY, maxY }')),
   });
   const { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75, area = null, near = 6 } = o;
@@ -326,7 +327,7 @@ export function moveGroup(circuit, refs, move = {}, o = {}) {
     'moveGroup',
     'move',
     move,
-    object({ turn: maybe(num), dx: maybe(num), dy: maybe(num) }, 'a move, { turn, dx, dy }'),
+    object({ turn: leftOut(num), dx: leftOut(num), dy: leftOut(num) }, 'a move, { turn, dx, dy }'),
   );
   optionsGiven('moveGroup', o);
   const { turn = 0, dx = 0, dy = 0 } = move,

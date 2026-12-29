@@ -18,7 +18,7 @@ test('the list of old faults holds no unused name, empty block or repeated key',
 
 // The libraries that still throw a plain Error somewhere. A library is taken off as it moves onto a code, and none is
 // put on
-const PLAIN = ['model-link', 'motors', 'pcb', 'printcheck', 'smooth'];
+const PLAIN = ['model-link', 'printcheck', 'smooth'];
 
 test('the list of old faults holds plain throws only for the libraries still to move onto a code', () => {
   const listed = JSON.parse(fs.readFileSync(new URL('../eslint-suppressions.json', import.meta.url), 'utf8'));

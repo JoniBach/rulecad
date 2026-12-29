@@ -2,7 +2,7 @@
 // measure them against the outline.
 import { leastDrill } from './board-basics.mjs';
 import { insidePoints, segmentsGap, toSegment } from './geometry.mjs';
-import { above0, count, from0, given, listOf, maybe, num, optionsGiven, pair, point, refuse } from './given.mjs';
+import { above0, count, from0, given, listOf, leftOut, num, optionsGiven, pair, point, refuse } from './given.mjs';
 
 // Outlines for board.outline: closed polygons, counter-clockwise, centred on at (default the origin). Curves are cut
 // into segments (default 8 per quarter circle: fine for a router and a fab, which mills them as arcs anyway).
@@ -14,7 +14,7 @@ const arc = (cx, cy, r, a0, n) =>
 // An outline's sizes, each { name: value }, and its options (at, and how many segments)
 function outlineGiven(what, sizes, o) {
   for (const [k, v] of Object.entries(sizes)) given(what, k, v, ['r', 'b', 'r0'].includes(k) ? from0 : above0);
-  optionsGiven(what, o, { at: maybe(pair), segments: maybe(count) });
+  optionsGiven(what, o, { at: leftOut(pair), segments: leftOut(count) });
 }
 /** @typedef {{ x: number, y: number }[]} Outline a closed list of points, in mm */
 export const shape = {
@@ -76,7 +76,7 @@ export const shape = {
   /** @param {number} r0 @param {number} r1 @param {{ gap?: number, angle?: number, segments?: number, at?: number[] }} [o] @returns {number[][]} */
   ring: (r0, r1, o = {}) => {
     outlineGiven('shape.ring', { r0, r1 }, o);
-    optionsGiven('shape.ring', o, { gap: maybe(num), angle: maybe(num) });
+    optionsGiven('shape.ring', o, { gap: leftOut(num), angle: leftOut(num) });
     const { gap = 0.3, angle = 0, segments = 48, at = [0, 0] } = o;
     const a0 = angle + gap / r1 / 2,
       a1 = angle + Math.PI * 2 - gap / r1 / 2,
@@ -101,7 +101,7 @@ export const shape = {
   /** @param {number[][]} points @param {{ at?: number[] }} [o] @returns {Outline} */
   polygon: (points, o = {}) => {
     given('shape.polygon', 'points', points, listOf(pair, 'a list of points, [x, y]'));
-    optionsGiven('shape.polygon', o, { at: maybe(pair) });
+    optionsGiven('shape.polygon', o, { at: leftOut(pair) });
     const { at = [0, 0] } = o;
     return points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] }));
   },

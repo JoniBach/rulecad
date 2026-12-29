@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { fixingModel } from '@rulecad/fixings';
 import { adoptRuleSets, fixingsRuleSets, passOn, reason } from '@rulecad/fixings/internal';
-import { count, figures, given, isNum, maybe, num, oneOf, optionsGiven, refuse, whole } from './given.mjs';
+import { count, figures, given, isNum, leftOut, maybe, num, oneOf, optionsGiven, refuse, whole } from './given.mjs';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a
 // set into the current folder when it reads one
@@ -302,7 +302,7 @@ export function hybridSwitch(name, x, y, m, c, sch = {}) {
  */
 export function do35(name, x, y, d, o = {}) {
   figures(`do35 ${name}`, 'd', d, 'pitch body_length body_d lead_d lead_out drill pad');
-  optionsGiven(`do35 ${name}`, o, { thickness: maybe(num) });
+  optionsGiven(`do35 ${name}`, o, { thickness: leftOut(num) });
   const { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = o;
   const h = d.pitch / 2,
     bl = d.body_length / 2,
@@ -352,7 +352,7 @@ export function do35(name, x, y, d, o = {}) {
 export function stripModel(n, o = {}) {
   given('stripModel', 'n', n, count);
   const sizes = ['pitch', 'height', 'spacer', 'pin', 'pin_above', 'thickness', 'below'];
-  optionsGiven('stripModel', o, Object.fromEntries(sizes.map((k) => [k, maybe(num)])));
+  optionsGiven('stripModel', o, Object.fromEntries(sizes.map((k) => [k, leftOut(num)])));
   const {
     pitch = 2.54,
     kind = 'socket',

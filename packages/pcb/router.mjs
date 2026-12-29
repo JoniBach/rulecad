@@ -419,7 +419,14 @@ async function routeOnce(json, toRoute, board, work = null) {
   const until = work && repairLimits.now() + repairLimits.seconds * 1000; // the safety stop
   for (const name of pipelines) {
     if (!router[name]) continue;
-    const solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) }); // effort: how hard it searches (1, the router's own)
+    let solver;
+    try {
+      // (effort: how hard it searches: 1, the router's own)
+      solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) });
+    } catch (e) {
+      tried.push(`${name}: ${reason(e)}`); // (it can't take this board: the next one may)
+      continue;
+    }
     solve(solver, work, until);
     if (solver.failed) {
       tried.push(`${name}: ${solver.error || 'no reason given'}`);

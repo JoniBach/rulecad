@@ -55,7 +55,7 @@
 //            the turn)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
-import { func, maybe, optionsGiven, reason, refuse } from './given.mjs';
+import { func, leftOut, optionsGiven, reason, refuse } from './given.mjs';
 import { defaultRouter } from './router.mjs';
 import {
   FAB_MINIMUMS,
@@ -94,7 +94,7 @@ function standard(part, i) {
 }
 
 export async function circuitJson(board, o = {}) {
-  const { route = defaultRouter } = optionsGiven('render', o, { route: maybe(func) }) ?? {};
+  const { route = defaultRouter } = optionsGiven('render', o, { route: leftOut(func) }) ?? {};
   checkBoard(board);
   board = { parts: [], traces: [], silk: [], ...board }; // the lists are optional
   if (board.outline) {
