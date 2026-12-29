@@ -5,6 +5,8 @@ import { shape } from './board-shape.mjs';
 import { insidePoints, segmentsGap } from './geometry.mjs';
 
 /** @typedef {import('./geometry.mjs').Point} Point */
+/** @typedef {{ shape: string, x?: number, y?: number, width?: number, height?: number, radius?: number,
+ *   corner_radius?: number, points?: Point[] }} Copper what is read here of a pcb_smtpad */
 
 const sidesOf = (/** @type {Point[]} */ points) => points.map((a, i) => [a, points[(i + 1) % points.length]]);
 // twice the area inside the outline, above 0 where it runs counter-clockwise
@@ -68,7 +70,8 @@ function drawnIn(pad) {
  * The shape and the place of the paste on a surface pad: the pad's own, each side PASTE of the pad's, about its middle.
  * A pad with rounded corners gets an outline of points (Circuit JSON's rectangle of paste has square corners), and one
  * rounded all the way a pill, or a circle where it is as wide as it is long.
- * @param {any} pad a pcb_smtpad, as render lays it @returns {object} the fields of its pcb_solder_paste
+ * @param {Copper} pad a pcb_smtpad, as render lays it
+ * @returns {Omit<Copper, 'corner_radius'>} the fields of its pcb_solder_paste
  */
 export function pasteOn(pad) {
   const { x, y } = pad;
