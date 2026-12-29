@@ -100,6 +100,25 @@ export function firstFailing(log) {
   return null;
 }
 
+/**
+ * The first failing test of the first of these jobs whose log names one.
+ * @param {Job[]} jobs
+ * @param {(id: number) => string} readLog
+ * @param {(line: string) => void} say  told of a log that could not be read, which hides no issue
+ */
+function firstIn(jobs, readLog, say) {
+  for (const job of jobs) {
+    try {
+      const found = firstFailing(readLog(job.id));
+      if (found) return { ...found, job: job.name };
+    } catch (e) {
+      const why = String(/** @type {any} */ (e).stderr || /** @type {Error} */ (e).message).trim();
+      say(`::warning::the log of ${job.name} could not be read: ${why}`);
+    }
+  }
+  return null;
+}
+
 /** Text from a log, a job or a commit, on one line and with nothing that ends a code span or block. */
 const plain = (/** @type {string} */ text) =>
   text
@@ -229,17 +248,7 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
   const open = listed.filter((i) => i.user?.login === AUTHOR && !i.pull_request && i.body?.includes(MARK));
   if (red) {
     if (open.length) return say(`main fails, and issue ${open[0].number} says so already`);
-    let first = null;
-    for (const job of red.failed) {
-      try {
-        const found = firstFailing(gh(['api', `repos/${repo}/actions/jobs/${job.id}/logs`]));
-        if (found) first = { ...found, job: job.name };
-      } catch (e) {
-        const why = String(/** @type {any} */ (e).stderr || /** @type {Error} */ (e).message).trim();
-        say(`::warning::the log of ${job.name} could not be read: ${why}`);
-      }
-      if (first) break;
-    }
+    const first = firstIn(red.failed, (id) => gh(['api', `repos/${repo}/actions/jobs/${id}/logs`]), say);
     return write('POST', 'issues', issueFor(repo, red.run, red.failed, first));
   }
   if (!green || !macPassed)
