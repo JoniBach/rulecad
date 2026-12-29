@@ -73,6 +73,7 @@ test('every script in scripts/ asks the one helper, and none compares the paths 
   );
   for (const name of [
     'check-codes.mjs',
+    'ci-red.mjs',
     'ci-rerun.mjs',
     'ci-verdict.mjs',
     'firmware.mjs',

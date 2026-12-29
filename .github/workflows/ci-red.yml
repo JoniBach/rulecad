@@ -1,0 +1,44 @@
+# Opens an issue when main's own test run has a job that truly failed, and closes it when main passes again (issue
+# #1125). A pull request runs only the quick files on Windows and macOS (test.yml says why), so a fault that shows there
+# alone may be met first by main's run after the merge, and nothing told anyone of it. scripts/ci-red.mjs decides, from
+# GitHub's own lists of jobs. A macOS part that got no machine did not fail and opens nothing: ci-rerun.yml sees to
+# those. While the issue is open nothing is added to it. It says which commit, which jobs and the first failing test,
+# and names nobody.
+# It looks when a test run of main ends, however it ends: a pass closes the issue, and GitHub calls a run cancelled when
+# a job reached its time limit too. It is no part of any check: no pull request waits for it, it starts no run and it
+# stops none.
+name: say when main's tests fail
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [main]
+permissions: {} # nothing by default: the job asks for its own
+# One look at a time, so that two never open an issue each. A look dropped from the queue is lost for nothing: the next
+# one reads the same lists. A run that will not look stays out of the queue, as GitHub keeps one run waiting there and
+# cancels it for the next: so the queue is asked for in the words of the job's own `if`.
+concurrency: ${{ (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository) && 'ci-red' || github.run_id }}
+jobs:
+  look:
+    # A push to this repository's main, and nothing else: a pull request from a branch called main, a fork's too, ends
+    # here. The script asks GitHub for the same runs alone.
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # to check out the script
+      actions: read # the runs, their jobs and the failed jobs' logs
+      issues: write # to open the issue, and to close it
+    steps:
+      # main as it is, never the commit of the run looked at: this job holds a right to write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/ci-red.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -62,7 +62,7 @@ export const PUBLISH_MINUTES = 5;
  */
 
 /** A push to this repository's main: a fork's pull request may come from a branch called main too. */
-const onMain = (/** @type {Run} */ run, /** @type {string} */ repo) =>
+export const onMain = (/** @type {Run} */ run, /** @type {string} */ repo) =>
   run.event === 'push' && run.head_branch === 'main' && run.head_repository?.full_name === repo;
 
 /**
