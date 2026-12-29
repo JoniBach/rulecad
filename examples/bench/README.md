@@ -76,8 +76,7 @@ bolt holes (16 cells on the 1 mm grid) are, so drill the holes.
 
 The predictions are from `cad check` (the analysis in @rulecad/fea, with Bambu Lab PLA Basic's data sheet modulus,
 2580 MPa in its edition V3.0), verified: each specimen is analysed on cells smaller than the optimiser's (0.5 mm for the
-levers, 0.8 mm for the brackets) and again on cells a quarter bigger, and its stiffness has settled to within 5% (one
-exception, below). Each specimen's report is in `.preview/bench/` after `cad check`: peak stress and where, safety factor, and
+levers, 0.8 mm for the brackets) and again on cells a quarter bigger, and its stiffness has settled to within 5%. Each specimen's report is in `.preview/bench/` after `cad check`: peak stress and where, safety factor, and
 the largest movement. They change when the material rule changes.
 
 The lightened plate (B) is the one to watch: under the analysis's full 20 N its peak stress is 38.2 MPa at the corner
@@ -147,10 +146,10 @@ straight out from it 80 mm to a load bolt, where the hanger hangs. Four brackets
 
 | | Object | What it is | Predicted stiffness, straight down |
 |---|---|---|---|
-| A | `bench/bracket-web` | A back plate and a plain upright web to the load boss: the usual hand-made bracket. | 95.2 N/mm |
-| B | `bench/bracket` | The stiffest bracket the optimiser finds (`problems/bracket.json`), ignoring how it prints. | 141 N/mm |
-| C | `bench/bracket:printable` | The same, keeping only what prints without supports standing on its back plate. | 141 N/mm |
-| D | `bench/bracket:side` | The same, keeping only what prints without supports lying on its side (the problem's y up). | 127 N/mm |
+| A | `bench/bracket-web` | A back plate and a plain upright web to the load boss: the usual hand-made bracket. | 91.8 N/mm |
+| B | `bench/bracket` | The stiffest bracket the optimiser finds (`problems/bracket.json`), ignoring how it prints. | 135 N/mm |
+| C | `bench/bracket:printable` | The same, keeping only what prints without supports standing on its back plate. | 109 N/mm |
+| D | `bench/bracket:side` | The same, keeping only what prints without supports lying on its side (the problem's y up). | 123 N/mm |
 
 The differences between B, C and D are what printing without supports costs in stiffness. A, B and C print standing
 on their back plate, as they're drawn; D is drawn lying on its side, and its analysis turns it back (`rotate` and
@@ -159,21 +158,21 @@ prints. `bench/bracket:side-free` is B laid on its side: not for printing, but t
 
 What the predictions say:
 
-- **Optimised against plain:** B and C are predicted 1.5 times stiffer than the plain web of the same mass straight
-  down (141 against 95.2 N/mm), and over twice as stiff at 45° (53–61 against 24.4 N/mm).
-- **Printable against free:** standing on its back plate, the free optimum is already nearly self-supporting.
-  Keeping it printable costs nothing straight down and about 14% at 45° (52.6 against 60.9 N/mm). The visible
+- **Optimised against plain:** B is predicted 1.5 times stiffer than the plain web of the same mass straight down (135
+  against 91.8 N/mm), and C 1.2 times (109). Both are over twice as stiff at 45° (61.6 and 82.4 against 23.4 N/mm).
+- **Printable against free:** keeping it printable standing on its back plate costs about 19% straight down (109 against
+  135 N/mm), the one load it was optimised for. At 45° C is the stiffer of the two (82.4 against 61.6 N/mm). The visible
   difference is the hole through its side: arched in B, rising to a 45° point in C.
 - **On its side:** here the filter earns its keep. Laid on its side, B has 1,035 mm² of overhangs past 45° and needs
-  supports; D has none. D costs about 10% straight down and 33% at 45° (127 and 41 against 141 and 60.9 N/mm): with
+  supports; D has none. D costs about 9% straight down and 15% at 45° (123 and 52.6 against 135 and 61.6 N/mm): with
   y up, every hole's roof must rise at 45°, so D is closer to a solid web than an open truss.
 - **Overhangs:** C and D have none past 45°. Smoothing the cubes into a surface leaves small faces either side of 45°,
   so a printable result's faces past it are tipped back to it: under 0.1% of its volume moves. B, unfiltered, has
   about 100 mm² standing up (220 mm² of layers past 45° once sliced, which its check warns of); most printers
   bridge those, or print it with supports.
-- **How settled:** D at 45° changes 5.6% between 1 mm and 0.8 mm cells, so its check flags it not settled; read its
-  41 N/mm as within about 6%. The optimised brackets' peak stresses at the part's surface (B 5.2 MPa, C 6.3, D 8.9,
-  the worst of the two loads each, from `cad check`: 3.9 to 6.8 times under PLA's 35 MPa across its layers) are beside
+- **How settled:** every bracket's stiffness changes under 5% between 1 mm and 0.8 mm cells (B's the most, 4.7%
+  straight down). The optimised brackets' peak stresses at the part's surface (B 5.2 MPa, C 6.3, D 8.9,
+  the worst of the two loads each, from `cad check`: 3.5 to 6 times under PLA's 31 MPa across its layers) are beside
   the bolt holes, where the analysis holds the part rigidly: the real bolts and washers spread that load.
 - **What A's check warns of:** `cad check bench/bracket-web` gives three warnings. Sliced at 0.2 mm, 25 mm² of its
   layers lie out past 45°: standing on its back plate it is not quite free of supports (a slicer bridges that much,

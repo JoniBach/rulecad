@@ -766,7 +766,7 @@ test("jigs: a box's sixteen blind joins give its drill guides, a tap guide, a cu
     const jigs = cad('beams', 'frame/box', '--jigs');
     assert.match(
       jigs,
-      /drill-guide-2020-misumi-hfs5-5\.3-at-30 \[ABCD\]: 11\.\d+ g, 6\.66× at its load, prints clean: /,
+      /drill-guide-2020-misumi-hfs5-5\.3-at-30 \[ABCD\]: 11\.\d+ g, 5\.97× at its load, prints clean: /,
     );
     assert.match(jigs, /prints clean: for A4 \(p2: access hole Ø5\.3 mm in back\.1, 30 mm from end a/);
     fs.writeFileSync(
