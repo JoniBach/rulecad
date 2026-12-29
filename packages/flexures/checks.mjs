@@ -63,8 +63,9 @@ export function hullOf(points) {
  * corners alone would also bring a jump back: a nose on that end, too small to print, is one corner more. Where the
  * same holds bear with the push at both ends of a stretch, they bear all along it, the figure changes evenly and there is
  * no ridge. Where they are not the same, the stretch is halved and each half looked at, down to a hundredth of a
- * millimetre (TOUCH). In the same searches no push further in than the sides was worse than the worst on them: that is
- * tried, not proved.
+ * millimetre (TOUCH). Further in than the sides a ridge can be worse still, but by little: 1.3% at most in the same
+ * searches. That is tried, not proved, and it is not looked for: the hull's sides move with the outline, so leaving it
+ * out makes no jump.
  * @internal: a part of lamina()'s across-the-plane check, not part of the package's public names.
  * @template {{ most: number, touching: number[] }} R
  * @param {number[][]} hull the hull's corners, in order round it

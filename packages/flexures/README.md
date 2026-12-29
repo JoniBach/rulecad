@@ -916,12 +916,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   gives how far that moves it at worst, wherever on it the push lands. It is pushed at every corner of the hull of its
   outline (the shape of a band drawn tight round it), as a push between them, or further in, is no worse. That is so
   until a guide or a bridge holds it with play: a push between two corners can then be worse than at either, so the
-  hull's sides are looked along too. The finding says where the worst push is, and a small change of the outline makes
-  a small change of the figure. A lamina's flexures are stiff bending across the plane but soft twisting, so a body on
-  long thin arms tips out of it. The body or the flexures holding it, whichever moves further: over the print gap it
-  warns, over 1 mm it fails. Bridges hold a body from lifting, floors from dropping, guides both ways, each only once
-  the body has moved across its play (the print gap, or the bridge's own): held rigidly, a printed part looked held
-  where it wobbles. `check.across: false` turns it off.
+  hull's sides are looked along too (further in, 1.3% worse was the most found, and is not looked for). The finding
+  says where the worst push is, and a small change of the outline makes a small change of the figure. A lamina's
+  flexures are stiff bending across the plane but soft twisting, so a body on long thin arms tips out of it. The body
+  or the flexures holding it, whichever moves further: over the print gap it warns, over 1 mm it fails. Bridges hold a
+  body from lifting, floors from dropping, guides both ways, each only once the body has moved across its play (the
+  print gap, or the bridge's own): held rigidly, a printed part looked held where it wobbles. `check.across: false`
+  turns it off.
 - A loose part lying in the plane (a disc) needs holding on both faces wherever it goes in the frame: `lamina.carried`
   fails it where its middle isn't over a bridge (`bridges`) and over a floor (a bridge with `side: 'bottom'`), loaded
   or during the shot, until it leaves the frame.

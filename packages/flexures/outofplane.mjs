@@ -166,10 +166,10 @@ export function acrossThePlane(sys, { nu = 0.38 } = {}) {
     }
     // What holds a body across the plane (a guide, a bridge) has play: it only pushes back once the body has moved across
     // its `gap`, and only the way it was pushed (a spring with a gap, one-sided: a contact). Solved for which are touching,
-    // again until that settles: where a spring bears at the answer just as it was taken to, it is the answer, the one
-    // place where the energy is least. A whole step to the next guess can pass that place and come back for ever, with
-    // the holds let go in turn (a body twisting about a leaf between two of them read 24 mm for 0.9), so a step that
-    // would climb past the least on its way is stopped there. The energy then falls at each step, and it settles
+    // again until that settles. Where each spring bears at the answer just as it was taken to, it is the answer: the one
+    // place where the energy is least. A whole step to the next guess can pass that place, and then come back for ever,
+    // the holds let go in turn (a body on a leaf, between two of them, read 24 mm where it moves under 1). So a step that
+    // would pass the least on its way is stopped there: the energy then falls at each step, and it settles.
     // (a spring may hold a body to another, not the frame: a pin's cap and floor hold what turns on it to what it's on)
     // Each spring as a row over the bodies' unknowns: how far it is pushed for each (a sheet of them, spring by spring)
     const N = springs.length,
