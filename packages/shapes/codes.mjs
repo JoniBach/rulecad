@@ -17,8 +17,8 @@ export const codes = {
   },
   'engine.missing': {
     levels: ['refused'],
-    meaning: 'The manifold engine was asked for, and manifold-3d is not installed.',
-    fix: 'Run npm install manifold-3d in the workspace, or use the JSCAD engine.',
+    meaning: 'The manifold engine was asked for, and manifold-3d is not installed, or is older than version 4.',
+    fix: 'Run npm install manifold-3d@4 in the workspace, or use the JSCAD engine.',
   },
   'shapes.fit': {
     levels: ['refused'],

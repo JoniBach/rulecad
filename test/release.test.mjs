@@ -751,6 +751,31 @@ test("an example workspace's ranges on the kit are raised with each release, its
   }
 });
 
+test("an example workspace takes a released package's new peer range with the release that brings it, and not before (issue #1049)", () => {
+  const bench = (manifold) =>
+    `${JSON.stringify({ name: 'rulecad-bench', private: true, devDependencies: { '@jscad/modeling': '^2.12.0', '@rulecad/flexures': '^0.16.1', 'manifold-3d': manifold } }, null, 2)}\n`;
+  const after = (manifold, notes) => {
+    const root = repo({ flexures: { version: '0.16.1', notes } });
+    try {
+      const file = path.join(root, 'packages', 'flexures', 'package.json'),
+        json = JSON.parse(fs.readFileSync(file, 'utf8'));
+      json.peerDependencies = { '@jscad/modeling': '^2.12.0', 'manifold-3d': '^4.0.0' };
+      fs.writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
+      fs.mkdirSync(path.join(root, 'examples', 'bench'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'examples', 'bench', 'package.json'), bench(manifold));
+      release(root, { write: true });
+      return read(root, 'examples/bench/package.json');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const notes = { 'x.md': '---\ntitle: a new manifold\nbump: minor\n---\n- change' };
+  assert.equal(after('^3.5.4', {}), bench('^3.5.4'), 'flexures not released: the bench installs the one before');
+  const raised = (manifold) => bench(manifold).replace('"^0.16.1"', '"^0.17.0"');
+  assert.equal(after('^3.5.4', notes), raised('^4.0.0'), 'released: its range, with its version');
+  assert.equal(after('^4.1.0', notes), raised('^4.1.0'), 'a range the package takes is left as it is');
+});
+
 test("the viewer's bundles are the packages its build copies into its site", () => {
   const viewer = new URL('../packages/viewer/', import.meta.url);
   const build = fs.readFileSync(new URL('scripts/build.mjs', viewer), 'utf8');

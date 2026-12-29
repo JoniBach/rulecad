@@ -975,7 +975,7 @@ export const booleans = (object) => {
   if (!toldNoManifold.has(workspace())) {
     toldNoManifold.add(workspace()); // (once for each workspace: each has its own cad.config.json)
     workspace().note(
-      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${wsRoot()}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json`,
+      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d@4 (in ${wsRoot()}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json`,
     );
   }
   return 'jscad';

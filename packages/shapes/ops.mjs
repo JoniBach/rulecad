@@ -35,11 +35,20 @@ const loadManifold = () =>
     async (mod) => {
       const w = await mod.default(manifoldOptions());
       w.setup();
+      // (nonZero is version 4's: on version 3 a mesh's corners are joined another way, and every op would fall back to
+      // JSCAD without a word, so version 3 is refused here, by name)
+      if (typeof w.CrossSection?.nonZero !== 'function')
+        throw Object.assign(
+          new Error(
+            'the manifold engine needs manifold-3d 4, and an older version is installed: npm install manifold-3d@4 (in the workspace)',
+          ),
+          { code: 'engine.missing' },
+        );
       return w;
     },
     (e) => {
       throw Object.assign(
-        new Error('the manifold engine needs manifold-3d: npm install manifold-3d (in the workspace)'),
+        new Error('the manifold engine needs manifold-3d: npm install manifold-3d@4 (in the workspace)'),
         { code: 'engine.missing', cause: e },
       );
     },
@@ -89,8 +98,8 @@ export async function ops(engine = 'jscad') {
       for (let i = 1; i < ids.length - 1; i++) tris.push(ids[0], ids[i], ids[i + 1]);
     }
     const mesh = new Mesh({ numProp: 3, vertProperties: new Float32Array(verts), triVerts: new Uint32Array(tris) });
-    mesh.merge();
-    const m = new Manifold(mesh);
+    // (merge gives back a mesh with the corners joined, and leaves the one it was asked of as it was)
+    const m = new Manifold(mesh.merge());
     if (m.status() !== 'NoError') {
       m.delete();
       refuse('shapes.input', `not a closed solid (${m.status()})`, { field: 'solid', got: g });

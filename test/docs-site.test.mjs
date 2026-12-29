@@ -11,6 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { markdown, inline, notADrawing } from '../docs/md.mjs';
 import { ROOT, NODE_ONLY, smallPackages, entries } from './browser-promise.mjs';
 import { decode } from '../packages/model-link/model-link.mjs';
+import { releasedManifold } from '../scripts/import-map.mjs';
+import { satisfies } from '../scripts/release.mjs';
 
 // ---------- the renderer ----------
 
@@ -204,6 +206,17 @@ test("docs: the pages' import map names every entry and subpath of every small p
     }
   for (const name of ['@rulecad/gears', '@rulecad/fea/frame', '@rulecad/fea/layout', '@rulecad/flexures'])
     assert.ok(map[name], `${name} is in the map`);
+});
+
+test('docs: the published import map gives the released packages the Manifold they were released with (issue #1049)', () => {
+  const published = JSON.parse(read('docs', 'importmap.json')).imports,
+    version = published['manifold-3d'].match(/manifold-3d@(\d+\.\d+\.\d+)\/manifold\.js$/)?.[1],
+    bench = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/bench/package.json'), 'utf8')).devDependencies;
+  assert.ok(version && satisfies(version, bench['manifold-3d']), `${version} is in ${bench['manifold-3d']}`);
+  assert.equal(releasedManifold('^3.5.4', '4.0.0'), '3.5.4', 'a major the released packages do not take is not given');
+  assert.equal(releasedManifold('^4.0.0', '4.0.0'), '4.0.0', 'once they are released on it, it is');
+  assert.equal(releasedManifold('^3.5.4', '3.5.5'), '3.5.5', 'nor held back within a major');
+  assert.throws(() => releasedManifold('*', 'none'), /names no version/);
 });
 
 test('the front page: what rulecad is, models to open, and the docs and the source a click away', async () => {

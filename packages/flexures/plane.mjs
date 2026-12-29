@@ -1,5 +1,5 @@
 // The plane's geometry for lamina mechanisms: shapes as plain data (lists of closed loops, [[x, y], …]), the
-// booleans, offsets and areas on manifold-3d's CrossSection (Clipper2: robust where JSCAD's 2D booleans aren't), the
+// booleans, offsets and areas on manifold-3d's CrossSection (robust where JSCAD's 2D booleans aren't), the
 // 2D transforms, and the print in 3D (the shapes extruded, cut and added to). The constants the mechanism's checks
 // share live here too. Split from lamina.mjs, which keeps the mechanism itself; bent.mjs draws flexures bent and
 // finds their peak strain; flooded.mjs floods a frame.
@@ -15,7 +15,12 @@ export const FINE = 0.005; // mm: a give this small is the solver's precision, n
 export const REFINE = 10; // a step that pushes a follower, looked at again in this many parts
 export const FRAMES = 12; // frames from one state to the next, for an animation
 export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius (Howell): its tip turns about 0.15 L from the root
-export const ROUND = 16; // segments to a full circle where an outline is grown
+// Where an outline is grown, a round corner is cut into equal steps of at most a fifteenth of a turn (24°), as few as
+// that takes. Not a sixteenth: a square corner is four of those to the last bit of a float, so its rounding gave some
+// square corners four steps and others five, on one part. At 24° each has four, of 22.5°.
+export const ROUND = 15;
+export const HAIR = 0.01; // mm: a crack or a film twice this thick or less, left where an outline is rounded, is closed or taken off
+export const STRAIGHT = 1e-6; // mm: a corner this near the line its neighbours make is on it, and is left out of an outline
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)
 export const SHARP_TURN = 45; // degrees: an inside corner turning this much or more at once is sharp (a round turns a little at each of many corners)
@@ -41,8 +46,8 @@ export const turn = (a, [cx, cy] = [0, 0]) => {
 };
 
 // ---------- the plane's geometry ----------
-// Shapes are plain data: lists of closed loops ([[x, y], …]). Booleans, offsets and areas are Clipper2's, through
-// manifold-3d's CrossSection: robust where JSCAD's 2D booleans aren't (a near miss, a sliver, a corner a hair off),
+// Shapes are plain data: lists of closed loops ([[x, y], …]). Booleans, offsets and areas are
+// manifold-3d's CrossSection's: robust where JSCAD's 2D booleans aren't (a near miss, a sliver, a corner a hair off),
 // which is what clearance checks live on. Each operation makes its WASM objects and frees them before it returns.
 // manifold-3d's loader (made by Emscripten) asks the object it is given for its options: where its .wasm file is
 // (locateFile), the file's bytes (wasmBinary), how to start it (instantiateWasm), what to print with, and more. Called
@@ -61,33 +66,6 @@ function manifoldOptions() {
   };
   return o;
 }
-// manifold-3d hands its WASM the loops it is given, and gives back the loops it makes, through lists of points in the
-// WASM's own memory, and its JavaScript never frees some of them (version 3.5.4: each loop's list as a CrossSection is
-// made and as toPolygons reads it, and the whole list extrude makes). Nothing else can: they are not freed with the
-// object, nor when JavaScript drops them, and WASM memory never shrinks, so a long mechanism's thousands of booleans
-// held over a gigabyte (issue #809). So this module's own copy of manifold notes each such list as it is made (LISTS),
-// and they are freed once the operation is over (freeLists)
-const LISTS = [];
-function noteLists(w) {
-  const note = (x) => (LISTS.push(x), x),
-    Points = w.Vector_vec2,
-    noted = (made, name) => {
-      const real = made?.[name];
-      if (typeof real !== 'function') return; // (a version that has no such list: nothing to free)
-      made[name] = function (...a) {
-        return note(real.apply(this, a));
-      };
-    };
-  if (typeof Points === 'function')
-    w.Vector_vec2 = function () {
-      return note(new Points());
-    };
-  noted(w.Vector2_vec2?.prototype, 'get');
-  noted(w.CrossSection?.prototype, '_ToPolygons');
-}
-const freeLists = () => {
-  for (const x of LISTS.splice(0)) if (!x.isDeleted()) x.delete();
-};
 let W = null,
   loading = null;
 /** manifold-3d, loaded the first time it is asked for and kept: what the plane's geometry is made with. */
@@ -98,31 +76,68 @@ export async function ready() {
       (e) => {
         refuse(
           'lamina.manifold',
-          'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
+          'lamina mechanisms need manifold-3d (npm install manifold-3d@4): its 2D geometry is what the checks trust',
           { field: 'manifold-3d', got: undefined, cause: e },
         );
       },
     )
     .then((w) => {
       w.setup();
-      noteLists(w);
+      // (nonZero is version 4's, and section below is made with it: version 3 is refused here, by name)
+      if (typeof w.CrossSection?.nonZero !== 'function')
+        refuse(
+          'lamina.manifold',
+          'lamina mechanisms need manifold-3d 4, and an older version is installed: npm install manifold-3d@4',
+          { field: 'manifold-3d', got: undefined },
+        );
       return (W = w);
     });
   return loading;
+}
+/**
+ * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs, as a design may
+ * draw it. Never `new CrossSection(loops)`: that reads them by the positive rule, which leaves out a clockwise outline
+ * without a word. Nor with a corner that is not a finite number: manifold-3d leaves the whole outline out, and says
+ * nothing. The caller deletes it.
+ * @param {number[][][] | number[][]} loops or one loop alone @returns {{ delete: () => void, extrude: (height: number) => object, area: () => number }}
+ */
+export function section(loops) {
+  for (const l of typeof loops[0]?.[0] === 'number' ? [loops] : loops) finite(l);
+  return W.CrossSection.nonZero(loops);
+}
+// A shape's corners, refused by name where one is not a finite number
+function finite(corners) {
+  for (const p of corners)
+    if (!(Number.isFinite(p[0]) && Number.isFinite(p[1])))
+      refuse('lamina.shape', `a shape has a corner at (${p[0]}, ${p[1]}): each must be a finite number of mm`, {
+        field: 'shape',
+        got: [p[0], p[1]],
+      });
 }
 export const empty = (a) => !a || !a.length;
 export function run(fn) {
   const made = [],
     keep = (c) => (made.push(c), c),
-    cs = (loops) => keep(new W.CrossSection(loops, 'NonZero'));
+    cs = (loops) => keep(section(loops));
   try {
     return fn(cs, keep);
   } finally {
     for (const c of made) c.delete();
-    freeLists();
   }
 }
-export const loopsOf = (c) => c.toPolygons().map((l) => l.map((p) => [p[0], p[1]]));
+/**
+ * A CrossSection as loops, its true corners only. A boolean or an offset keeps every corner it is given, those along a
+ * straight side too (where two shapes met, or a flexure drawn as a strip of short faces), and each one kept is more
+ * triangles in the print, and moves the points along the side where the physics tests for a touch.
+ */
+export function loopsOf(c) {
+  const s = c.simplify(STRAIGHT);
+  try {
+    return s.toPolygons();
+  } finally {
+    s.delete();
+  }
+}
 export const union = (list) => {
   const l = list.filter((a) => !empty(a));
   return !l.length ? [] : run((cs, keep) => loopsOf(keep(W.CrossSection.union(l.map(cs)))));
@@ -131,10 +146,23 @@ export const intersect = (a, b) =>
   empty(a) || empty(b) ? [] : run((cs, keep) => loopsOf(keep(cs(a).intersect(cs(b)))));
 export const subtract = (a, b) =>
   empty(a) ? [] : empty(b) ? a : run((cs, keep) => loopsOf(keep(cs(a).subtract(cs(b)))));
-export const grow = (a, d) =>
-  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
+export const grow = (a, d, join = 'Round') =>
+  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, join, 2, ROUND))));
 export const shrink = (a, d, join = 'Miter') =>
   empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
+/**
+ * A shape with its inside corners rounded to radius r: grown by it, then shrunk. Shrinking cuts a round of flat steps at
+ * each corner of the grown shape, and where a step runs beside a straight side, or beside the next corner's step, a
+ * crack or a film of a few thousandths of a mm can be left between them. So what is that thin is closed, or taken off:
+ * grown and shrunk by HAIR, then shrunk and grown, square corners kept square.
+ * @param {number[][][]} a the shape, as loops @param {number} r mm @returns {number[][][]}
+ */
+export function rounded(a, r) {
+  if (empty(a) || !(r > 0)) return a;
+  const round = shrink(grow(a, r), r, 'Round'),
+    closed = shrink(grow(round, HAIR, 'Miter'), HAIR);
+  return grow(shrink(closed, HAIR), HAIR, 'Miter');
+}
 export const area = (a) => (empty(a) ? 0 : run((cs) => cs(a).area()));
 export const pieces = (a) =>
   empty(a)
@@ -195,10 +223,15 @@ export function loopsFromSides(sides) {
 export function flat(g) {
   const { geom2, geom3 } = jscad.geometries;
   if (Array.isArray(g) && (g.length === 0 || Array.isArray(g[0]?.[0]))) return union([g]);
-  if (geom2.isA(g)) return union([loopsFromSides(geom2.toSides(g))]);
+  if (geom2.isA(g)) {
+    const sides = geom2.toSides(g);
+    for (const side of sides) finite(side);
+    return union([loopsFromSides(sides)]);
+  }
   if (geom3.isA(g)) {
-    const tops = geom3
-      .toPolygons(g)
+    const faces = geom3.toPolygons(g);
+    for (const p of faces) finite(p.vertices);
+    const tops = faces
       .filter((p) => {
         const [a, b, c] = p.vertices,
           n = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -241,7 +274,6 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
     tmp = (x) => (scratch.push(x), x),
     flush = () => {
       for (const x of scratch.splice(0)) x.delete();
-      freeLists();
     };
   const next = (x) => {
     if (m) m.delete();
@@ -249,13 +281,13 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
     flush();
   };
   const slab = (shape, from, to) => {
-    const c = tmp(new W.CrossSection(shape, 'NonZero')),
+    const c = tmp(section(shape)),
       e = tmp(c.extrude(to - from));
     return tmp(e.translate([0, 0, from]));
   };
   const real = (shape, from, to) => !empty(shape) && to - from > 1e-6; // (manifold falls over on a slab with no thickness)
   try {
-    const base = tmp(new W.CrossSection(a, 'NonZero'));
+    const base = tmp(section(a));
     next(base.extrude(height));
     for (const c of cuts) if (real(c.shape, c.from, c.to)) next(m.subtract(slab(c.shape, c.from, c.to)));
     // An arch: its profile (a triangle, 45° flanks, along u from lo to hi) stood up and swept across, cut out of the
@@ -266,21 +298,18 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
         half = (r.hi - r.lo) / 2,
         big = 1e3;
       const tri = tmp(
-        new W.CrossSection(
+        section([
           [
-            [
-              [r.lo, 0],
-              [r.hi, 0],
-              [mid, half],
-            ],
+            [r.lo, 0],
+            [r.hi, 0],
+            [mid, half],
           ],
-          'NonZero',
-        ),
+        ]),
       ); // (s, z), apex at r.apex since half = apex
       const across = tmp(tmp(tri.extrude(2 * big)).translate([0, 0, -big])); // swept along the third axis
       const stood = tmp(across.rotate([90, 0, 0])); // (s, z, w) to (s, w, z): the profile now stands in x–z, swept along y
       const placed = tmp(stood.rotate([0, 0, (Math.atan2(r.u[1], r.u[0]) * 180) / Math.PI])); // s along u
-      const foot = tmp(tmp(new W.CrossSection(r.shape, 'NonZero')).extrude(height));
+      const foot = tmp(tmp(section(r.shape)).extrude(height));
       next(m.subtract(tmp(placed.intersect(foot))));
     }
     for (const c of adds) if (real(c.shape, c.from, c.to)) next(m.add(slab(c.shape, c.from, c.to)));

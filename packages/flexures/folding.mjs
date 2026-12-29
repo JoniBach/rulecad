@@ -12,7 +12,7 @@ import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { refuse } from '@rulecad/fea';
 import { letJointModel, need, materialOf, said } from './core.mjs';
-import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
+import { ready, section, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 import { anticlockwise } from '@rulecad/fea/geom';
 
 const { cuboid, cylinder, polygon } = jscad.primitives;
@@ -681,11 +681,11 @@ export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}
   const keep = (x) => (made.push(x), x);
   try {
     // each body flat, once: a panel less its bands (a living hinge's web too: it bends), sloped as printed; a land
-    const slab = (pts) => keep(W.Manifold.extrude(keep(new W.CrossSection([orient(pts)], 'NonZero')), h));
+    const slab = (pts) => keep(W.Manifold.extrude(keep(section([orient(pts)])), h));
     const flat = {};
     const feet = footprints(Lo, S);
     for (const n of Lo.names) {
-      let b = keep(W.Manifold.extrude(keep(new W.CrossSection(feet[n].loops, 'NonZero')), h));
+      let b = keep(W.Manifold.extrude(keep(section(feet[n].loops)), h));
       for (const g of Lo.hinges.filter((x) => x.kind === 'living' && (x.from === n || x.to === n)))
         for (const pts of convexCuts(g, h)) b = keep(b.subtract(keep(W.Manifold.hull(pts))));
       flat[n] = b;
