@@ -137,19 +137,21 @@ export function joinSides(json, { a, b, t, id }, pads, board = {}) {
     clear,
   });
   const own = (c) => c.net === net,
-    onPads = (p) => pads.some((e) => holds(e, p)),
+    mine = json.filter((e) => e.type === 'pcb_smtpad' && nets.ofPort(e.pcb_port_id) === net),
     inBoard = (p) => edge(p.x, p.y) >= width / 2 + (el.min_board_edge_clearance ?? 0.2);
   const [sideA, sideB] = [a.layers[0], b.layers[0]],
-    longest = Math.max(...pads.map((e) => Math.hypot(smtBounds(e).w, smtBounds(e).h))),
-    n = Math.round(REACH / STEP);
+    n = Math.round(REACH / STEP),
+    off = Math.ceil((width / 2 + 0.1) / STEP); // how far past the pads it should be to turn aside, clear of their edge
   for (const d of waysOut(pads[0], a, edge)) {
     const at = (out, side) => ({ x: r4(a.x + d.x * out - d.y * side), y: r4(a.y + d.y * out + d.x * side) });
-    // where the straight way leaves both pads
+    // where the straight way leaves the two, and any pad of the net it runs on over (a contact can be in two lengths)
     let past = 0;
-    while (past < longest && onPads(at(past, 0))) past += STEP;
+    while (mine.some((e) => holds(e, at(past, 0)))) past += STEP;
     const spots = [];
     for (let i = 0; i <= n; i++)
-      for (let j = -n; j <= n; j++) spots.push({ out: past + i * STEP, side: j * STEP, far: i + Math.abs(j) });
+      for (let j = -n; j <= n; j++)
+        // (one that turns along the pads' edge only where no other has room)
+        spots.push({ out: past + i * STEP, side: j * STEP, far: i + Math.abs(j) + (j && i < off ? 4 * n : 0) });
     for (const s of spots.sort((p, q) => p.far - q.far || Math.abs(p.side) - Math.abs(q.side))) {
       const turn = at(s.out, 0),
         v = at(s.out, s.side);

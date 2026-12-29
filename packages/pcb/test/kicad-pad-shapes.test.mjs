@@ -580,19 +580,24 @@ test('a net on a contact and the one behind it joins the two through a via clear
 });
 
 test("an edge connector's contacts, 1 mm apart, are joined each to the one behind it, in from the board's edge", async () => {
-  // (BUS_PCIexpress_x1's contacts, 0.7 by 4.3 mm, six of its places, at the bottom edge of the board)
+  // (BUS_PCIexpress_x1's contacts, 0.7 by 4.3 mm, six of its places, at the bottom edge of the board; then the same with
+  // each in two pieces, as BUS_PCI has them: a narrower one on its end by the board's edge)
   const spots = [0, 1, 2, 3, 4, 5],
-    pads = spots.flatMap((i) => ['A', 'B'].map((s) => ({ pin: `${s}${i}`, smd: true, x: i, y: 0, w: 0.7, h: 4.3, paste: false, other_side: s === 'A' }))), // prettier-ignore
-    pair = (i) => [`J1.pinA${i}`, `J1.pinB${i}`],
-    design = { ...board([footprint('J1', { pads }, -2.5, -12.5)]), autoroute: true };
-  for (const nets of [Object.fromEntries(spots.map((i) => [`N${i}`, pair(i)])), { GND: spots.flatMap(pair) }]) {
-    const json = await render({ ...design, nets });
-    await noneFail(json, Object.keys(nets).join());
-    const ends = trackEnds(json).map(String);
-    for (const i of spots) assert.ok(ends.includes(String(pair(i))), `${pair(i)} joined`);
-    // the join's via is past the contact's inner end, off the stretch the socket touches
-    for (const v of ofType(json, 'pcb_via')) assert.ok(v.y > -12.5 + 4.3 / 2, `a via at ${v.x}, ${v.y}`);
-  }
+    contact = (pin, x, y, w, h, back) => ({ pin, smd: true, x, y, w, h, paste: false, other_side: back }),
+    whole = spots.flatMap((i) => ['A', 'B'].map((s) => contact(`${s}${i}`, i, 0, 0.7, 4.3, s === 'A'))),
+    tips = whole.map((p) => contact(p.pin, p.x, -2.5, 0.5, 0.76, p.other_side)),
+    pair = (i) => [`J1.pinA${i}`, `J1.pinB${i}`];
+  for (const pads of [whole, [...whole, ...tips]])
+    for (const nets of [Object.fromEntries(spots.map((i) => [`N${i}`, pair(i)])), { GND: spots.flatMap(pair) }]) {
+      const design = { ...board([footprint('J1', { pads }, -2.5, -11.5)]), autoroute: true },
+        json = await render({ ...design, nets }),
+        what = `${pads.length} pads, ${Object.keys(nets)}`;
+      await noneFail(json, what);
+      const ends = trackEnds(json).map(String);
+      for (const i of spots) assert.ok(ends.includes(String(pair(i))), `${what}: ${pair(i)} joined`);
+      // the join's via is past the contact's inner end, off the stretch the socket touches
+      for (const v of ofType(json, 'pcb_via')) assert.ok(v.y > -11.5 + 4.3 / 2, `${what}: a via at ${v.x}, ${v.y}`);
+    }
 });
 
 test('a contact and the one behind it with no room near them for a via are refused, by name, with what to do', async () => {
