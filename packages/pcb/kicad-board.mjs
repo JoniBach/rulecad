@@ -378,6 +378,24 @@ export function padOf(p, { deg, bottom }, whose) {
 }
 
 /**
+ * A named pad as a part's pads here: one, as padOf reads it, or for KiCad's "connect" kind (copper that takes no solder
+ * paste: an edge connector's contacts, the bare land round a mounting hole) a bare surface pad (paste: false) on each
+ * side of the board it has copper on, its own (other_side: the side its part isn't on). The rest as padOf's.
+ * @param {List} p @param {Stand} stand @param {string} whose
+ * @returns {(ReturnType<typeof padOf> & { paste?: boolean, other_side?: boolean })[]}
+ */
+export function padsOf(p, stand, whose) {
+  const pad = padOf(p, stand, whose);
+  if (p[2] !== 'connect') return [pad];
+  const layers = kidOf(p, 'layers')?.slice(1),
+    on = (side) => layers.some((l) => [`${side}.Cu`, '*.Cu', 'F&B.Cu'].includes(l)),
+    bare = { ...pad, smd: true, paste: false };
+  if (!layers) return [bare]; // (KiCad always writes them: a file made by hand)
+  const [own, other] = stand.bottom ? ['B', 'F'] : ['F', 'B'];
+  return [...(on(own) ? [bare] : []), ...(on(other) ? [{ ...bare, other_side: true }] : [])];
+}
+
+/**
  * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
  * round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so.
  * @param {List} p @param {Stand} stand @param {string} whose the pad, as a refusal starts
@@ -420,7 +438,7 @@ function footprintOf(f) {
     whose = (p) => `the KiCad board: footprint ${whole(f[1])}'s pad ${whole(p[1])}`,
     own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
-    pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand, whose(p)));
+    pads = all.filter((p) => !unplated(p) && p[1]).flatMap((p) => padsOf(p, stand, whose(p)));
   if (!pads.length) return { edges, part: null, holes: own.map(({ at, x, y, ...cut }) => ({ ...at, ...cut })) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
@@ -489,7 +507,8 @@ function planesOf(root) {
  * A KiCad board (.kicad_pcb text, KiCad 6 or later) as a circuit, in mm, y up, centred on the outline's bounds:
  * { layers, width, height, outline, parts, nets, planes, holes, source }. Each part keeps its place on the source
  * board ({ ref, footprint, value, mpn, lcsc, x, y, rotation, layer }) and its pads in its own frame, as seen from
- * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated), and its
+ * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated; bare
+ * copper, KiCad's connect pads, with paste: false, and other_side: true where it is on the other side), and its
  * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
  * is long, with its own sizes in slot: [w, h]). The board's own holes (a mounting hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on

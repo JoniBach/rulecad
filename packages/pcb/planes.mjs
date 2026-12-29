@@ -101,6 +101,8 @@ export function planeVias(out, add, board, copper) {
       const found = pins.get(pin);
       if (!found) refuse('pcb.name', `plane ${name}: no pin ${pin}`, { field: `board.planes.${name}.pins`, got: pin });
       for (const { e, sp } of found) {
+        // (the bare land round a plated hole is one pad with it, on its port: the hole reaches the plane)
+        if (e.type === 'pcb_smtpad' && found.some((f) => f.e !== e && f.e.pcb_port_id === e.pcb_port_id)) continue;
         const st = add('source_trace', {
           connected_source_port_ids: [sp.source_port_id],
           connected_source_net_ids: [net.source_net_id],

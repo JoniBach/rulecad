@@ -345,9 +345,11 @@ export function makeable({ json, board, edgeHoles, holeName }) {
 // has them are the source's design: said, not failed (asSourceVia)
 export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
   // (a plated hole sharing its pin with a surface pad of its part is a via in that pad, such as a chip's thermal vias
-  // under its exposed pad: a via's figures)
+  // under its exposed pad: a via's figures. The bare land round a mounting hole makes it no via)
   const padPins = new Set(
-    json.filter((e) => e.type === 'pcb_smtpad').map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`),
+    json
+      .filter((e) => e.type === 'pcb_smtpad' && e.rulecad_paste !== false)
+      .map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`),
   );
   const inPad = (e) =>
     e.type === 'pcb_plated_hole' &&
