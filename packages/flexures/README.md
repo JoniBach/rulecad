@@ -186,7 +186,7 @@ import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 });
-// { force: 1.35, travel: 20, shortening: 6.6, angle: 0.79, strain: 0.018, stiffness: 0.068, centreline: [...] }
+// { force: 1.30, travel: 20, shortening: 6.6, angle: 0.79, strain: 0.018, stiffness: 0.065, centreline: [...] }
 ```
 
 ## Out of the plane: the LET joint

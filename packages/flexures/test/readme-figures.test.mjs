@@ -14,7 +14,7 @@ import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
   has = (s) => assert.ok(readme.includes(s), `the README should read: ${s}`);
-// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.97%)
+// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.90%)
 const pla = f.flexureMaterial({
   modulus: plaRules.rules.modulus.value,
   strength: plaRules.rules.strength.value,
