@@ -586,7 +586,7 @@ test('a sound call with one value in it given wrong is answered, or refused with
   for (const [name, args, only] of SOUND) {
     const f = name === 'torqueCurve' ? torqueCurve : motors[name];
     f(...args); // sound as it stands
-    for (const at of places(args).filter((at) => at.length && (!only || only.includes(at[1]))))
+    for (const at of places(args).filter((p) => p.length && (!only || only.includes(p[1]))))
       for (const bad of BAD)
         try {
           f(...put(args, at, bad));

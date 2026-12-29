@@ -306,9 +306,12 @@ const ELEMENTS = {
   pcb_via: DRILLED,
   pcb_plated_hole: { ...DRILLED, port_hints: HINTS },
   pcb_trace: { route: listOf(at, 'a list of points', 1) },
-  source_component: { name: maybe(named) },
-  source_port: { name: maybe(named), port_hints: HINTS },
   // (an id that is NaN is equal to nothing, itself among it: the nets' union would look for it for ever)
+  source_component: {
+    name: maybe(named),
+    internally_connected_source_port_ids: maybe(listOf(listOf(word), 'a list of the ports joined inside the part')),
+  },
+  source_port: { source_port_id: maybe(named), name: maybe(named), port_hints: HINTS },
   source_trace: {
     source_trace_id: maybe(named),
     connected_source_port_ids: maybe(listOf(word)),

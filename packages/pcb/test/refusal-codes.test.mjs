@@ -540,6 +540,18 @@ const [u1, r1] = circuit.parts,
     via_hole: 0.3,
   }),
   strip = { pitch: 2.54, kind: 'socket', height: 8, spacer: 2, thickness: 1.6 };
+// (a part with two pins joined inside it, and a track to one of them)
+const JOINED = [
+  {
+    type: 'source_component',
+    source_component_id: 'c',
+    name: 'U1',
+    internally_connected_source_port_ids: [['a', 'b']],
+  },
+  { type: 'source_port', source_port_id: 'a', source_component_id: 'c', name: 'pin1', port_hints: ['1'] },
+  { type: 'source_port', source_port_id: 'b', source_component_id: 'c', name: 'pin2' },
+  { type: 'source_trace', source_trace_id: 't', connected_source_port_ids: ['a', 'b'], connected_source_net_ids: [] },
+];
 const SOUND = [
   ['shape.rounded', [8, 5, 1, { at: [1, 2], segments: 4 }]],
   ['shape.ring', [1, 2, { gap: 0.3, angle: 10, segments: 8, at: [0, 0] }]],
@@ -564,6 +576,7 @@ const SOUND = [
   ['clearLabels', [[{ text: 'A', x: 0, y: 0, size: 1 }], lean, { reach: 1, step: 0.5, gap: 0.1 }]],
   ['placementChecks', [lean]],
   ['sourceEdgeGap', [circuit]],
+  ['sameCircuit', [JOINED, { parts: [], nets: {} }]],
   ['clone', [lean, { planes: ['GND'], layers: 4 }]],
   ['render', [full, { route }]],
 ];
