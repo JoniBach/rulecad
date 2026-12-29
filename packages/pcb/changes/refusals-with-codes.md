@@ -33,7 +33,7 @@ bump: minor
 - `mountHole` refuses a figure in `set` that is not a number above 0. One that is text was passed over for the kit's own.
 - What a route function of your own gives back is held to `{ traces: [{ route, source_trace_id, vias }] }`, each point of
   a track with its `route_type`, place, width and layer, and each via with its place and its two sizes.
-- `clearLabels` given a step of `null`, and a net's id that is not a number, are refused. They ran for ever.
+- `clearLabels` given a step of `null`, and the id of a net or a port that is not a number, are refused. They ran for ever.
 - Where the value given is of the wrong kind, the refusal says so first. It could say something further on instead, as
   "no part U1 in the circuit" for a circuit whose list of parts is broken.
 - When one of the autorouter's ways of routing can't take a board at all, the next is tried. The build stopped there.
