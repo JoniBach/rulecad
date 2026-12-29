@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/versions",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Semver for physical parts: a change to what other parts fit against is major, so you know when an old print stops fitting.",
   "type": "module",
   "exports": {
@@ -47,7 +47,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/variables": "^0.9.1",
+    "@rulecad/variables": "^0.10.0",
     "@rulecad/keyboard-layout": "^0.3.0"
   },
   "types": "./versions.d.mts"
