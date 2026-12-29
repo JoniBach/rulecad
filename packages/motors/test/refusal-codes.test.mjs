@@ -446,7 +446,6 @@ test('a refusal carries its code, the field, the value got and its words', () =>
 });
 
 test('a thin plate and a shaft with no size are refused by the names they were given by', () => {
-  const nema = M.motorModel('nema17');
   for (const [f, code, field, got, words] of [
     // (it was `length`, with no value, in words about a counterbore's length)
     [

@@ -159,8 +159,8 @@ const DESIGNS = [
     /shell: walls 5 mm thick leave no room/,
   ],
   [
-    'motors, a plate with no thickness',
-    calling('@rulecad/motors', "kit.mountModel(kit.motorModel({ name: 'mine', rules: {} }), {})"),
+    'motors, a rule set that gives no type',
+    calling('@rulecad/motors', "kit.motorModel({ name: 'mine', rules: {} })"),
     'motors.input',
     /motorModel: mine: type is stepper, dc, servo or brushless/,
   ],
