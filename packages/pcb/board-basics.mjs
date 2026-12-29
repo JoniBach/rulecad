@@ -1,7 +1,7 @@
 // What circuit.mjs's modules share about a board as given: its parts' pads turned and mirrored, the sizes of holes and
 // pads, the fab's least sizes, and checkBoard, which refuses a board described wrongly before anything is built.
 import { rowCrossings } from '@rulecad/fea/geom';
-import { turnOf } from './geometry.mjs';
+import { traceNets, turnOf } from './geometry.mjs';
 import {
   above0,
   from0,
@@ -423,4 +423,20 @@ export function padsByPin(out) {
     }
   }
   return map;
+}
+
+/**
+ * Which net each piece of a board's copper is on, by id: a pad's by its port, a track's (and its vias') by the
+ * connection it draws. Two pieces are on one net when the board's connections join them, or when they are pads of one
+ * pin. (A pad's place does not say: an edge connector has two pads at one place, on the two sides of the board.)
+ * @param {object[]} json
+ * @returns {{ ofPort: (id: string) => string, ofTrace: (id: string) => string }} each net as a name of its own, the same
+ *   for all that is on it
+ */
+export function padNets(json) {
+  const nets = traceNets(json),
+    source = new Map(json.filter((e) => e.type === 'pcb_port').map((e) => [e.pcb_port_id, e.source_port_id])),
+    drawn = new Map(json.filter((e) => e.type === 'pcb_trace').map((e) => [e.pcb_trace_id, e.source_trace_id]));
+  for (const e of json) if (e.type === 'source_port') nets.join(e.source_port_id, `${e.source_component_id}:${e.name}`);
+  return { ofPort: (id) => nets.find(source.get(id)), ofTrace: (id) => nets.find(drawn.get(id)) };
 }

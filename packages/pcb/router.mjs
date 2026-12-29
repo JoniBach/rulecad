@@ -1,27 +1,28 @@
 // The autorouter (an optional peer, loaded by loadRouter) and its repair rounds: routing with the right pipeline, the
 // results kept by input (routeStore), and tracks necked down where they pass too close.
-import { SUB, holeSize, smtBounds } from './board-basics.mjs';
+import { SUB, holeSize, padNets, smtBounds } from './board-basics.mjs';
 import { layerChanges, routeInput } from './route-input.mjs';
 import { insidePoints, toSegment } from './geometry.mjs';
+import { joinSides, oneBehindOther } from './room.mjs';
 import { func, given, maybe, object, reason, refuse } from './given.mjs';
 
 // The autorouter, then repair: its tracks sometimes run too close to, or over, others. Those connections are pulled up and
 // routed again together with every good track fixed in place, up to three rounds, keeping the best (on a board too tight
 // for it, the checks then say where)
-// Routed tracks laid as board elements, for routing round them or checking them
-const lay = (list) =>
+// Routed tracks laid as board elements, for routing round them or checking them (as: what their ids begin with)
+const lay = (list, as = 'r') =>
   list.flatMap((t, i) => [
     {
       type: 'pcb_trace',
-      pcb_trace_id: `pcb_trace_rt${i}`,
+      pcb_trace_id: `pcb_trace_${as}t${i}`,
       route: t.route,
       source_trace_id: t.source_trace_id,
       subcircuit_id: SUB,
     },
     ...t.vias.map((v, k) => ({
       type: 'pcb_via',
-      pcb_via_id: `pcb_via_rv${i}x${k}`,
-      pcb_trace_id: `pcb_trace_rt${i}`,
+      pcb_via_id: `pcb_via_${as}v${i}x${k}`,
+      pcb_trace_id: `pcb_trace_${as}t${i}`,
       ...v,
       layers: v.layers,
       subcircuit_id: SUB,
@@ -376,9 +377,23 @@ export async function loadRouter(
   return router;
 }
 
+// The connections routed, those between a pad and the one behind it first (joinSides: the router can't draw a track whose
+// ends are at one place), then the rest by the router, round them
+async function routeOnce(json, toRoute, board, work = null) {
+  const joins = [],
+    laid = () => [...json, ...lay(joins, 's')];
+  const rest = toRoute.filter((c) => {
+    const pads = oneBehindOther(json, c);
+    if (pads) joins.push(joinSides(laid(), c, pads, board));
+    return !pads;
+  });
+  if (!joins.length) return routeRest(json, rest, board, work);
+  return { traces: [...joins, ...(rest.length ? (await routeRest(laid(), rest, board, work)).traces : [])] };
+}
+
 // work: a repair's count of the router's steps, { steps }, shared by every pipeline it tries, bounded by repairLimits;
 // a first route has none, and runs as long as the router does
-async function routeOnce(json, toRoute, board, work = null) {
+async function routeRest(json, toRoute, board, work) {
   const srj = await routeInput(json, toRoute, board);
   // The router's own pipeline first. If it gives up, one of its later stages throws (its via clean-up can, on a crowded
   // two-sided board: "a layer transition without a via"), or what it hands back fails here (a pad left without a
@@ -456,6 +471,7 @@ function routedTraces(solver, srj, json) {
   // its second, as tscircuit records them
   const traces = [],
     asked = new Map(srj.connections.map((c) => [c.name, c.pointsToConnect]));
+  const nets = padNets(json);
   // The router hands back each net as pieces of track, named after one of its connections. A piece's ends are named
   // by the pads they finish on; a piece that reaches a one-sided pad on the other layer gets a via there (the router
   // sometimes leaves it out), set back along the piece just clear of the pad, and a short track on the pad's layer.
@@ -465,16 +481,25 @@ function routedTraces(solver, srj, json) {
       e.type === 'pcb_smtpad'
         ? { port: e.pcb_port_id, ...smtBounds(e), layer: e.layer, points: e.points }
         : { port: e.pcb_port_id, x: e.x, y: e.y, ...holeSize(e), layer: null },
-    );
+    )
+    .map((d) => ({ ...d, net: nets.ofPort(d.port) }));
   const within = (d, p) =>
     Math.abs(p.x - d.x) <= d.w / 2 + 1e-6 &&
     Math.abs(p.y - d.y) <= d.h / 2 + 1e-6 &&
     (!d.points || insidePoints(d.points, p));
-  const padAt = (p) => pads.filter((d) => within(d, p)).sort((a, b) => a.w * a.h - b.w * b.h)[0]; // the smallest pad there
+  // The pad a track's end is on: one of the track's own net (the pad behind it, on the other side of the board, can be
+  // another net's: an edge connector's contacts), on the side the end is on if the net has one there, the smallest if
+  // it has several
+  const padAt = (p, net) => {
+    const here = pads.filter((d) => d.net === net && within(d, p)).sort((a, b) => a.w * a.h - b.w * b.h);
+    return here.find((d) => !d.layer || d.layer === p.layer) ?? here[0];
+  };
   const edge = json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance ?? 0.1;
   const onto = (pad, p, q) => {
     if (!pad?.layer || p.route_type !== 'wire' || p.layer === pad.layer) return [];
-    const back = Math.max(pad.w, pad.h) / 2 + srj.minViaPadDiameter / 2 + edge;
+    // (clear of a pad behind it too, on the side the track comes in on)
+    const over = [pad, ...pads.filter((d) => d.layer === p.layer && within(d, p))].flatMap((d) => [d.w, d.h]);
+    const back = Math.max(...over) / 2 + srj.minViaPadDiameter / 2 + edge;
     const len = Math.hypot(q.x - p.x, q.y - p.y) || 1,
       t = Math.min(back / len, 1),
       v = { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
@@ -485,26 +510,33 @@ function routedTraces(solver, srj, json) {
       { route_type: 'wire', x: v.x, y: v.y, width: p.width, layer: p.layer },
     ];
   };
-  const holes = json.filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_via'); // copper joining the layers: a track may change layer in it
+  // Copper joining the layers: a track may change layer in it, and does in its own net's before another's (the router
+  // sees each as a square, and the squares of two holes near each other can share a corner)
+  const holes = json
+    .filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
+    .map((e) => ({ e, net: e.type === 'pcb_via' ? nets.ofTrace(e.pcb_trace_id) : nets.ofPort(e.pcb_port_id) }));
+  const holesFor = (net) => [...holes.filter((h) => h.net === net), ...holes.filter((h) => h.net !== net)];
   // A connection's end that isn't on a pad (a kept escape's end) stands for its pin
-  const ends = srj.connections.flatMap((c) => c.pointsToConnect).filter((q) => !padAt(q));
-  const endAt = (p) => {
-    const q = ends.find((e) => Math.hypot(e.x - p.x, e.y - p.y) < 0.02);
+  const ends = srj.connections
+    .flatMap((c) => c.pointsToConnect.map((q) => ({ ...q, net: nets.ofPort(q.pcb_port_id) })))
+    .filter((q) => !padAt(q, q.net));
+  const endAt = (p, net) => {
+    const q = ends.find((e) => e.net === net && Math.hypot(e.x - p.x, e.y - p.y) < 0.02);
     return q && { port: q.pcb_port_id, layer: null, w: 0, h: 0, stub: true };
   };
   const viaStub = []; // pins reached at a kept escape's end: the track ends there, not on the pad, so it isn't marked as the pad's
   for (const t of solver.getOutputSimplifiedPcbTraces()) {
     if (!asked.has(t.connection_name)) continue;
+    const net = nets.ofPort(asked.get(t.connection_name)[0].pcb_port_id);
     for (const piece of layerChanges(
       t.route.map((p) => ({ ...p })),
-      holes,
+      holesFor(net).map((h) => h.e),
     ))
-      traces.push(finish(piece, t.connection_name));
+      traces.push(finish(piece, t.connection_name, net));
   }
-  function finish(piece, name) {
+  function finish(piece, name, net) {
     let route = piece;
-    const first = padAt(route[0]) ?? endAt(route[0]),
-      last = padAt(route.at(-1)) ?? endAt(route.at(-1));
+    const [first, last] = [route[0], route.at(-1)].map((p) => padAt(p, net) ?? endAt(p, net));
     const head = onto(first, route[0], route[1] || route[0]),
       tail = onto(last, route.at(-1), route.at(-2) || route.at(-1));
     if (head.length) route = [...head, ...route.slice(1)];
