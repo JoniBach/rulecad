@@ -18,7 +18,8 @@ bump: minor
 ### Figures that moved
 
 - The kit's own key (`mechanisms/key` in the bench): 0.70 mm out of the plane, and was 0.56 mm. It warned before and
-  warns still.
+  warns still. Four parts of the bench's unfinished designs, which
+  failed before and fail still, read up to 0.03 mm more.
 
 ### Printed sizes that moved
 
