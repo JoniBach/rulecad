@@ -445,6 +445,32 @@ test('a refusal carries its code, the field, the value got and its words', () =>
   }
 });
 
+test('a thin plate and a shaft with no size are refused by the names they were given by', () => {
+  const nema = M.motorModel('nema17');
+  for (const [f, code, field, got, words] of [
+    // (it was `length`, with no value, in words about a counterbore's length)
+    [
+      () => M.mount(nema, { plate: 2, counterbore: true }),
+      'motors.fit',
+      'plate',
+      2,
+      /^mount: the plate is 2 mm thick, and its counterbores for an M3 screw's head go 3 mm deep: make the plate thicker/,
+    ],
+    // (it was `shaft`, the word of the library that draws the bore)
+    [
+      () => M.bore({ ...nema, shaft: { ...nema.shaft, diameter: -5 } }, { depth: 10 }),
+      'motors.input',
+      'm.shaft.diameter',
+      -5,
+      /^bore: shaft is a size above 0 mm \(got -5\)$/,
+    ],
+  ]) {
+    const e = caught(f);
+    assert.deepEqual([e.code, e.field, e.got], [code, field, got], e.message);
+    assert.match(e.message, words);
+  }
+});
+
 test('the refusal codes listed are the ones pinned', () => {
   const listed = Object.keys(codes).filter((c) => codes[c].levels.includes('refused'));
   assert.deepEqual([...new Set(CASES.map((c) => c[1]))].sort(), listed.sort());

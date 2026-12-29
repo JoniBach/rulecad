@@ -990,6 +990,12 @@ export function mount(m, p, ops = booleans) {
     top = plate + over - LIP,
     length = plate + 2 * (over - LIP),
     fx = g.screw.model;
+  if (g.head && g.screw.headHeight + over - LIP > length + 1e-9)
+    refuse(
+      'motors.fit',
+      `mount: the plate is ${plate} mm thick, and its counterbores for ${an(g.screw.thread)} screw's head go ${g.screw.headHeight} mm deep: make the plate thicker at the screws, or leave the counterbores out`,
+      { field: 'plate', got: p.plate },
+    );
   for (const x of holes) {
     const at = [x.at[0], x.at[1], top],
       depth = g.screw.headHeight + over - LIP;
@@ -1071,8 +1077,13 @@ export function boreModel(m, p) {
       { field: 'tip', got: p.tip },
     );
   reads(what, m, { shaft: ['length', 'flats', 'flatLength', ...(m.shaft?.across == null ? ['across'] : [])] });
+  const { shaft } = m;
+  if (!(isNum(shaft.diameter) && shaft.diameter > 0))
+    refuse('motors.input', `${what}: shaft is a size above 0 mm (got ${shaft.diameter})`, {
+      field: 'm.shaft.diameter',
+      got: shaft.diameter,
+    });
   const pr = printerOf(p.printer),
-    { shaft } = m,
     b = shaftBore(shaft.diameter, {
       fit,
       across: shaft.across,

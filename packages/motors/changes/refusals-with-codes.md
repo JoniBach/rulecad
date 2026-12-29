@@ -22,9 +22,10 @@ bump: minor
   (`boss_offset` may be below 0); a counterbore's `recess` that is not 0 or more; a supply's current or a margin in
   `powerBudget` that is not 0 or more; a `torqueCurve` with no width or height above 0; a figure `performance` reads
   that has no value; and `boreModel` for a motor with no shaft length, which gave a grip that was not a number.
-- Three refusals name what is wrong where they named something else: a mount hole with no place names the hole (it said
-  `counterbore: at`), a model with no shaft names the shaft (it said `shaft is a size`), and a part of `powerBudget`
-  that is no part names the part (it said `undefined: give watts`).
+- Four refusals name what is wrong where they named something else: a plate too thin for its counterbores names the plate
+  (it said `counterbore: length`), a mount hole with no place names the hole (it said `counterbore: at`), a model with no
+  shaft names the shaft (it said `shaft is a size`), and a part of `powerBudget` that is no part names the part (it said
+  `undefined: give watts`).
 
 Upgrading: nothing to do where your motors' figures are numbers. If your code tells one of these errors by its words,
 use its `code`.

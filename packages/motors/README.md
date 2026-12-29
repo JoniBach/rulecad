@@ -211,9 +211,9 @@ refused and the value it `got`. Branch on `code` and `field`, never on the words
 
 ```js
 import { mount, motorModel, load } from '@rulecad/motors';
-await load(['nema17', 'm4']);
+await load(['nema17']);
 
-for (const part of [{ plate: 'thin' }, { plate: 5, screw: 'M4' }])
+for (const part of [{ plate: 'thin' }, { plate: 2, counterbore: true }])
   try {
     mount(motorModel('nema17'), part);
   } catch (e) {
@@ -223,11 +223,11 @@ for (const part of [{ plate: 'thin' }, { plate: 5, screw: 'M4' }])
 
 ```text
 motors.input plate thin
-motors.fit screw M4
+motors.fit plate 2
 ```
 
-`motors.input` is one value given wrong. `motors.fit` is sound values that do not go together: here, a screw of another
-thread than the motor's holes. `motors.name` is a motor, a driver or a figure there is none of, `motors.kind` something
+`motors.input` is one value given wrong. `motors.fit` is sound values that do not go together: here, a plate too thin for
+the screw heads sunk into it. `motors.name` is a motor, a driver or a figure there is none of, `motors.kind` something
 that is not a motor or a driver of the type the function takes, and `motors.figure` a sum that needs a figure the motor
 does not have. `codes`, from `@rulecad/motors/codes`, lists them with the findings' codes. A call on a motor not loaded
 yet carries the rule sets' own code (`rules.not-loaded`).
