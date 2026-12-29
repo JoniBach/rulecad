@@ -13,7 +13,7 @@ import { refuse, whole } from './given.mjs';
  */
 export function portNames(part, pads, field) {
   if (part.ftype === 'simple_diode') return diodePorts(part, pads, field);
-  return (part.pads || pads).map((p) => {
+  return pads.map((p) => {
     const n = Number(p.pin.replace(/\D/g, '')),
       label = part.sch?.pinLabels?.[p.pin];
     return { name: label || p.pin, n, hints: label ? [label, p.pin, String(n)] : [p.pin, String(n)] };

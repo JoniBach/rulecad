@@ -134,12 +134,15 @@ test('a through-hole pad that is not round, turned 45 degrees, is refused by nam
   assert.deepEqual(fromKicad(mod(custom)).pads, [{ pin: '8', x: 0, y: 0, hole: 0.8, outer: 1.5 }]);
 });
 
-test("a mounting hole's bare lands, KiCad's connect pads, are left out, and its plated hole is read", () => {
+test("a mounting hole's bare lands, KiCad's connect pads, are read with its plated hole, each on its side", () => {
   const land = (side) => `  (pad "1" connect circle (at 0 0) (size 6.4 6.4) (layers "${side}.Cu" "${side}.Mask"))`,
-    hole = '  (pad "1" thru_hole circle (at 0 0) (size 3.6 3.6) (drill 3.2) (layers "*.Cu" "*.Mask"))';
+    hole = '  (pad "1" thru_hole circle (at 0 0) (size 3.6 3.6) (drill 3.2) (layers "*.Cu" "*.Mask"))',
+    front = { pin: '1', smd: true, x: 0, y: 0, w: 6.4, h: 6.4, circle: true, paste: false };
   const { pads } = fromKicad(mod([hole, land('F'), land('B')].join('\n')));
-  assert.deepEqual(pads, [{ pin: '1', x: 0, y: 0, hole: 3.2, outer: 3.6 }]);
-  assert.throws(() => fromKicad(mod(land('F'))), /the footprint has no pads/);
+  assert.deepEqual(pads, [{ pin: '1', x: 0, y: 0, hole: 3.2, outer: 3.6 }, front, { ...front, other_side: true }]);
+  assert.deepEqual(fromKicad(mod(land('F'))).pads, [front]);
+  // (one with no name joins nothing, and is left out as any unnamed pad is)
+  assert.throws(() => fromKicad(mod(land('F').replace('"1"', '""'))), /the footprint has no pads/);
 });
 
 test("a surface pad's copper set off its place, and an unplated slot: where KiCad has them, at 0 and 90 degrees", async () => {

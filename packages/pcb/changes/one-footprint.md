@@ -29,12 +29,9 @@ have rounder pads: build it again.
 ### Changed
 
 - `fromKicad` refuses, by name, what it left out before: a named pad or an unplated hole with no place, size or drill,
-  or one that is not a number, and a pad of a kind KiCad does not have. KiCad's `connect` pads (an edge connector's
-  contacts, the bare land round a mounting hole) are still left out, and the README now says so.
+  or one that is not a number, and a pad of a kind KiCad does not have.
 - It also refuses text with a bracket never closed, and text of more than 4 million bracketed lists, as `fromKicadPcb`
   does.
-- A footprint read on its own now has round or rounded copper where KiCad does, but its solder paste is still a
-  rectangle, 90% of the pad's size, as on a board. The corners of the paste can pass the copper.
 
 Upgrading: nothing to do for a file that KiCad saved.
 
