@@ -258,9 +258,17 @@ test('of a frame that hangs from its pins, the mix that buckles it soonest is fo
         r: { loads: [at('m', -7, 0, -2)] },
       },
       sums = [1, -1].flatMap((p) => [1, -1].flatMap((q) => [1, -1].map((r) => ({ weights: 1, p, q, r })))),
-      w = f.combine(parts).soonest(sums),
-      least = Math.min(...eachByItself(f, parts, sums));
-    relClose(w.factors[0], least, 1e-5, `pushed by ${push} N: mix ${w.at}`);
+      c = f.combine(parts),
+      w = c.soonest(sums),
+      each = eachByItself(f, parts, sums);
+    relClose(w.factors[0], Math.min(...each), 1e-5, `pushed by ${push} N: mix ${w.at}`);
+    // and so are all that buckle it under a limit
+    for (const limit of [5, 32, 40])
+      assert.deepEqual(
+        c.under(sums, limit).found.map((x) => x.at),
+        each.flatMap((v, i) => (v < limit ? [i] : [])),
+        `pushed by ${push} N, under ${limit}`,
+      );
   }
 });
 

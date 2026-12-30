@@ -1082,11 +1082,12 @@ const condensedLoad = (el, fb) => {
  *   Each figure is worked out when it is first read
  * @property {(sums: Record<string, number>[], o?: { from?: number }) => null | { at: number, factors: number[],
  *   modes: BucklingMode[], tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[],
- *   tipping?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its place in the list; the
- *   first of those that come to the same), and its first factor, what buckling() gives for its loads; null where no
- *   sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of all that do, one
- *   for each way they squeeze it. solves: how many sums were solved for their factor; tests: how many tests of many at once
- *   showed that the rest come to no less. from: the sum to try first (0), a good guess saving work
+ *   tipping?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its
+ *   place in the list; the first of those that come to the same), and its first factor, what buckling() gives for its
+ *   loads; null where no sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of
+ *   all that do, one for each way they squeeze it. solves: how many sums were solved for their factor; tests: how many
+ *   tests of many at once showed that the rest come to no less. from: the sum to try first (0), a good guess saving
+ *   work
  * @property {(sums: Record<string, number>[], limit: number, o?: { most?: number }) => { found: { at: number,
  *   factor: number }[], tipping: number[], whole: boolean, solves: number, tests: number }} under every sum that buckles
  *   the frame at a factor under `limit`, in the order of the list, one for each way they squeeze it: its place and its

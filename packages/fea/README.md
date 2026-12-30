@@ -253,10 +253,11 @@ result carries its `axes`, so nothing has to be guessed.
   a sum is how many times it takes each part, `{ weights: 1, push: -1 }`. `statics(sum, { samples })` gives what
   `statics` gives for the sum's loads. `soonest(sums)` gives the sum that buckles the frame soonest: `at`, its place in
   the list, its `factors` and `modes`, and how many `solves` and `tests` that took (`null` where no sum squeezes
-  anything). Where sums tip the frame over, `tipping` gives their places. Buckling is no sum of the parts, so it solves the sums that could be worst, and rules the rest out many at
-  a time (Buckling many load cases, below). `under(sums, limit, { most })` gives every sum that buckles the frame at a
-  factor under `limit`: `found`, each `{ at, factor }`, one for each way they squeeze it, and apart from them those that
-  tip it over (`tipping`). It stops after `most` solves, and `whole` is false where it did.
+  anything). Where sums tip the frame over, `tipping` gives their places. Buckling is no sum of the parts, so it
+  solves the sums that could be worst, and rules the rest out many at a time (Buckling many load cases, below).
+  `under(sums, limit, { most })` gives every sum that buckles the frame at a factor under `limit`: `found`, each `{
+  at, factor }`, one for each way they squeeze it, and apart from them those that tip it over (`tipping`). It stops
+  after `most` solves, and `whole` is false where it did.
 - `sizing(model, o)`: each group of members given the lightest section from a list that meets limits on
   deflection, stress, buckling and frequency (below).
 - `subdivide(model, pieces)` cuts every element into equal pieces. One element cannot bow between its own ends, so

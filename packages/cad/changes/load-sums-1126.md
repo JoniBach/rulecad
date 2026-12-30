@@ -14,7 +14,9 @@ bump: minor
   sooner. Every case is now judged for each beam that any of them squeezes: every pose, and every way that the loads on
   joints can act. The beam has the least margin, which is never higher than before. The finding gives the force along the
   beam in that case.
-- @@TIME@@
+- **Trying beams printed takes longer with five or more loads on joints**, in `cad check` too, as every mix is now
+  judged. For a box with 12 beams tried printed it takes about twice as long at six loads, and about six times as long
+  at eight (two minutes on the machine it was timed on). With four loads it takes a third of the time it did.
 
 ### Fixed
 
