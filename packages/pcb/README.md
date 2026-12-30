@@ -78,12 +78,11 @@ export function main(v) {
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
   (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
   corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
-  keeps its turn and gets its solder paste. An SMD pad's copper set off its place is where KiCad draws it. An unplated
+  keeps its turn. An SMD pad's copper set off its place is where KiCad draws it. An unplated
   slot (a socket's locating peg) is a round hole as wide as the slot is long, with the slot's own sizes in `slot`. These
   are the pads and holes the same footprint gives on a whole board (below), but for a castellated pad, which is a whole
   one here. A through-hole pad that isn't round can turn only by quarter turns: one at another angle is refused by
-  name. KiCad's `connect` pads, which take no solder paste, are left out: an edge connector's contacts, and the bare
-  land round a mounting hole. A slide switch's oval pad, as `fromKicad` gives it:
+  name. A slide switch's oval pad, as `fromKicad` gives it:
 
   <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
@@ -91,6 +90,17 @@ export function main(v) {
   { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }
   // placed on a board: footprint('SW1', v.parts.footprints.switch, 10, 5)
   ```
+- **Solder paste and bare copper:** every SMD pad gets a paste opening of its own shape (round, oval, rounded,
+  rectangular or any outline), turned with it and kept inside its copper: 90% of its size each way. (Where KiCad plots
+  the fab files, for a board with slots or with rounded plated pads beside a plane, the paste is KiCad's: the pad's own
+  shape, full size.) KiCad's `connect` pads are copper with no solder paste: an edge connector's contacts, and the bare
+  land round a mounting hole. They are read as SMD pads with `paste: false`, on a whole board and in a footprint read
+  alone, and get copper and a mask opening and no paste. A pad you write yourself can say `paste: false` too.
+  `other_side: true` puts a pad on the side of the board its part isn't on, as an edge connector's back contacts are. A
+  bare land over a plated hole of the same pin is one pad with it: more copper round the hole, not a second pad to join
+  or to keep clear of. The autorouter can't yet be relied on for a contact with another behind it on the other side of
+  the board, as most edge connectors have: `render` may then refuse the board, naming a pad left without a track. Draw
+  that track yourself (a `path` in the board's `traces`), or keep the source's (`moveGroup` with `{ keep: true }`).
 - **Whole boards from KiCad (clones):** `fromKicadPcb(text)` reads a published board (`.kicad_pcb`, KiCad 6 or later)
   as a circuit: its parts (each with its pads, value and LCSC number, where the source put it), its nets, the nets it
   fills as planes, its outline and holes. `cad clone` keeps it in a rule set's `"circuit"` with its source and licence.

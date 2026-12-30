@@ -7,6 +7,7 @@
 //  - a hole set off-centre in its pad: KiCad puts the pad at its hole and moves its copper by the drill's offset;
 //    tscircuit puts the pad at its copper, the hole moved by hole_offset. The converter writes the copper's place, so
 //    the hole lands off by the offset: patchKicadPcb() moves each such pad to its hole
+//  - pads with no solder paste written as KiCad's own kind for them (connect), off its paste layer
 //  - castellated pads (a half hole on the edge) marked as KiCad's castellated pads, which may cross the board's edge
 //  - a via laid twice at one place (a kept via and the track that names it) written once
 //  - text on a back layer mirrored (KiCad plots back text as written: unmirrored, it reads backwards from below)
@@ -26,7 +27,8 @@ const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiC
 
 /**
  * Circuit JSON with every source port, source trace, pcb trace and via keyed to its net, and a named source net for
- * each, as circuit-json-to-kicad reads them. A copy; the input is unchanged.
+ * each, as circuit-json-to-kicad reads them, and its bare pads marked so that it gives them no paste. A copy; the input
+ * is unchanged.
  * @param {object[]} json @returns {object[]}
  */
 export function kicadNets(json) {
@@ -108,6 +110,9 @@ export function kicadNets(json) {
   for (const e of out)
     if (e.type === 'pcb_via' && traceKey.has(e.pcb_trace_id))
       e.subcircuit_connectivity_map_key = traceKey.get(e.pcb_trace_id);
+  // A pad with no solder paste (bare copper: an edge connector's contact): the converter gives a pad KiCad's paste layer
+  // unless it is said to be covered by the mask, and lays it on the mask's layer, open, either way
+  for (const e of out) if (e.rulecad_paste === false) e.is_covered_with_solder_mask = true;
   return out;
 }
 
@@ -184,6 +189,23 @@ function padFrameOffsets(text) {
   return out.join('') + text.slice(from);
 }
 
+// Bare copper as KiCad's own kind of pad for it, connect: the surface pads the converter gave no paste layer (kicadNets).
+// It names a pad's id after its number and place, so a mounting hole's two lands, one each side, came out as one: the
+// second gets an id of its own
+function barePads(text) {
+  const ids = new Set();
+  return text.replace(
+    /\(pad "[^"]*" smd (?:(?!\(pad )[\s\S])*?\(layers ([^()]*)\)(?:(?!\(pad )[\s\S])*?\(uuid ([\da-f-]+)\)/g,
+    (all, layers, id) => {
+      if (layers.includes('.Paste')) return all;
+      let own = id;
+      for (let n = 0; ids.has(own); n++) own = id.slice(0, -1) + n.toString(16);
+      ids.add(own);
+      return all.replace(' smd ', ' connect ').replace(id, own);
+    },
+  );
+}
+
 /**
  * The converter's .kicad_pcb made right for KiCad (see the top of this file): pads with an off-centre hole moved to
  * their hole, castellated pads marked, a via laid twice written once, text on the back mirrored.
@@ -198,6 +220,7 @@ export function patchKicadPcb(text, json) {
     (all, head, x, y, rest, dx, dy) => `${head}${r4(Number(x) - Number(dx))} ${r4(Number(y) - Number(dy))}${rest}`,
   );
   text = padFrameOffsets(text);
+  if (json.some((e) => e.rulecad_paste === false)) text = barePads(text);
   // Pads found by where their footprint puts them (the hole, now), in footprint coordinates
   const comp = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, e]));
   const at = (e) => {

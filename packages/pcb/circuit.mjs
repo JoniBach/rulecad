@@ -11,8 +11,10 @@
 //            rotation: 0 | 90 | 180 | 270 (counter-clockwise, seen from the side the part is on; default 0),
 //            pads: [{ pin, x, y, hole, outer }] (plated, relative to the part) or [{ pin, smd: true, hint, x, y, w, h }]
 //            (circle: true for a round one, corner: its corners' radius)
-//            or [{ pin, smd: true, x, y, points: [[x, y], ...] }] (copper of any shape, pasted as a plain pad is;
-//            x, y: where tracks join it),
+//            or [{ pin, smd: true, x, y, points: [[x, y], ...] }] (copper of any shape; x, y: where tracks join it).
+//            A surface pad gets solder paste of its own shape (paste.mjs), or none with paste: false (bare copper, as
+//            an edge connector's contacts are), and with other_side: true is on the side of the board its part isn't.
+//            Bare copper over a plated pad of its own pin (the land round a mounting hole) is one pad with it,
 //            holes: [{ x, y, d }], courtyard: { w, h } | null,
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
 //            sch: { x, y, symbol?, pinLabels? } (its place on the schematic; without an x and a y it is placed
@@ -59,7 +61,6 @@ import { ROUTED, func, given, leftOut, optionsGiven, reason, refuse } from './gi
 import { defaultRouter } from './router.mjs';
 import {
   FAB_MINIMUMS,
-  PASTE,
   SUB,
   outlineBox,
   checkBoard,
@@ -68,10 +69,11 @@ import {
   quarter,
   turnedPad,
 } from './board-basics.mjs';
-import { turnOf, unionFind } from './geometry.mjs';
+import { insidePoints, turnOf, unionFind } from './geometry.mjs';
 import { copperLayers, planeVias, pours } from './planes.mjs';
 import { netTraces, portNames, schematic } from './schematic.mjs';
 import { clearSilkAfter, inward, keptCopper } from './kept.mjs';
+import { pasteOn } from './paste.mjs';
 import { finishTracks, gapRepair, smoothRouted, viaHoleRepair } from './repair.mjs';
 export { outlineBox, bounds, holeSize, leastDrill, smtBounds } from './board-basics.mjs';
 export { finishTracks, gapRepair, smoothRouted, stubChains, viaHoleGaps, viaHoleRepair } from './repair.mjs';
@@ -112,6 +114,37 @@ function surface(e, at, size) {
   if (e.shape !== 'polygon') return { ...at(e.x, e.y), ...size(e.width, e.height) };
   const copper = copperOf(e.points.map((q) => at(q.x, q.y)));
   return { x: copper.cx, y: copper.cy, ...copper };
+}
+
+// The bare lands of a part's plated pads (KiCad's connect pads round a mounting hole: copper of the hole's own pin, on
+// one side, over the ring of the hole itself), each by its plated pad. A land is no pad of its own, with a pin to join
+// and a gap to keep: it is more copper on its hole's pad
+function landsOf(pads) {
+  const lands = new Map();
+  for (const p of pads) {
+    if (!p.smd || p.paste !== false) continue;
+    const under = (q) =>
+      !q.smd &&
+      !q.points &&
+      !q.castellated &&
+      q.pin === p.pin &&
+      (p.poly
+        ? insidePoints(p.poly, q)
+        : p.circle
+          ? Math.hypot(q.x - p.x, q.y - p.y) < p.w / 2
+          : Math.abs(q.x - p.x) < p.w / 2 && Math.abs(q.y - p.y) < p.h / 2);
+    const hole = pads.find(under);
+    if (hole) lands.set(hole, [...(lands.get(hole) ?? []), p]);
+  }
+  return lands;
+}
+// The side of the board a surface pad is on: its part's, or the other
+const sideOf = (part, p) => (p.other_side ? (part.layer === 'bottom' ? 'top' : 'bottom') : part.layer);
+// A surface pad's copper, as Circuit JSON has it
+function smtShape(p) {
+  if (p.poly) return { shape: 'polygon', points: p.poly };
+  if (p.circle) return { x: p.x, y: p.y, shape: 'circle', radius: p.w / 2 };
+  return { x: p.x, y: p.y, shape: 'rect', width: p.w, height: p.h, ...(p.corner ? { corner_radius: p.corner } : {}) };
 }
 
 export async function circuitJson(board, o = {}) {
@@ -163,7 +196,7 @@ export async function circuitJson(board, o = {}) {
     const at = (x, y) => ({ x: part.x + mirror * (cos * x - sin * y), y: part.y + (sin * x + cos * y) });
     const size = (w, h) => (swap ? { w: h, h: w } : { w, h }); // a rectangle turned a quarter swaps its sides
     // Pads: from the description, or a footprint's SMD pads and plated holes (pin n: hints ['n'])
-    const pads = part.footprint
+    const laid = part.footprint
       ? fpEls
           .filter((e) => e.type === 'pcb_smtpad' || e.type === 'pcb_plated_hole')
           .map((e) =>
@@ -184,6 +217,9 @@ export async function circuitJson(board, o = {}) {
             ? { ...p, ...at(p.x, p.y), ...copperOf(p.points.map(([x, y]) => at(x, y))) }
             : { ...p, ...at(p.x, p.y), ...(p.smd ? size(p.w, p.h) : {}) },
         );
+    const lands = landsOf(laid),
+      bare = new Set([...lands.values()].flat()),
+      pads = laid.filter((p) => !bare.has(p));
     const names = portNames(part, pads, `board.parts[${nth}]`);
     const sourcePorts = pads.map((p, i) =>
       add('source_port', {
@@ -207,7 +243,7 @@ export async function circuitJson(board, o = {}) {
           source_port_ids: g.map((s) => s.source_port_id),
         });
     }
-    placed.push({ part, comp, pads, sourcePorts, fpEls, at, mirror, size });
+    placed.push({ part, comp, pads, lands, sourcePorts, fpEls, at, mirror, size });
     if (part.model) {
       const { path, ...m } = part.model; // its 3D model: drawn by partModels, where the part is
       add('cad_component', {
@@ -245,10 +281,10 @@ export async function circuitJson(board, o = {}) {
     min_via_pad_diameter: board.route_via?.pad ?? board.via_pad ?? 0.8,
   });
 
-  for (const { part, comp, pads, sourcePorts, fpEls, at, mirror, size } of placed) {
+  for (const { part, comp, pads, lands, sourcePorts, fpEls, at, mirror, size } of placed) {
     // The component sits at the middle of its pads and holes (as tscircuit places it: pick-and-place reads this)
     const extent = [
-      ...pads.map((p) =>
+      ...[...pads, ...[...lands.values()].flat()].map((p) =>
         p.poly
           ? [p.cx - p.w / 2, p.cy - p.h / 2, p.cx + p.w / 2, p.cy + p.h / 2]
           : p.smd
@@ -277,8 +313,28 @@ export async function circuitJson(board, o = {}) {
       ...(part.place === false ? { do_not_place: true } : {}),
     });
     const own = { pcb_component_id: pc.pcb_component_id, subcircuit_id: SUB };
+    const surfacePad = (p, port) => {
+      const layer = sideOf(part, p);
+      const pad = add('pcb_smtpad', {
+        ...own,
+        pcb_port_id: port.pcb_port_id,
+        layer,
+        ...smtShape(p),
+        port_hints: [p.poly ? (p.hint ?? p.pin.replace(/^pin/, '')) : p.hint],
+        is_covered_with_solder_mask: false,
+        ...(p.paste === false ? { rulecad_paste: false } : {}), // (KiCad's files say so too: see kicadNets)
+      });
+      if (p.paste !== false)
+        add('pcb_solder_paste', {
+          layer,
+          ...pasteOn(pad),
+          pcb_component_id: pc.pcb_component_id,
+          pcb_smtpad_id: pad.pcb_smtpad_id,
+          subcircuit_id: SUB,
+        });
+    };
     pads.forEach((p, i) => {
-      const layers = p.smd ? [part.layer] : copper;
+      const layers = p.smd ? [sideOf(part, p)] : copper;
       const port = add('pcb_port', {
         pcb_component_id: pc.pcb_component_id,
         layers,
@@ -287,50 +343,8 @@ export async function circuitJson(board, o = {}) {
         y: p.y,
         source_port_id: sourcePorts[i].source_port_id,
       });
-      if (p.poly) {
-        // copper of any shape (a KiCad pad turned by other than a quarter turn), and its paste: the outline drawn in
-        // towards the copper's centre by the share a plain pad's opening keeps, so the part is soldered there too
-        const pad = add('pcb_smtpad', {
-          ...own,
-          pcb_port_id: port.pcb_port_id,
-          layer: part.layer,
-          shape: 'polygon',
-          points: p.poly,
-          port_hints: [p.hint ?? p.pin.replace(/^pin/, '')],
-          is_covered_with_solder_mask: false,
-        });
-        add('pcb_solder_paste', {
-          layer: part.layer,
-          shape: 'polygon',
-          points: p.poly.map((q) => ({ x: p.cx + (q.x - p.cx) * PASTE, y: p.cy + (q.y - p.cy) * PASTE })),
-          pcb_component_id: pc.pcb_component_id,
-          pcb_smtpad_id: pad.pcb_smtpad_id,
-          subcircuit_id: SUB,
-        });
-      } else if (p.smd) {
-        const pad = add('pcb_smtpad', {
-          ...own,
-          pcb_port_id: port.pcb_port_id,
-          layer: part.layer,
-          port_hints: [p.hint],
-          is_covered_with_solder_mask: false,
-          x: p.x,
-          y: p.y,
-          ...(p.circle
-            ? { shape: 'circle', radius: p.w / 2 }
-            : { shape: 'rect', width: p.w, height: p.h, ...(p.corner ? { corner_radius: p.corner } : {}) }),
-        });
-        add('pcb_solder_paste', {
-          layer: part.layer,
-          shape: 'rect',
-          width: p.w * PASTE,
-          height: p.h * PASTE,
-          x: p.x,
-          y: p.y,
-          pcb_component_id: pc.pcb_component_id,
-          pcb_smtpad_id: pad.pcb_smtpad_id,
-          subcircuit_id: SUB,
-        });
+      if (p.poly || p.smd) {
+        surfacePad(p, port);
       } else if (p.rect && turnOf(p.rect.turn ?? 0)) {
         // a pad turned on its part (a clone's part at 45° has them): see turnedPad
         add('pcb_plated_hole', {
@@ -382,6 +396,7 @@ export async function circuitJson(board, o = {}) {
           is_covered_with_solder_mask: false,
         });
       }
+      for (const land of lands.get(p) ?? []) surfacePad(land, port);
       Object.assign(sourcePorts[i], { _pcb: port });
       // A castellated pad's centre is on the board's edge: tracks join it at its inner side, mid-way across its copper
       // ring (on the ring's very edge, the router may not count the join as in the pad)
@@ -398,6 +413,7 @@ export async function circuitJson(board, o = {}) {
         names: [sourcePorts[i].name, ...sourcePorts[i].port_hints].map((n) => `${part.name}.${n}`),
         x: p.x,
         y: p.y,
+        layers,
         reach: Math.max(p.w ?? 0, p.h ?? 0, p.outer ?? 0, p.rect?.w ?? 0, p.rect?.h ?? 0) / 2,
       });
       pinPads.set(pin, list);
@@ -544,7 +560,11 @@ export async function circuitJson(board, o = {}) {
       return []; // (or the source's kept copper joins them)
     return pads
       .slice(1)
-      .filter((q, i) => Math.hypot(q.x - pads[i].x, q.y - pads[i].y) > q.reach + pads[i].reach)
+      .filter(
+        (q, i) =>
+          Math.hypot(q.x - pads[i].x, q.y - pads[i].y) > q.reach + pads[i].reach ||
+          !q.layers.some((l) => pads[i].layers.includes(l)), // (one each side of the board: they don't touch)
+      )
       .map((q) => ({ from: [part, pads[0].key], to: [part, q.key], width: board.track, net }));
   });
   const toRoute = [],
