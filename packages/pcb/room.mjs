@@ -7,16 +7,22 @@ import { refuse } from './given.mjs';
 /**
  * What tells whether a via or a track fits. The lists may grow as copper is laid: each question reads them as they are.
  * @param {object} b the board (its pcb_board)
- * @param {object} o rects: surface pads ({ layer, x, y, w, h }); circles: holes and vias ({ x, y, r }); segs: tracks
- *   ({ a, b, layer, w }, w left out: width); via: the new via's pad; width: the new track's; clear: the gap to keep
+ * @param {object} o rects: surface pads ({ layer, x, y, w, h }, a turned one's box, with its own corners as points);
+ *   circles: holes and vias ({ x, y, r }, or corners as points and r 0); segs: tracks ({ a, b, layer, w }, w left out:
+ *   width); via: the new via's pad; width: the new track's; clear: the gap to keep
  * @returns {{ edge: (x: number, y: number) => number, viaFree: (x: number, y: number, own: (c: object) => boolean) => boolean, trackFree: (a: object, c: object, layer: string, own: (c: object) => boolean) => boolean }}
  *   edge: how far inside the board; own: which copper the new piece may touch (a via still keeps 0.1 mm off its own
  *   pad, and clear of every hole)
  */
 export function roomFor(b, { rects, circles, segs, via, width, clear }) {
-  const toRect = (x, y, q) =>
-    Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0));
   const toSeg = (x, y, a, c) => toSegment({ x, y }, a, c);
+  const toPoints = (x, y, pts) =>
+    insidePoints(pts, { x, y }) ? 0 : Math.min(...pts.map((p, i) => toSeg(x, y, p, pts[(i + 1) % pts.length])));
+  const toRect = (x, y, q) =>
+    q.points
+      ? toPoints(x, y, q.points)
+      : Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0));
+  const toHole = (x, y, c) => (c.points ? toPoints(x, y, c.points) : Math.hypot(x - c.x, y - c.y));
   const edge = (x, y) => {
     if (!b.outline)
       return Math.min(
@@ -33,7 +39,7 @@ export function roomFor(b, { rects, circles, segs, via, width, clear }) {
   const viaFree = (x, y, own) =>
     edge(x, y) >= via / 2 + (b.min_board_edge_clearance ?? 0.2) &&
     rects.every((q) => toRect(x, y, q) >= via / 2 + (own(q) ? 0.1 : clear)) &&
-    circles.every((c) => Math.hypot(x - c.x, y - c.y) >= c.r + via / 2 + clear) &&
+    circles.every((c) => toHole(x, y, c) >= c.r + via / 2 + clear) &&
     segs.every((g) => own(g) || toSeg(x, y, g.a, g.b) >= via / 2 + (g.w ?? width) / 2 + clear);
   const trackFree = (a, c, layer, own) => {
     const n = Math.max(2, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 0.05));
@@ -41,7 +47,7 @@ export function roomFor(b, { rects, circles, segs, via, width, clear }) {
       const x = a.x + ((c.x - a.x) * i) / n,
         y = a.y + ((c.y - a.y) * i) / n;
       if (rects.some((q) => !own(q) && q.layer === layer && toRect(x, y, q) < width / 2 + clear)) return false;
-      if (circles.some((q) => !own(q) && Math.hypot(x - q.x, y - q.y) < q.r + width / 2 + clear)) return false;
+      if (circles.some((q) => !own(q) && toHole(x, y, q) < q.r + width / 2 + clear)) return false;
       if (
         segs.some((g) => !own(g) && g.layer === layer && toSeg(x, y, g.a, g.b) < width / 2 + (g.w ?? width) / 2 + clear)
       )
@@ -50,6 +56,16 @@ export function roomFor(b, { rects, circles, segs, via, width, clear }) {
     return true;
   };
   return { edge, viaFree, trackFree };
+}
+
+// A plated hole's copper for roomFor: a round pad as a circle, any other by its corners, turned as it is on the board
+function platedCopper(e) {
+  if (e.outer_diameter != null) return { x: e.x, y: e.y, r: e.outer_diameter / 2 };
+  const { w, h } = holeSize({ ...e, rect_ccw_rotation: 0 }),
+    t = ((e.rect_ccw_rotation ?? 0) * Math.PI) / 180,
+    [c, s] = [Math.cos(t), Math.sin(t)];
+  const corners = [[-w, -h], [w, -h], [w, h], [-w, h]]; // prettier-ignore
+  return { points: corners.map(([x, y]) => ({ x: e.x + (x * c - y * s) / 2, y: e.y + (x * s + y * c) / 2 })), r: 0 };
 }
 
 const holds = (e, p) => {
@@ -114,12 +130,12 @@ export function joinSides(json, { a, b, t, id }, pads, board = {}) {
   const { edge, viaFree, trackFree } = roomFor(el, {
     rects: json
       .filter((e) => e.type === 'pcb_smtpad')
-      .map((e) => ({ layer: e.layer, net: nets.ofPort(e.pcb_port_id), ...smtBounds(e) })),
+      .map((e) => ({ layer: e.layer, net: nets.ofPort(e.pcb_port_id), points: e.points, ...smtBounds(e) })),
     circles: json.flatMap((e) => {
       if (e.type === 'pcb_via') return [{ x: e.x, y: e.y, r: e.outer_diameter / 2, net: nets.ofTrace(e.pcb_trace_id) }];
       if (e.type === 'pcb_hole') return [{ x: e.x, y: e.y, r: e.rulecad_keepout ?? e.hole_diameter / 2 }];
       if (e.type !== 'pcb_plated_hole') return [];
-      return [{ x: e.x, y: e.y, r: Math.max(holeSize(e).w, holeSize(e).h) / 2, net: nets.ofPort(e.pcb_port_id) }];
+      return [{ ...platedCopper(e), net: nets.ofPort(e.pcb_port_id) }];
     }),
     segs: json
       .filter((e) => e.type === 'pcb_trace')
@@ -193,7 +209,7 @@ export function joinSides(json, { a, b, t, id }, pads, board = {}) {
     names = [...new Set([a, b].map((q) => `${named(q)}.${q.source.name}`))];
   return refuse(
     'pcb.unrouted',
-    `${names.join(' and ')}: ${names.length > 1 ? 'these pads are' : 'this pin has pads'} one behind the other on the two sides of the board, on one net, and there is no room within ${REACH} mm of them for a via to join them (${via} mm across, ${clear} mm from other copper): move what is near them, or give the board smaller vias (route_via)`,
+    `${names.join(' and ')}: ${names.length > 1 ? 'these pads are' : 'this pin has pads'} one behind the other on the two sides of the board, on one net, and there is no room within ${REACH} mm of them for a via to join them (${via} mm across, on a track ${width} mm wide, each ${clear} mm from other copper): move what is near them, give the net a narrower track, or give the board smaller vias (route_via)`,
     { field: 'board.nets', got: names },
   );
 }

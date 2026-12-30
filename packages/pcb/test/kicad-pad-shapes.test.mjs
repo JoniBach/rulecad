@@ -614,6 +614,70 @@ test('a contact and the one behind it with no room near them for a via are refus
   await noneFail(await render({ ...design, parts: [...design.parts, ...walls.slice(1)] }), 'one wall fewer');
 });
 
+test('contacts turned by other than a quarter turn are joined each to the one behind it: room is measured to their own edges', async () => {
+  // (six places 1 mm apart, as above, turned as a part is: the boxes round two neighbours cover each other)
+  for (const deg of [5, 10, 30]) {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)],
+      corners = [[-0.35, -2.15], [0.35, -2.15], [0.35, 2.15], [-0.35, 2.15]], // prettier-ignore
+      spots = [0, 1, 2, 3, 4, 5],
+      pads = spots.flatMap((i) =>
+        ['A', 'B'].map((side) => ({
+          ...{ pin: `${side}${i}`, smd: true, x: i * c, y: i * s, paste: false, other_side: side === 'A' },
+          points: corners.map(([x, y]) => [(x + i) * c - y * s, (x + i) * s + y * c]),
+        })),
+      ),
+      nets = Object.fromEntries(spots.map((i) => [`N${i}`, [`J1.pinA${i}`, `J1.pinB${i}`]]));
+    const json = await render({ ...board([footprint('J1', { pads }, -2.5, -8)]), autoroute: true, nets });
+    assert.equal(ofType(json, 'pcb_via').length, spots.length, `turned ${deg} degrees`);
+    await noneFail(json, `turned ${deg} degrees`);
+  }
+});
+
+test('a contact is joined to the one behind it clear of the corners of a square or a long plated pad', async () => {
+  // (the way in from the edge passes the pad's corner, which is further from its middle than its sides are)
+  for (const [what, x, y, pad] of [
+    ['square', 1.6, -3.6, { hole: 1, outer: 3, rect: { w: 3, h: 3 } }],
+    ['turned 45 degrees', 1, -3.3, { hole: 1, rect: { w: 4, h: 2, turn: 45 } }],
+    ['long', 1.4, -4, { hole: 0.8, outer: 4, rect: { w: 1.2, h: 4, slot: [0.8, 3.6] } }],
+  ]) {
+    const J1 = footprint('J1', { pads: ['F', 'B'].map((pin) => ({ pin, smd: true, x: 0, y: 0, w: 1, h: 4, paste: false, other_side: pin === 'B' })) }, 0, -7.6), // prettier-ignore
+      H1 = footprint('H1', { pads: [{ pin: '1', x: 0, y: 0, ...pad }] }, x, y),
+      design = { ...board([J1, H1]), height: 20, autoroute: true, nets: { A: ['J1.pinF', 'J1.pinB'] } };
+    const json = await render(design);
+    await noneFail(json, what);
+    // (beside a long pad there is room straight in: it is not in the way by its length all round)
+    if (what === 'long') near(ofType(json, 'pcb_via')[0].x, 0, 'the via straight in from the contact');
+  }
+});
+
+test('where the track is too wide to join a contact to the one behind it, the refusal says so, and a narrower one is joined', async () => {
+  // (six places 1 mm apart, 0.7 mm wide: between two neighbours there are 1.3 mm)
+  const pads = [0, 1, 2, 3, 4, 5].flatMap((i) => ['A', 'B'].map((s) => ({ pin: `${s}${i}`, smd: true, x: i, y: 0, w: 0.7, h: 4.3, paste: false, other_side: s === 'A' }))), // prettier-ignore
+    design = (width) => ({
+      ...board([footprint('J1', { pads }, -2.5, -11.5)]),
+      ...{ autoroute: true, nets: { GND: { pins: ['J1.pinA2', 'J1.pinB2'], width } } },
+    });
+  await assert.rejects(render(design(1)), (e) => {
+    assert.equal(e.code, 'pcb.unrouted');
+    assert.match(e.message, /for a via to join them \(0\.8 mm across, on a track 1 mm wide, each 0\.2 mm from/);
+    assert.match(e.message, /: move what is near them, give the net a narrower track, or give the board smaller vias/);
+    return true;
+  });
+  await noneFail(await render(design(0.8)), 'a track 0.8 mm wide');
+});
+
+test("with no room in from the board's edge or beside two contacts, the via that joins them stands between them and the edge", async () => {
+  const wall = (name, x, y, w, h) => footprint(name, { pads: [{ pin: '1', smd: true, x: 0, y: 0, w, h }] }, x, y),
+    design = FRONT_AND_BACK([4, 1], [4, 1], { nets: { A: ['J1.pinF', 'J1.pinB'] } }),
+    J1 = { ...design.parts[0], x: -11 },
+    walls = [wall('W1', -8, 0, 1.2, 9), wall('W2', -10.6, 1.6, 3.6, 1.2), wall('W3', -10.6, -1.6, 3.6, 1.2)];
+  for (const n of [1, 3]) {
+    const json = await render({ ...design, parts: [J1, ...walls.slice(0, n)] });
+    assert.equal(ofType(json, 'pcb_via')[0].x < -13, n === 3, `${n} in the way`);
+    await noneFail(json, `${n} in the way`);
+  }
+});
+
 test('one pin with bare copper on each side of the board, and no hole, is not one pad: its two sides are joined', async () => {
   const data = fromKicad(mod('  (pad "1" connect rect (at 0 0) (size 2 2) (layers "*.Cu" "*.Mask"))'));
   const parts = [footprint('J1', data, -6, 0), footprint('R1', data, 6, 0)];

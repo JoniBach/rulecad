@@ -15,10 +15,11 @@ bump: minor
 ### Added
 
 - **One net can be on a contact and on the one behind it.** They are joined first, by a short track from one, through a
-  via, to the other. The via is clear of both contacts. It stands past their ends on the way in from the board's edge,
-  or to a side where there is no room there. This also joins one pin with bare copper on both sides of the board and no
-  hole. Where there is no room within 3 mm for the via, `render` refuses the board (`pcb.unrouted`), names the two pads,
-  and says what to do.
+  via, to the other. The via is clear of both contacts. It stands past their ends on the way in from the board's
+  edge. Where there is no room there, it stands beside them or between them and the board's edge, where a socket would
+  slide over it. This also joins one pin with bare copper on both sides of the board and no hole. Where there is no
+  room within 3 mm for the via and its track, `render` refuses the board (`pcb.unrouted`), names the two pads, and says
+  what to do.
 
 Upgrading: nothing to do. A board that was refused for this can be built again as it is. The tracks of the example
 boards are the same as before.
