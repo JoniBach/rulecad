@@ -286,6 +286,13 @@ test('cad plates: parts whose names on a plate would be one are told apart, and 
     // an item of the assembly's own keeps its name
     assembly(ws, 'outer', { items: [...items, sized('a_b_c', 15, 300)] });
     assert.deepEqual(heights(), { ...want, a_b_c: 15, 'a_b_c-3': 12, 'a_b_c-4': 13 });
+    // one taken off by hand is said by its id in cad list too
+    const plate = readPlate(ws, 'outer-base-1');
+    plate.items = plate.items.filter((it) => it.id !== 'a_b_c-4');
+    write(ws, 'projects/home/assemblies/outer-base-1.json', plate);
+    assert.deepEqual(cad.json('plates', 'home/outer', '--json').off, [
+      { part: 'a_b_c-4', from: 'a_b.c', plate: 'outer-base-1' },
+    ]);
   } finally {
     done();
   }
@@ -357,6 +364,10 @@ test('cad plates and cad kit name each printed part that goes on no plate, with 
       assert.ok(page.includes(`long is on no plate of this kit: ${why}.`), page);
     }
     assert.match(cad('kit', 'home/big'), /long is on no plate: it is bigger than the 256 mm bed/);
+    // inside another assembly it has its id in cad list, in the finding too
+    assembly(ws, 'crate', { items: [{ id: 'in', assembly: 'big' }] });
+    const crate = cad.run('plates', 'home/crate', '--json').json;
+    assert.deepEqual([crate.left, crate.findings.map((x) => x.refs.item)], [[{ part: 'in.long', why }], ['in.long']]);
     // two printed bolts, which cad list has among the printed parts, by themselves and inside another assembly
     const anchors = { h1: { at: [-12, 0, 6], axis: [0, 0, 1] }, h2: { at: [12, 0, 6], axis: [0, 0, 1] } },
       threads = (material) => {

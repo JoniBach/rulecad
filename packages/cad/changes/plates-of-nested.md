@@ -9,7 +9,8 @@ bump: minor
   README): one bigger than the bed, which a kit left out without a word, or a printed bolt, which a plate has no item
   for. A kit of such parts alone is now written, where it was refused as having nothing printed (`kit.empty`).
 - `cad plates --json` gives a part of an assembly inside another its id in `cad list` too (`from`: `kit.clip-1`, for
-  the plate's `kit_clip-1`).
+  the plate's `kit_clip-1`), one taken off a plate by hand among them. The finding of one too big for the bed
+  (`plate.bed`) names it as `cad list` does.
 
 ### Fixed
 

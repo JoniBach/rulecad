@@ -148,7 +148,7 @@ async function plateParts(s) {
 function leftOff(s, parts, big, bed) {
   const laid = new Set(parts.map((p) => p.from));
   return [
-    ...big.map((p) => ({ part: p.id, why: `it is bigger than the ${bed} mm bed` })),
+    ...big.map((p) => ({ part: p.from, why: `it is bigger than the ${bed} mm bed` })),
     ...printedParts(s)
       .filter((x) => !laid.has(x.id))
       .map((x) => ({ part: x.id, why: 'cad plates has no way to lay it out: print it from its own object' })),
@@ -448,9 +448,9 @@ function keptNames(s, taken) {
 
 const tooBig = (p, bed) => ({
   level: 'fail',
-  text: `${p.id} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
+  text: `${p.from} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
   code: 'plate.bed',
-  refs: { item: p.id },
+  refs: { item: p.from }, // (as cad list has it: it is on no plate to have a name there)
   values: { size: p.size, bed },
 });
 
@@ -487,6 +487,9 @@ function stoodPlate(e, name, material, by, laid) {
   };
 }
 
+// A part of an assembly inside this one, named on a plate by the way to it: its id as cad list has it
+const withFrom = (p) => (p.from !== p.id ? { from: p.from } : {});
+
 // The plates as platesOf answers them: each part's place on the bed, and what the plate weighs and takes to print
 function shownPlates(s, plates, gap) {
   const made = new Map(printedParts(s).map((x) => [x.id, x])),
@@ -497,8 +500,7 @@ function shownPlates(s, plates, gap) {
     material: p.material,
     parts: p.items.map(({ p: q, x, y }) => ({
       id: q.id,
-      // (a part of an assembly inside this one: its id as cad list has it)
-      ...(q.from !== q.id ? { from: q.from } : {}),
+      ...withFrom(q),
       object: q.object,
       x: n3(x + gap),
       y: n3(y + gap),
@@ -522,7 +524,7 @@ function shownPlates(s, plates, gap) {
  * taken off a plate by hand, which are on none. `left`: every other printed part that is on no plate, and why.
  * @param {object} s a built assembly @param {{ write?: boolean, gap?: number }} [options]
  * @returns {Promise<{ plates: object[], touched: string[], removed: string[], renamed: { from: string, to: string }[],
- *   kept: { plate: string, file: string, why: string, edited: true | null }[], off: { part: string, plate: string }[],
+ *   kept: { plate: string, file: string, why: string, edited: true | null }[], off: { part: string, from?: string, plate: string }[],
  *   left: { part: string, why: string, count?: number }[], gap: number, bed: number, findings: object[] }>}
  */
 export async function platesOf(s, { write = false, gap: asked } = {}) {
@@ -639,7 +641,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     removed,
     renamed,
     kept,
-    off,
+    off: off.map((x) => ({ ...x, ...withFrom(by.get(x.part)) })),
     left: leftOff(s, parts, big, bed),
     findings,
     plates: shownPlates(s, plates, gap),
