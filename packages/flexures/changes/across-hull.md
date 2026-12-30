@@ -13,7 +13,7 @@ bump: minor
   runs, mirrored or turned.
 - Where a guide or a bridge holds the body with play, a push between two corners can move it further than one at either:
   a plate in a guide read 0.52 mm at a corner of its end, and gives 0.67 mm at the middle of it. The hull's sides are
-  then looked along too, to a hundredth of a mm. A push further in can still be a little worse: 1.3% was the most found
+  then looked along too, to a hundredth of a mm. A push further in can still be a little worse: 1.5% was the most found
   over thousands of parts drawn at random, and it is not looked for.
 - A push on a body held with play now always settles on its answer. About 4 in 100 of those tried on parts drawn at
   random did not: which holds bore changed for ever, and the figure was whatever the last round gave, one 24 mm

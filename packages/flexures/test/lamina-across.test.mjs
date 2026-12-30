@@ -387,7 +387,7 @@ function* parts(count) {
 }
 
 test("each push settles: the guides' forces and the push are in balance on the flexures alone", () => {
-  // Its holds let go in turn, one push in twenty or so never settled: one read 24 mm where it moves under 1
+  // Its holds let go in turn, about 4 pushes in 100 never settled: one read 24 mm where it moves under 1
   let held = 0;
   for (const { out, springs, force, push, name } of parts(150))
     for (const at of out)
@@ -442,7 +442,7 @@ test('no push anywhere on a part moves it further than the one that is said', ()
           const p = [0, 1].map((k) => mid[k] + s * (a[k] + t * (b[k] - a[k]) - mid[k]));
           for (const up of [true, false]) {
             // (a side is looked at to a hundredth of a mm; further in, where holds with play bear, a push has been found
-            // 1.3% worse, and no more, so that is not looked for)
+            // 1.5% worse, and no more, so that is not looked for)
             assert.ok(
               at(p, up).most <= said.most * (s === 1 ? 1.001 : 1.015),
               `${name}: worse at ${p} than ${said.at}`,
