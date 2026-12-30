@@ -3,7 +3,9 @@
 // y1-x1-bracket). lib/edit.mjs madeBy reads those names from the tables of the modules that make them
 // (lib/made-names.mjs). Here a set of small assemblies is built that makes every kind of such name, and each name a build
 // makes must be one madeBy accepts; and each ending in every maker's table must be one a build makes, so a table entry
-// the build no longer makes fails too. The shared helpers are in ./helpers.mjs.
+// the build no longer makes fails too. The same builds are laid out as cad plates lays them, and each plate file it
+// writes, and each generated frame cad frame --expand writes out, is held to the schema cad check reads it by (issue
+// #1147). The shared helpers are in ./helpers.mjs.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,6 +26,7 @@ const panel = (id, extra) => ({
   id,
   panel: { sheet: 'acrylic', thickness: 3, bay: ['x1', 'z2', 'x2', 'z1'], out: [0, -1, 0], ...extra },
 });
+const printed = (id, from, to) => ({ id, beam: { profile: '2020-misumi-hfs5', printed: true }, from, to });
 const across = (kind, fitting, profile) => ({
   items: [beam('x1', [0, 0, 0], [300, 0, 0], profile), beam('y1', [150, 0, 10], [150, 0, 210], profile)],
   joins: [{ kind, a: 'y1.a', b: 'x1.top@150', fitting }],
@@ -46,12 +49,12 @@ const FIXTURES = {
   },
   wheels: {
     items: [beam('x1', [0, 0, 0], [400, 0, 0], '2040-openbuilds')],
-    guides: [{ kind: 'wheels', wheel: 'v-wheel-solid', on: 'x1.top', from: 50, length: 300 }],
+    guides: [{ kind: 'wheels', wheel: 'v-wheel-solid', wheels: 4, pitch: 60, on: 'x1.top', from: 50, length: 300 }],
   },
   // a slider, and a printed levelling foot on the beam's end
   slider: {
     items: [x1, { id: 'foot', fitting: { kind: 'levelling-foot', profile: '2020-misumi-hfs5' }, at: 'x1.a' }],
-    guides: [{ kind: 'slider', on: 'x1.top.1', from: 100, length: 200, size: 40 }],
+    guides: [{ kind: 'slider', mode: 'over', on: 'x1.top.1', from: 100, length: 200, size: 40 }],
   },
   // a rail's carriage driven by a belt
   belt: {
@@ -75,6 +78,11 @@ const FIXTURES = {
     ],
   },
   bracket: across('bracket', 'printed'),
+  // printed beams, which go on a plate with the operations their join puts on them
+  beams: {
+    items: [printed('x1', [0, 0, 0], [200, 0, 0]), printed('y1', [100, 0, 10], [100, 0, 120])],
+    joins: [{ kind: 'blind', a: 'y1.a', b: 'x1.top@100' }],
+  },
   hidden: across('hidden', 'fitting-motedis-inner-20-b6', '2020-motedis-b6'),
   anchor: across('anchor', 'fitting-misumi-hmj5'),
   // a supply on its printed mount on the beam rail, and a wire along rail's slot held by clips
@@ -90,8 +98,10 @@ const FIXTURES = {
   },
 };
 
-// what each fixture's build makes that its file does not hold: { <fixture>: { items, joints } }
+// what each fixture's build makes that its file does not hold: { <fixture>: { items, joints } }, and the plates cad
+// writes of it, each as read back from its file: { <fixture>: { <plate>: file } }
 let made = null,
+  plates = null,
   ws = null,
   done = null;
 before(() => {
@@ -108,13 +118,21 @@ before(() => {
     `
     const lib = (f) => import(${JSON.stringify(new URL('./lib/', CAD).href)} + f);
     const { buildAssembly } = await lib('assembly.mjs'), { companions } = await lib('fittings.mjs');
+    const { platesOf } = await lib('plates.mjs'), fs = await import('node:fs');
     const out = {};
     for (const name of ${JSON.stringify(Object.keys(FIXTURES))}) {
       const s = await buildAssembly('fx/' + name);
       out[name] = {
         items: [...new Set([...s.items.map((i) => i.id), ...companions(s).map((c) => c.id)])],
         joints: s.motion.joints.map((j) => j.id).filter((j) => !j.endsWith('@')),
+        plates: {},
       };
+      try {
+        for (const p of (await platesOf(s, { write: true })).plates)
+          out[name].plates[p.name] = JSON.parse(fs.readFileSync('projects/fx/assemblies/' + p.name + '.json', 'utf8'));
+      } catch (e) {
+        if (e.code !== 'plates.empty') throw e; // (bought parts alone: nothing to print)
+      }
     }
     console.log(JSON.stringify(out));
     `,
@@ -125,6 +143,7 @@ before(() => {
       env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
     }),
   );
+  plates = Object.fromEntries(Object.entries(built).map(([name, b]) => [name, b.plates]));
   made = Object.fromEntries(
     Object.entries(built).map(([name, b]) => {
       const own = FIXTURES[name],
@@ -201,6 +220,83 @@ test("every ending in each maker's table of names is one a build of the fixtures
         if (!seen) missing.push(`${what}.${list}.${key} ("${ending}")`);
       }
   assert.deepEqual(missing, [], 'table entries no build of the fixtures makes');
+});
+
+test('every plate cad plates writes of the fixtures is a file its own schema takes', async () => {
+  const { validate, schema } = await lib('schema.mjs');
+  const refused = {},
+    on = new Set();
+  for (const files of Object.values(plates))
+    for (const [name, file] of Object.entries(files)) {
+      const bad = validate(file, schema('assembly'));
+      if (bad.length) refused[name] = bad.map((x) => `${x.path}: ${x.message}`);
+      for (const it of file.items) on.add(it.fitting?.kind ?? (it.beam ? 'beam' : 'object'));
+    }
+  assert.deepEqual(refused, {}, 'plates cad wrote that cad check refuses');
+  // what the fixtures' plates hold: every printed part that a join, a guide, a panel, a mount, a wire or a foot adds
+  assert.deepEqual([...on].sort(), [
+    'beam',
+    'belt-clamp',
+    'belt-idler',
+    'belt-plate',
+    'bracket',
+    'cable-clip',
+    'device-mount',
+    'endstop-mount',
+    'gusset',
+    'handle',
+    'hinge',
+    'latch',
+    'levelling-foot',
+    'magnet-catch',
+    'motor-plate',
+    'nut-carrier',
+    'panel-clip',
+    'rod-carriage',
+    'rod-holder',
+    'slider',
+    'splice',
+    'wheel-plate',
+  ]);
+});
+
+test('every generated frame cad frame --expand writes out is a file its own schema takes', async () => {
+  const { validate, schema } = await lib('schema.mjs'),
+    { expandFrame } = await lib('framegen.mjs'),
+    { FRAME_KINDS } = await import('@rulecad/frames');
+  const joins = [
+    ['2020-misumi-hfs5', 'blind'],
+    ['2020-misumi-hfs5', { kind: 'gusset', fitting: 'printed', nut: 'drop-in' }],
+    ['2020-motedis-b6', { kind: 'hidden', fitting: 'fitting-motedis-inner-20-b6' }],
+    ['2020-misumi-hfs5', { kind: 'cube', estimate: true }],
+  ];
+  const feet = [null, 'levelling', 'fitting-motedis-foot-m6-d19', { kind: 'castor', holes: [40, 40], thread: 'M6' }];
+  const refused = {},
+    wrote = new Set();
+  for (const kind of Object.keys(FRAME_KINDS))
+    for (const [profile, join] of joins)
+      for (const foot of join.kind === 'cube' && kind !== 'table' && kind !== 'portal' ? [null] : feet) {
+        const flat = kind === 'portal',
+          closed = ['box', 'shelf'].includes(kind) && join.kind !== 'cube';
+        const frame = {
+          kind,
+          inside: flat ? [300, 300] : [400, 400, 400],
+          profile,
+          join,
+          caps: true,
+          ...(foot ? { feet: foot } : {}),
+          ...(flat ? { supports: { 'z1.a': 'fixed', 'z2.a': 'fixed' } } : {}),
+          ...(closed ? { panels: { sheet: 'acrylic', thickness: 3 }, braces: ['back'] } : {}),
+        };
+        const asked = { title: 'f', kind: 'fit', frame };
+        // (as the file has it: what JSON leaves out, a field set to undefined, is not in it)
+        const written = JSON.parse(JSON.stringify(expandFrame(asked, Number).a));
+        const bad = [asked, written].flatMap((a) => validate(a, schema('assembly')));
+        if (bad.length) refused[JSON.stringify(frame)] = bad.map((x) => `${x.path}: ${x.message}`);
+        for (const list of ['items', 'joins', 'fasten', 'joints']) if (written[list]?.length) wrote.add(list);
+      }
+  assert.deepEqual(refused, {}, 'frames cad wrote out that cad check refuses');
+  assert.deepEqual([...wrote].sort(), ['fasten', 'items', 'joins', 'joints']);
 });
 
 test('madeName builds a name from an ending and refuses one its table does not hold', async () => {

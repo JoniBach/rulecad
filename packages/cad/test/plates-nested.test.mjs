@@ -204,13 +204,9 @@ test('every part cad list counts as printed is on a plate, at any depth and for 
       );
       const sizes = new Map(parts(own).map((p) => [p.id, size(p)]));
       for (const p of parts(twice)) assert.equal(size(p), sizes.get(p.id.replace(/^(one_in|two)_/, '')), p.id);
-      // and the file says each as the assembly's own plate does, in a form an assembly's file takes: nothing more is
-      // refused in it
-      const refused = (r) =>
-        r.plates.flatMap((p) =>
-          validate(readPlate(ws, p.name), schema('assembly')).map((x) => x.path.replace(/^items\[\d+\]\./, '')),
-        );
-      assert.deepEqual([...new Set(refused(twice))], [...new Set(refused(own))], `${name}: by its schema`);
+      // and each file is in a form an assembly's file takes
+      for (const p of [...own.plates, ...twice.plates])
+        assert.deepEqual(validate(readPlate(ws, p.name), schema('assembly')), [], `${p.name}: by its schema`);
       assert.deepEqual([own.left, twice.left], [[], []], `${name}: none is left off`);
     }
   } finally {

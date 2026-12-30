@@ -150,7 +150,8 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   (`"rail": "rail-mgn12"`).
 
   A `nut-carrier` is a printed block that slides in a slot holding a hex nut or a heat-set insert (`"face"`,
-  `"thread"`, `"holds"`, `"load"`); the nut it holds goes on the list.
+  `"thread"`, `"holds"`, `"load"`), or a strip of them (`"count"`, and `"pitch"` in mm from one to the next); the nuts
+  it holds go on the list.
 
   A hinge is two items, `"part": "frame"` and `"part": "door"`, and a levelling foot's pad is `"part": "pad"`.
 

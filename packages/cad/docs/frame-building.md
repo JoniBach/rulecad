@@ -294,4 +294,5 @@ slotted face, its holes read from its own rule set (@rulecad/frames' README, Ser
   `wire.run` warns by name that the wire must go round the mount there. A run that lies wholly under a plate is
   refused by name.
 - The other service parts are fitting items by kind: `fan-mount` (`"size": 80`), `drag-chain-end` (`"holes"`,
-  `"screw"`), `din-rail`, `cable-clip`, `tie-anchor` and `spool-holder`.
+  the bracket's holes as `[[x, y], ...]` in mm from its middle, and `"screw"`, their thread), `din-rail`, `cable-clip`,
+  `tie-anchor` and `spool-holder`.
