@@ -10,6 +10,7 @@ import { paths, printerOf } from './workspace.mjs';
 import { readOwnText } from './host.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { CadError } from './errors.mjs';
+import { mm2 as mm } from './helpers.mjs';
 import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
 import { printedParts, printedBolts } from './list.mjs';
 import { partMaterials, projectMaterial } from './materials.mjs';
@@ -64,7 +65,6 @@ function plateNames(ids) {
 // What a plate of this bed takes, the gap left at each edge: the longest side a part on it may have, and in words. A
 // size is held to it as it is said, to 0.01 mm, so that none is refused for a figure that reads as what the bed takes
 const roomOf = ({ bed, gap }) => bed - 2 * gap;
-const mm = (x) => +x.toFixed(2);
 const biggerThan = (laid) =>
   `bigger than the ${laid.bed} mm bed takes with ${laid.gap} mm left at each edge (${mm(roomOf(laid))} mm)`;
 
@@ -560,7 +560,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       { left }, // (for cad kit, which goes on without a plate)
     );
   }
-  const big = parts.filter((p) => mm(Math.max(p.size[0], p.size[1])) > mm(roomOf({ bed, gap }))),
+  const big = parts.filter((p) => Number(mm(Math.max(p.size[0], p.size[1]))) > Number(mm(roomOf({ bed, gap })))),
     findings = big.map((p) => tooBig(p, { bed, gap }));
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
     { had, taken } = existing(s, { write }),
