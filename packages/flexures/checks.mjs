@@ -24,30 +24,80 @@ import { stage } from './cache.mjs';
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
 import { pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
 
-// A shape's middle: its box's. (Before this was its own module, the across-the-plane check called a centroid that only
-// existed inside the strain check, so a moving body with no beam ends to push at threw instead of being checked)
-const centroid = (a) => {
-  const { lo, hi } = box(a);
-  return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
-};
+/**
+ * The corners of the hull round some points (the outline a band drawn tight round them would take), anticlockwise from
+ * the leftmost, the lower of two as far left. A point on a straight side is no corner. What is made of them depends on
+ * where the points are, not on their order.
+ * @internal: a part of lamina()'s checks, not part of the package's public names.
+ * @param {number[][]} points
+ * @returns {number[][]} the points themselves; one or two where they are all in one place or in line
+ */
+export function hullOf(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]),
+    half = (from) => {
+      const h = [];
+      for (const q of from) {
+        while (h.length >= 2 && cross(h.at(-2), h.at(-1), q) <= 0) h.pop();
+        h.push(q);
+      }
+      return h.slice(0, -1);
+    };
+  const round = [...half(p), ...half(p.reverse())];
+  return round.length ? round : p.slice(0, 1);
+}
 
 /**
- * The corners of an outline farthest from a point: every one that ties, to TOUCH (a hundredth of a mm), not the first in
- * the list. Two corners drawn as far as each other come out of the plane's geometry some 1e-14 mm from equal, so to
- * take one alone is to let the last bit of a float choose, or where the outline begins. A hundredth of a mm is far over
- * that, and finer than a printer places a corner, so no print says which of the two is the farther. They come from left
- * to right, then up, so what is made of them does not depend on the order of the points either.
+ * The push that moves a body furthest out of the plane, of all those at the hull of its outline: at each corner, and
+ * along each side between two where what holds the body has play.
+ *
+ * Why the hull is enough. The body is rigid: it lifts and tips as a flat sheet does, so the point of it that moves most
+ * is a corner. Where nothing that holds it has play, how far each point moves changes evenly as the push is moved along
+ * a line, so the furthest is with the push at one end of the line: no push inside the hull, or inside a side, is worse
+ * than at its corners. The same goes for the flexures that hold it, which lift evenly with it.
+ *
+ * Play breaks that. A guide or a bridge bears once the body has crossed its gap, so as the push is moved some holds are
+ * met and others let go, and the figure has a ridge where that changes. A push at the middle of a plate's far end bends
+ * its leaf until the guide bears. One at a corner twists the leaf too, so the guide bears sooner and holds it. The middle
+ * moved it up to 30% further than either corner, in searches over thousands of parts drawn at random. To push at the
+ * corners alone would also bring a jump back: a nose on that end, too small to print, is one corner more. Where the
+ * same holds bear with the push at both ends of a stretch, they bear all along it, the figure changes evenly and there is
+ * no ridge. Where they are not the same, the stretch is halved and each half looked at, down to a hundredth of a
+ * millimetre (TOUCH). Further in than the sides a ridge can be worse still, but by little: 1.5% at most in the same
+ * searches. That is tried, not proved, and it is not looked for: the hull's sides move with the outline, so leaving it
+ * out makes no jump.
  * @internal: a part of lamina()'s across-the-plane check, not part of the package's public names.
- * @param {number[][]} points the outline's corners @param {number[]} from
- * @returns {number[][]}
+ * @template {{ most: number, touching: number[] }} R
+ * @param {number[][]} hull the hull's corners, in order round it
+ * @param {(at: number[], up: boolean) => R} push what a push at a point does, up or down: how far the body moves at
+ *   most, and which of its holds bear, each which way
+ * @returns {R & { at: number[], between: boolean }} the worst push, and whether it is between two corners. That can be
+ *   over a hollow in the outline, where there is no part: it does what the push shared by the two corners does. Of two
+ *   that move it as far, a corner before a point between two, and the one to the left, then the lower
  */
-export function farthestCorners(points, from) {
-  const far = points.map(([x, y]) => Math.hypot(x - from[0], y - from[1])),
-    most = far.reduce((a, d) => Math.max(a, d), 0),
-    place = (x) => Math.round(x / STRAIGHT);
-  return points
-    .filter((_, i) => far[i] >= most - TOUCH)
-    .sort((a, b) => place(a[0]) - place(b[0]) || place(a[1]) - place(b[1]));
+export function worstPush(hull, push) {
+  const place = (x) => Math.round(x / STRAIGHT),
+    corners = [],
+    between = [];
+  for (const up of [true, false]) {
+    const at = (p, inSide) => ({ ...push(p, up), at: p, between: inSide }),
+      round = hull.map((p) => at(p, false));
+    corners.push(...round);
+    const look = (a, b) => {
+      if (a.touching.every((x, k) => x === b.touching[k])) return;
+      if (Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) <= TOUCH) return;
+      const mid = at([(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2], true);
+      between.push(mid);
+      look(a, mid);
+      look(mid, b);
+    };
+    round.forEach((a, i) => look(a, round[(i + 1) % round.length]));
+  }
+  const inOrder = (rs) => rs.sort((a, b) => place(a.at[0]) - place(b.at[0]) || place(a.at[1]) - place(b.at[1]));
+  let worst = null;
+  // (two pushes that move it as far, to rounding, are one figure: the first is the one named)
+  for (const r of [...inOrder(corners), ...inOrder(between)]) if (!worst || r.most > worst.most * (1 + 1e-9)) worst = r;
+  return worst;
 }
 
 // How far a point is from a shape (its loops, holes in them as the loops say by even and odd): 0 inside it
@@ -376,21 +426,6 @@ export async function checksStage({
   // on both faces, a roof (a bridge) over it and a floor under it, all the way it goes while it's in the frame: its
   // middle over what holds it each side (else it tips off the edge), loaded and through the shot ----
   if (spec.free && !empty(parts.ground.shape)) {
-    const hullOf = (pts) => {
-      const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]),
-        cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]),
-        lo = [],
-        hi = [];
-      for (const q of p) {
-        while (lo.length >= 2 && cross(lo.at(-2), lo.at(-1), q) <= 0) lo.pop();
-        lo.push(q);
-      }
-      for (const q of p.reverse()) {
-        while (hi.length >= 2 && cross(hi.at(-2), hi.at(-1), q) <= 0) hi.pop();
-        hi.push(q);
-      }
-      return [...lo.slice(0, -1), ...hi.slice(0, -1)];
-    };
     const within = (h, [x, y]) =>
       h.length >= 3 &&
       h.every((a, i) => {
@@ -1022,12 +1057,12 @@ export async function checksStage({
   }
 
   mark('frame');
-  // ---- across the plane: each moving body pushed across the print at its farthest point from what holds it, by the
-  // hand's pull 15° off the plane (a finger a little off it); a lamina's flexures are stiff bending across it but soft
-  // twisting, so a body on long thin arms tips out of the plane. Where several corners are as far, it is pushed at each
-  // in turn and the worst is what is said: one can be softer than another (of a pad's two ends, each as far from the
-  // tip of the leaf that holds it, the one farther from the leaf's root bends it more). Bridges over it hold it from
-  // lifting, floors under it from dropping ----
+  // ---- across the plane: each moving body pushed across the print by the hand's pull 15° off the plane (a finger a
+  // little off it), wherever on it that moves it most; a lamina's flexures are stiff bending across it but soft twisting,
+  // so a body on long thin arms tips out of the plane. It is pushed at every corner of the hull of its outline, not only
+  // the one farthest from what holds it: a nearer one can be far softer (of a bar with one end guided, the free end), and
+  // worstPush says why no push inside the hull need be tried. A corner close to what holds it moves it little, and is
+  // then not the one named. Bridges over it hold it from lifting, floors under it from dropping ----
   if (spec.check?.across !== false) {
     const peak = Math.max(
       0,
@@ -1053,14 +1088,7 @@ export async function checksStage({
     const pushed = acrossThePlane(sim.sys);
     for (const b of new Set(Object.values(joints).map((j) => j.to))) {
       if (!sim.sys.body[b] || sim.sys.body[b].fixed) continue;
-      const ends = sim.sys.elements
-        .flatMap((e) => [e.a, e.b])
-        .filter((x) => x.body?.name === b)
-        .map((x) => [x.body.at[0] + x.o[0], x.body.at[1] + x.o[1]]);
-      const c = ends.length
-        ? [ends.reduce((a, p) => a + p[0], 0) / ends.length, ends.reduce((a, p) => a + p[1], 0) / ends.length]
-        : centroid(parts[b].shape);
-      const pts = parts[b].shape.flat();
+      const hull = hullOf(parts[b].shape.flat());
       // (each with its play: a guide's ridge moves the print gap in its groove before it bears, a bridge or a floor its
       // own gap; held rigidly, a printed part looked held where it wobbles)
       const holds = (top) =>
@@ -1075,29 +1103,26 @@ export async function checksStage({
             .flatMap((x) => x.shape.flat().map((at) => ({ at, gap: x.gap ?? gap }))),
           ...guidesHeld.filter((x) => x.body === b).flatMap((x) => x.shape.flat().map((at) => ({ at, gap }))),
         ].map((h) => ({ body: b, k: 1e3, ...h }));
+      const springs = { up: [...holds(true), ...pinHolds], down: [...holds(false), ...pinHolds] };
       const arms = new Set(
           Object.entries(joints)
             .filter(([, j]) => j.to === b)
             .map(([n]) => n),
         ),
         beams = Object.keys(sim.beamOf).filter((x) => arms.has(sim.beamOf[x]));
-      let worst = null;
-      for (const at of farthestCorners(pts, c))
-        for (const up of [true, false]) {
-          const r = pushed({
+      const worst = worstPush(hull, (at, up) => {
+        const r = pushed({
             loads: [{ body: b, at, force: up ? push : -push }],
-            springs: [...holds(up), ...pinHolds],
-          });
-          const body = Math.max(...pts.map((p) => Math.abs(r.lift(b, p)))),
-            arm = Math.max(0, ...beams.map((x) => r.most(x))),
-            most = Math.max(body, arm);
-          // (two pushes that move it as far, to rounding, are one figure: the first is the one named)
-          if (!worst || most > worst.most * (1 + 1e-9)) worst = { most, at, arm: arm > body };
-        }
+            springs: up ? springs.up : springs.down,
+          }),
+          body = Math.max(...hull.map((p) => Math.abs(r.lift(b, p)))),
+          arm = Math.max(0, ...beams.map((x) => r.most(x)));
+        return { most: Math.max(body, arm), arm: arm > body, touching: r.touching };
+      });
       const level = worst.most > 1 ? 'fail' : worst.most > gap ? 'warn' : 'pass';
       f(
         level,
-        `${b}: pushed ${push.toFixed(1)} N across the plane at (${worst.at.map((x) => x.toFixed(1)).join(', ')}) (the hand's pull 15° off the plane), ${worst.arm ? 'the flexures holding it move' : 'it moves'} ${worst.most.toFixed(2)} mm out of the plane, its guides' play included${level === 'pass' ? '' : `: it flexes out of the plane, ${level === 'fail' ? 'far' : 'more than the print gap'}. Trap it across the plane (a guide or a bridge), or stiffen what holds it`}`,
+        `${b}: pushed ${push.toFixed(1)} N across the plane at (${worst.at.map((x) => x.toFixed(1)).join(', ')})${worst.between ? ', between two of its corners or shared by the two' : ''} (the hand's pull 15° off the plane), ${worst.arm ? 'the flexures holding it move' : 'it moves'} ${worst.most.toFixed(2)} mm out of the plane, its guides' play included${level === 'pass' ? '' : `: it flexes out of the plane, ${level === 'fail' ? 'far' : 'more than the print gap'}. Trap it across the plane (a guide or a bridge), or stiffen what holds it`}`,
         'lamina.across',
         { body: b, most: worst.most, push, at: worst.at },
       );
