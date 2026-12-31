@@ -419,9 +419,25 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
           )
         : extra,
       bentIn = whole(bentBy[it.id], 'the values given it');
+    // What it is made with: at rest, whatever the pose
+    const base = { ...own, ...from, ...over, ...last };
+    if (it.assembly) {
+      // (a name written item by item, { foot: { w: 16 } }, has its place so)
+      const place = (field, holds, n) => [
+        `item ${it.id}: ${field} ${n}`,
+        placeOf(it.id, `.${field}${Object.hasOwn(holds || {}, n) ? `["${n}"]` : `.${n}`}`),
+      ];
+      held(it, base, (n) => {
+        if (Object.hasOwn(last, n)) {
+          const f = by[n] ?? by[n.split('.')[0]];
+          return place(`repeat.${f}`, f === 'width' ? {} : it.repeat[f], n);
+        }
+        if (Object.hasOwn(over, n)) return [`--set ${it.id}.${n}`, placeOf(it.id)];
+        return Object.hasOwn(from, n) ? place('from', it.from, n) : [...place('set', it.set, n), IN_FROM];
+      });
+    }
     // The pose's settings for this item: expressions in the assembly's names (launcher.travel), which may name the item's
     // own variables (magazine.preload: the item is built once as drawn to read them), or a choice as it is
-    const base = { ...own, ...from, ...over, ...last };
     let drawn = null;
     const ownValue = async (x) => {
       if (typeof x !== 'string') return x;
@@ -461,28 +477,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     for (const [k, x] of Object.entries(ownSets[it.id] || {})) posed[k] = await ownValue(x);
     if (it.assembly) {
       // What a pose sets goes in apart from what the items are made with, so a part is printed as it is drawn at rest
-      const bent = Object.fromEntries(
-        Object.entries({ ...posed, ...over, ...bentIn, ...last }).filter(
-          ([k]) =>
-            !Object.hasOwn(last, k) &&
-            (Object.hasOwn(bentIn, k) || (!Object.hasOwn(over, k) && Object.hasOwn(posed, k))),
-        ),
-      );
+      const without = (x, y) => Object.fromEntries(Object.entries(x).filter(([k]) => !Object.hasOwn(y, k)));
+      const bent = without({ ...without(posed, over), ...bentIn }, last);
       const key = JSON.stringify([it.assembly, base, bent]);
       if (!built.has(key)) {
-        // (a name written item by item, { foot: { w: 16 } }, has its place so)
-        const place = (field, holds, n) => [
-          `item ${it.id}: ${field} ${n}`,
-          placeOf(it.id, `.${field}${Object.hasOwn(holds || {}, n) ? `["${n}"]` : `.${n}`}`),
-        ];
-        held(it, base, (n) => {
-          if (Object.hasOwn(last, n)) {
-            const f = by[n] ?? by[n.split('.')[0]];
-            return place(`repeat.${f}`, f === 'width' ? {} : it.repeat[f], n);
-          }
-          if (Object.hasOwn(over, n)) return [`--set ${it.id}.${n}`, placeOf(it.id)];
-          return Object.hasOwn(from, n) ? place('from', it.from, n) : [...place('set', it.set, n), IN_FROM];
-        });
         held(it, bent, (n) => [
           `pose ${builtPose}: ${it.id}.${n}`,
           { file, path: `poses.${builtPose}["${it.id}.${n}"]` },
