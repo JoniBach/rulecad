@@ -213,20 +213,25 @@ function drawnSags(fm, ctx, targets, tried) {
 }
 
 // The whole frame's first buckling factor, as frame.buckling's second finding solves it (each element in four, for the
-// bow), in the one of these cases that buckles it soonest. Null where no case squeezes anything, so that nothing can
+// bow), in the one of these cases that buckles it soonest (the search starts from the one that did in the frame solved
+// before, as it often does again: it spares solves, and changes nothing else). Null where no case squeezes anything, so that nothing can
 // buckle. Else { factor, lead (the beam that moves most), of (the case) }, and with it:
 // - `tips` where a case tips the frame over before anything buckles: the factor is then 0;
 // - `rests` where nothing holds the frame one way but its loads, as a frame hangs from its pins: the true factor may be
 //   lower than the one given, which is with the frame held there;
 // - or `unfound`, why there is no factor, where the frame cannot be solved. A printed beam is not shown to hold there
-function frameBuckling(model, parts, cases) {
+function frameBuckling(model, tried, cases) {
   const { found: w, why } = solvable(() =>
     solveFrame(subdivide(model, 4))
-      .combine(parts)
-      .soonest(cases.map((x) => x.sum)),
+      .combine(tried.now.parts)
+      .soonest(
+        cases.map((x) => x.sum),
+        { from: tried.soonest ?? 0 },
+      ),
   );
   if (why) return { factor: null, unfound: why };
   if (!w) return null;
+  tried.soonest = w.at;
   const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
     Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
   );
@@ -316,7 +321,7 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn) {
   });
   // The whole frame's buckling with these beams printed. It is each printed beam's, squeezed or not: a beam that no load
   // squeezes can be what keeps the others upright, and a printed one is far softer
-  const buckles = frameBuckling(model, tried.now.parts, every);
+  const buckles = frameBuckling(model, tried, every);
   // how hard a case squeezes a beam (under 0: it pulls it)
   const squeezeOf = (b, axial) =>
     model.elements.reduce((t, e, i) => (e.of === b.id ? Math.max(t, -axial[i]) : t), -Infinity);
@@ -506,7 +511,7 @@ export function printableCheck(s, fm, f, ctx) {
   let drawnBuckles;
   const short = (r) => {
     if (!r.buckle || (r.proven && r.margins.buckling >= 1)) return '';
-    drawnBuckles ??= frameBuckling(fm.model, tried.now.parts, tried.now.list) ?? {};
+    drawnBuckles ??= frameBuckling(fm.model, tried, tried.now.list) ?? {};
     const { factor, tips, unfound } = drawnBuckles;
     if (tips) return 'tips over under its load (frame.buckling)';
     return !unfound && factor < ctx.margin
@@ -543,7 +548,9 @@ export function printableCheck(s, fm, f, ctx) {
       blameless = short(r) && order.every((k) => k === 'buckling' || r.margins[k] >= 1),
       stays = blameless
         ? `stays ${b.alloy ?? 'as it is'} until the frame itself holds`
-        : `needs ${b.alloy ?? 'its own material'}`,
+        : r.least < 1 && !r.buckle?.unfound
+          ? `needs ${b.alloy ?? 'its own material'}`
+          : `stays ${b.alloy ?? 'as it is'}`,
       mend = blameless ? 'mend the frame first (frame.buckling)' : 'a deeper section, a shorter span, or a metal beam';
     const text = b.m.printed
       ? ok
