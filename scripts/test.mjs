@@ -142,7 +142,7 @@ export const MINUTES = {
   'packages/cad/test/machine-accel.test.mjs': 0.4,
   'packages/cad/test/own-part-guide.test.mjs': 0.4,
   'packages/cad/test/plates-names.test.mjs': 3.1, // (an estimate, longer with issues #1106 and #1147: 401 s here, beside much other work, 42 of it the last's)
-  'packages/cad/test/plates-nested.test.mjs': 3.5, // (an estimate, new with issue #1158: 235 s of work here, beside other work)
+  'packages/cad/test/plates-nested.test.mjs': 4.2, // (an estimate, new with issue #1158: its first five tests took 174 s in CI, the two since about 75)
   'packages/cad/test/rules-draft-printer.test.mjs': 0.4,
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
   'packages/cad/test/sandbox-reply.test.mjs': 0.4,
