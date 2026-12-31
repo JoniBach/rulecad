@@ -8,8 +8,9 @@ import { leastCopper, ringOf, within } from './board-shape.mjs';
 import { holeGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
-// place, and those the source has too: drc.found)
-export function designRules({ json, drc: { found, unread } }) {
+// place, and those the source has too: drc.found). A part whose courtyard alone passes the board's edge is no error, but
+// where its body was not held to the edge, that is said
+export function designRules({ json, board, drc: { found, unread, unjudged = [] } }) {
   const problems = [...json, ...found].filter((e) => /_error$/.test(e.type));
   const seen = new Set(),
     errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
@@ -21,6 +22,7 @@ export function designRules({ json, drc: { found, unread } }) {
         `tscircuit's design checks couldn't read the board (${unread.message}): see below`,
       ),
     ];
+  const body = bodyNotJudged(unjudged, !!board?.outline);
   if (errors.length)
     return [
       finding(
@@ -32,12 +34,28 @@ export function designRules({ json, drc: { found, unread } }) {
           .join('; ')}`,
         { errors: errors.length },
       ),
+      ...body,
     ];
   return [
     finding('pass', 'pcb.drc', "tscircuit's design checks: no errors (traces, clearances, holes, board edge)", {
       errors: 0,
     }),
+    ...body,
   ];
+}
+
+// The parts past the edge by their courtyard whose body was not held to it (drc.unjudged, the farthest first), each with
+// how far, NAMED of them at most by name. An edge connector passes by a little and by design; a part put in the wrong
+// place passes by a lot
+const NAMED = 8;
+function bodyNotJudged(unjudged, shaped) {
+  if (!unjudged.length) return [];
+  const named = unjudged.slice(0, NAMED).map((u) => `${u.part} by ${u.past ? mm(u.past) : 'under 0.01'} mm`),
+    more = unjudged.length > NAMED ? `, and ${unjudged.length - NAMED} more` : '';
+  const why = shaped
+    ? "the courtyard (the room kept round a part) or the body reaches past the board's edge. On a board with an outline only pads and holes are held to the edge, so look whether the body may stand there"
+    : "the courtyard (the room kept round a part) reaches past the board's edge, as an edge connector's does, and the pads and holes don't. No body is given, so it isn't judged: give the part body: { w, h } to have it checked";
+  return [finding('info', 'pcb.drc.body', `${named.join(', ')}${more}: ${why}`, { parts: unjudged })];
 }
 
 // Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
