@@ -452,15 +452,10 @@ test('a load spread along an element still lies on it once subdivide has cut it,
     1e-12,
     "the frame's own load",
   );
-  // a name no element has or had is refused as before, and so is a cutFrom that is no list
-  const refusal = (code, field) => (e) => e.code === code && e.field === field;
+  // a name no element has or had is refused as before
   assert.throws(
     () => frame(subdivide(post, 4)).statics({ loads: [{ element: 'z2', spread: [0, 0, -1] }] }),
-    refusal('fea.frame.load', 'loads[0].element'),
-  );
-  assert.throws(
-    () => frame({ ...post, elements: [{ ...post.elements[0], cutFrom: 'z1' }] }),
-    refusal('fea.frame.input', 'elements[0].cutFrom'),
+    (e) => e.code === 'fea.frame.load' && e.field === 'loads[0].element',
   );
 });
 
@@ -478,4 +473,110 @@ test('a frame is sized on buckling under cases and parts that spread a load alon
     factor = frame(subdivide({ ...asCase.model, loads: [...spread, ...others] }, 4)).buckling().factors[0];
   relClose(asCase.checks[0].value, factor, 1e-9, 'its factor');
   relClose(asParts.checks[0].value, factor, 1e-9, 'its factor, the loads in parts');
+});
+
+// two posts apart, each fixed at its foot: a stout one, x, 100 mm tall, and a thin one 2000 mm tall, called as given
+const stout = bar(20),
+  thin = bar(10),
+  twoPosts = (name, more = {}) => ({
+    nodes: { 0: [0, 0, 0], 1: [0, 0, 100], 2: [500, 0, 0], 3: [500, 0, 2000] },
+    elements: [
+      { id: 'x', a: 0, b: 1, section: stout.section, material: stout.material },
+      { id: name, a: 2, b: 3, section: thin.section, material: thin.material },
+    ],
+    supports: { 0: 'fixed', 2: 'fixed' },
+    gravity: [0, 0, 0],
+    ...more,
+  });
+
+test("a load on an element that has a piece's name lies on that element, however often the frame is cut", () => {
+  // 0.05 N/mm down the thin post, 100 N in all. Cut in 4, the stout post x has pieces of its own to name, and x/1 is
+  // the thin one's name
+  const loads = [{ element: 'x/1', spread: [0, 0, -0.05] }],
+    cuts = [(m) => m, (m) => subdivide(m, 4), (m) => subdivide(subdivide(m, 4), 2), (m) => subdivide(m, 8)],
+    feet = (r) => [r.reactions[0][2], r.reactions[2][2]];
+  for (const inList of [true, false]) {
+    const m = twoPosts('x/1');
+    if (inList) m.nodes = Object.values(m.nodes);
+    for (const cut of cuts)
+      for (const r of [frame(cut(m)).statics({ loads }), frame(cut({ ...m, loads })).statics()]) {
+        const [x, thinOne] = feet(r);
+        assert.ok(Math.abs(x) < 1e-6, `${x} N on x`);
+        relClose(thinOne, 100, 1e-9, 'the load on x/1');
+      }
+  }
+  // it buckles, and is sized, as the same frame with the thin post called y
+  const asY = [{ element: 'y', spread: [0, 0, -0.05] }],
+    want = frame(subdivide(twoPosts('y'), 4)).buckling({ loads: asY }).factors[0];
+  relClose(frame(subdivide(twoPosts('x/1'), 4)).buckling({ loads }).factors[0], want, 1e-9, 'its factor');
+  const sized = sizing(twoPosts('x/1'), {
+    groups: { thin: ['x/1'] },
+    choices: [thin],
+    limits: { buckling: { factor: 1 } },
+    cases: [{ label: 'all', loads }],
+  });
+  relClose(sized.checks[0].value, want, 1e-9, 'the factor it is sized at');
+});
+
+test('subdivide writes over no node, and still names the pieces of any other frame as it says', () => {
+  // each post's own weight at its foot, its frame cut twice with its nodes given by name; then a node of the frame's own
+  // that has the name of one subdivide would make, with a load on it
+  const own = twoPosts('x/1', { gravity: G }),
+    feet = (m) => Object.values(frame(m).statics().reactions).map((six) => six[2]);
+  feet(subdivide(subdivide(own, 2), 2)).forEach((w, i) => relClose(w, feet(own)[i], 1e-9, `foot ${i}`));
+  const named = twoPosts('y');
+  named.nodes = { 0: [0, 0, 0], 'x/1': [0, 0, 100], 2: [500, 0, 0], 3: [500, 0, 2000] };
+  named.elements[0].b = 'x/1';
+  const cut = subdivide(named, 2);
+  assert.deepEqual(cut.nodes['x/1'], [0, 0, 100]);
+  assert.deepEqual(
+    cut.elements.map((e) => [e.id, e.a, e.b]),
+    [
+      ['x/1', 0, 'x//1'],
+      ['x/2', 'x//1', 'x/1'],
+      ['y/1', 2, 'y/1'],
+      ['y/2', 'y/1', 3],
+    ],
+  );
+  assert.throws(
+    () => subdivide(twoPosts('x'), 2),
+    (e) => e.code === 'fea.frame.input' && e.field === 'elements[1].id',
+    'two elements of one name',
+  );
+});
+
+test('a cutFrom written by hand puts a load on each piece once, or is refused by name', () => {
+  const [first, second] = [stout, stout].map(({ section, material }) => ({ section, material })),
+    cutBy = (one, two) => ({
+      nodes: { a: [0, 0, 0], m: [0, 0, 500], b: [0, 0, 1000] },
+      elements: [
+        { a: 'a', b: 'm', ...first, ...one },
+        { a: 'm', b: 'b', ...second, ...two },
+      ],
+      supports: { a: 'fixed' },
+      gravity: [0, 0, 0],
+    }),
+    loads = [{ element: 'x', spread: [0, 0, -0.1] }],
+    foot = (m) => frame(m).statics({ loads }).reactions.a[2];
+  // 0.1 N/mm on 1000 mm is 100 N, a name said twice or not
+  for (const cutFrom of [['x'], ['x', 'x']]) {
+    const m = cutBy({ id: 'p', cutFrom }, { id: 'q', cutFrom });
+    relClose(foot(m), 100, 1e-9, JSON.stringify(cutFrom));
+    relClose(foot(subdivide(m, 2)), 100, 1e-9, `${JSON.stringify(cutFrom)}, cut again`);
+  }
+  // no list, an entry that is no name, and a name an element of the frame still has (half the load went on it alone)
+  const refusedAt = (i, words, one, two) => {
+    for (const call of [frame, (m) => subdivide(m, 2)])
+      assert.throws(
+        () => call(cutBy(one, two)),
+        (e) => {
+          assert.deepEqual([e.code, e.field], ['fea.frame.input', `elements[${i}].cutFrom`], e.message);
+          assert.match(e.message, words);
+          return true;
+        },
+      );
+  };
+  for (const cutFrom of ['x', [null], [{}], [NaN]])
+    refusedAt(0, /"p"'s cutFrom is .*: a list of the elements it was cut from, by name/, { id: 'p', cutFrom });
+  refusedAt(1, /"q"'s cutFrom names "x", which is still an element/, { id: 'x' }, { id: 'q', cutFrom: ['x'] });
 });

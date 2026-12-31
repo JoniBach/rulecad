@@ -265,6 +265,9 @@ result carries its `axes`, so nothing has to be guessed.
   two and 0.05% with four. Statics is exact with one.
   A load spread along an element goes with its pieces: the model's own, and one given to a solve of the cut frame by
   the name the element had before (each piece keeps the names it was cut from, as `cutFrom`).
+  The pieces of `x` are `x/1`, `x/2` and on, and so are the nodes made in it. Where the frame has one of those names
+  already, they are `x//1`, `x//2` and on, so no load, support or mass lands on what it was not meant for. A `cutFrom`
+  that is no list of names, or that names an element still in the frame, is refused (`fea.frame.input`).
 
 **Refusals.** What is wrong with a model is said by name before any solve, as an `Error` with a `code`: a node
 that does not exist (`fea.frame.node`), an element of no length (`fea.frame.length`), a section property that is
