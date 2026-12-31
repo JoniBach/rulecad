@@ -2,6 +2,39 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.11.0: Load cases that are sums of a few loads, each solved once; A load spread along an element still lies on it once the element is cut
+
+### Added
+
+- `frame(model).combine(parts)` solves each of a few loads once and gives the statics of any sum of them. `soonest(sums)`
+  gives the sum that buckles the frame soonest, solving only those that could be worst: each of the others is shown by a
+  test not to be. This holds too for a frame that hangs from its pins (`loose: 'hold'`). Where sums tip the frame over,
+  `tipping` lists them. `under(sums, limit)` gives every sum that buckles the frame at a factor under a limit.
+- `sizing` takes `parts`, and a case may give a `sum` of them in place of its own `loads` and `gravity`. A frame with
+  loads that may each act either way is sized under every mix of them without a solve for each. The result's `solves`
+  says how many it took.
+
+- `subdivide` gives each piece `cutFrom`, the names of the elements it was cut from. A spread load given to a solve of
+  the cut frame may name the element as it was before, and lies on all its pieces. An element may carry `cutFrom` too:
+  a list of names, none of them an element still in the frame, or it is refused (`fea.frame.input`).
+
+### Fixed
+
+- `sizing` solves cases that put the same loads on the frame once, and the frame's modes once for the same masses. Every
+  figure is as before to rounding. Of cases that come to the same figure but for rounding, the one named may differ.
+
+No printed size moves.
+
+- `sizing` judges buckling under a case, or a part, with a load spread along an element. It cut the elements for
+  buckling and then refused the load: `names element "x1", which is not in elements`. Only the model's own loads
+  followed the pieces.
+- `subdivide` gives no name twice. The pieces of an element `x`, and the nodes made in it, are named `x/1` and on. Where
+  a frame had an element or a node `x/1` already, a load that named it went on the piece of `x`, and a node by that name
+  was written over. Buckling and sizing could pass a frame that fails. In such a frame the new names are now `x//1` and
+  on. Every other frame's names are as before. Two elements of one name are now refused by `subdivide` itself.
+
+No printed size moves.
+
 ## 0.10.1: a refusal's stack starts at the function that refused
 
 ### Fixed

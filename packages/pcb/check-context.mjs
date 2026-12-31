@@ -46,19 +46,29 @@ export function kicadRules(json, inherited) {
   );
   return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
 }
-// A KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest (KiCad's place
-// is 100 mm in, y down)
-export function kicadSourceEdge(json, source) {
-  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null;
+/**
+ * A test for a KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest
+ * (KiCad's place is 100 mm in, y down), or two parts whose courtyards overlap as they do there.
+ * @param {object[]} json @param {{ circuit?: any } | undefined} source a clone's source
+ * @returns {(finding: { type: string, description: string, items: any[] }) => boolean}
+ */
+export function kicadAsSource(json, source) {
+  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null,
+    together = source?.circuit ? asSource(json, source.circuit)?.together : null;
   const keptSegs = json
     .filter((e) => e.type === 'pcb_trace' && e.rulecad_kept)
     .flatMap((t) => t.route.slice(1).map((q, i) => [t.route[i], q]));
   const onKept = (pos) => keptSegs.some(([a, b]) => toSegment({ x: pos.x - 100, y: 100 - pos.y }, a, b) < 0.02);
-  return (x) =>
-    x.type === 'copper_edge_clearance' &&
-    srcEdge != null &&
-    x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
-    Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3;
+  return (x) => {
+    if (x.type === 'courtyards_overlap')
+      return !!together?.(x.items.map((i) => i.description?.match(/^Footprint (.+)$/)?.[1]));
+    return (
+      x.type === 'copper_edge_clearance' &&
+      srcEdge != null &&
+      x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
+      Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3
+    );
+  };
 }
 // The design-rule errors a clone has where its source has them, for kicadRules
 export async function sourceErrors(json, source) {
@@ -208,9 +218,10 @@ async function designRuleErrors(json, source, board, halves, same) {
     planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
   let unread = null,
     unjudged = [];
+  const cloned = new Set((source?.circuit?.parts ?? []).map((p) => String(p.ref)));
   const all = await runAllChecks(json)
     .then((said) => {
-      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits);
+      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits, cloned);
       unjudged = edge.unjudged;
       return edge.errors;
     })
@@ -234,20 +245,24 @@ async function designRuleErrors(json, source, board, halves, same) {
 // parts are asked for again (outOfBoard: tscircuit's own check), each by its pads, its holes and its body in place of
 // its courtyard. The body is the one the part gives (rulecad_body), or, where it gives none and its courtyard passes
 // the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins).
+// A clone's part (cloned) isn't held by its model: that may pass the edge as the source has it, as a socket's mouth does.
 // On a board with an outline (shaped) no body fails a part, as before: its pads are held to the outline one by one,
 // and fits says which parts' are inside.
 // -> { errors, unjudged: [{ part, past }] }: the parts left with no error whose courtyard passes the edge (or, on a
 // board with an outline, whose body does) and whose body was not held to it, with how far they pass it in mm, the
 // farthest first
-function partsPastEdge(json, said, outOfBoard, shaped, fits) {
+function partsPastEdge(json, said, outOfBoard, shaped, fits, cloned) {
   const isPast = (e) => e.type === 'pcb_component_outside_board_error',
     byPart = (list) => new Map(list.map((e) => [e.pcb_component_id, e])),
     before = byPart(said.filter(isPast)),
     parts = json.filter((e) => e.type === 'pcb_component'),
     kept = new Set(json.filter((e) => COURTYARD.test(e.type)).map((e) => e.pcb_component_id));
+  const nameOf = (c) =>
+    json.find((e) => e.type === 'source_component' && e.source_component_id === c.source_component_id)?.name ??
+    c.pcb_component_id;
   const model = (c) => {
     const id = c.pcb_component_id;
-    return !shaped && before.has(id) && kept.has(id) ? modelBody(json, c) : null;
+    return !shaped && before.has(id) && kept.has(id) && !cloned.has(String(nameOf(c))) ? modelBody(json, c) : null;
   };
   // (each body as a courtyard, which the check takes for the part)
   const bodies = parts.flatMap((c) => {
@@ -260,9 +275,6 @@ function partsPastEdge(json, said, outOfBoard, shaped, fits) {
     now = outOfBoard(shaped ? bare : [...bare, ...bodies]),
     after = byPart(now),
     whole = shaped && bodies.length ? byPart(outOfBoard([...json, ...bodies])) : before; // the courtyards, and the bodies not held
-  const nameOf = (c) =>
-    json.find((e) => e.type === 'source_component' && e.source_component_id === c.source_component_id)?.name ??
-    c.pcb_component_id;
   const far = (e) => Number(e?.message.match(/ by ([\d.]+)mm/)?.[1] ?? 0);
   return {
     // (each in the place it had, and any only its body puts past the edge after them)
@@ -283,26 +295,19 @@ function partsPastEdge(json, said, outOfBoard, shaped, fits) {
   };
 }
 const COURTYARD = /^pcb_courtyard_/;
-// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here. A part on
-// the back has its model placed as on the front and mirrored in x here, as its pads are
+// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here
 function modelBody(json, component) {
   const cad = json.find(
     (e) => e.type === 'cad_component' && e.rulecad_model && e.source_component_id === component.source_component_id,
   );
   if (!cad) return null;
-  const m = cad.rulecad_model,
-    points = partModels([{ ...cad, rulecad_model: { ...m, layer: 'top' } }], { thickness: 0 }).flat();
+  const points = partModels([cad], { thickness: 0 }).flat();
   if (!points.length) return null;
   const [x0, x1, y0, y1] = points.reduce(
-      ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
-      [Infinity, -Infinity, Infinity, -Infinity],
-    ),
-    x = (x0 + x1) / 2;
-  return {
-    center: { x: m.layer === 'bottom' ? 2 * m.x - x : x, y: (y0 + y1) / 2 },
-    width: x1 - x0,
-    height: y1 - y0,
-  };
+    ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
+    [Infinity, -Infinity, Infinity, -Infinity],
+  );
+  return { center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0, height: y1 - y0 };
 }
 
 // A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
@@ -382,22 +387,25 @@ function drilledHoles(json) {
 
 // KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
 // clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
-// errors), and its kept tracks as near the edge as the source's are taken out of the errors into inherited
+// errors), and its kept tracks as near the edge as the source's, and its parts' courtyards that overlap there too, are
+// taken out of the errors into inherited
 async function kicadOpinion(json, source, inherited, kicadDrc) {
   const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
   const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
   if (!kicad || kicad.failed) return kicad;
-  const asSrcEdge = kicadSourceEdge(json, source);
+  const asSrc = kicadAsSource(json, source);
   return {
     ...kicad,
-    errors: kicad.errors.filter((x) => !asSrcEdge(x)),
-    inherited: kicad.errors.filter(asSrcEdge).map((x) => ({ message: `KiCad: ${x.description}` })),
+    errors: kicad.errors.filter((x) => !asSrc(x)),
+    inherited: kicad.errors.filter(asSrc).map((x) => ({ message: `KiCad: ${x.description}` })),
   };
 }
 
 // A clone's findings that the source has too: a pad whose centre is as far from the edge as on the source (to 0.02 mm),
-// a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
-// the board's components that reach past it as on the source.
+// a part that reaches past the outline there too, a part or a hole in another's courtyard, where the two stand to each
+// other as they do there, and the source's own vias, kept, where they touch its pads. Returns a test for a
+// design-rule error, with .reaching: the board's components that reach past it as on the source, and .together: whether
+// two parts, by name, stand to each other as on the source.
 function asSource(json, circuit, kept) {
   const src = new Map(),
     past = new Set(),
@@ -422,14 +430,24 @@ function asSource(json, circuit, kept) {
   );
   const reaching = new Set([...comp].filter(([, n]) => past.has(n)).map(([id]) => id));
   const sp = new Map(json.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, e]));
+  const ports = new Map(json.filter((e) => e.type === 'pcb_port').map((e) => [e.pcb_port_id, e])),
+    pinOf = (e) => {
+      const port = ports.get(e.pcb_port_id);
+      return { pin: sp.get(port?.source_port_id)?.name, x: port?.x, y: port?.y };
+    };
   const at = new Map();
   for (const e of json.filter((x) => (x.type === 'pcb_smtpad' || x.type === 'pcb_plated_hole') && x.pcb_port_id)) {
-    const port = json.find((x) => x.type === 'pcb_port' && x.pcb_port_id === e.pcb_port_id),
-      name = `${comp.get(e.pcb_component_id)}.${sp.get(port?.source_port_id)?.name}`;
+    const name = `${comp.get(e.pcb_component_id)}.${pinOf(e).pin}`;
     const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e;
     if (!at.has(name)) at.set(name, c);
   }
+  const together = asTogether(json, circuit, comp, pinOf);
   const test = (e) => {
+    if (roomOnly(e)) {
+      const names = [...new Set(e.pcb_component_ids ?? [])].map((id) => comp.get(id)),
+        hole = names.length === 1 && json.find((h) => h.type === 'pcb_hole' && h.pcb_hole_id === e.pcb_hole_ids?.[0]);
+      return together(names, hole || null);
+    }
     const m = e.message?.match(/^(?:SMT pad|Plated hole) (\S+) violates copper-to-board-edge/);
     if (m) {
       const c = at.get(m[1]),
@@ -442,5 +460,93 @@ function asSource(json, circuit, kept) {
     return !!(v && kept?.vias.some((q) => Math.abs(q.x - Number(v[1])) < 0.01 && Math.abs(q.y - Number(v[2])) < 0.01));
   };
   test.reaching = reaching;
+  test.together = together;
   return test;
+}
+
+// Is an error a courtyard's alone: two overlap, or a hole is in one, and nothing else is wrong between the two parts?
+// (tscircuit says all that is wrong between two parts as one error, with each in related_errors)
+const roomOnly = (e) =>
+  e.related_errors?.length
+    ? e.related_errors.every(roomOnly)
+    : e.type === 'pcb_courtyard_overlap_error' ||
+      (e.type === 'pcb_footprint_overlap_error' && /\bpcb_courtyard_/.test(e.message ?? ''));
+
+// Whether two of a clone's parts, by name, or one of them and a hole of the board's own, stand to each other as on its
+// source, however the two were moved and turned together. The one turn and move that lay a courtyard on its place there
+// must lay all of both there too, to 0.02 mm: each on its own side, every courtyard, pad and hole, and the same sizes.
+// What can't be told, as with two parts of one name, is not as the source has it. pinOf: the pin a pad here is on
+function asTogether(json, circuit, comp, pinOf) {
+  const near = (a, b) => Math.abs(a - b) <= 0.02,
+    at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) <= 0.02;
+  // each corner of a box { x, y, w, h, turn }, and how far a pad's copper reaches each way in that box's own frame
+  const cornersOf = (box) => {
+    const lay = laying({ x: 0, y: 0 }, box, box.turn);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => lay({ x: (i * box.w) / 2, y: (k * box.h) / 2 })); // prettier-ignore
+  };
+  const fills = ({ pts, r }, box, lay) => {
+    const own = laying(box, { x: 0, y: 0 }, -box.turn),
+      reach = pts.map((q) => own(lay(q)));
+    return [reach.map((q) => q.x), reach.map((q) => q.y)].every(
+      (l, i) => near(Math.max(...l) + r, [box.w, box.h][i] / 2) && near(Math.min(...l) - r, -[box.w, box.h][i] / 2),
+    );
+  };
+  // a part, by a name only it has here and there: its courtyard, { here, there }, and whether a turn and move lay it on
+  // its place on the source; null where the two are not the same part
+  const partOf = (name) => {
+    const ids = [...comp].filter(([, n]) => String(n) === String(name)).map(([id]) => id),
+      same = circuit.parts.filter((q) => String(q.ref) === String(name));
+    if (ids.length !== 1 || same.length !== 1) return null;
+    const [p] = same,
+      own = json.filter((e) => e.pcb_component_id === ids[0]),
+      side = own.find((e) => e.type === 'pcb_component').layer;
+    const turned = (deg) => (p.layer === 'bottom' ? -1 : 1) * (p.rotation + deg),
+      placed = (list) => onBoard({ ...p, pads: list }).map((q) => ({ ...q, x: q.bx, y: q.by }));
+    const drawn = {
+      rooms: own.filter((e) => COURTYARD.test(e.type)),
+      pads: own.filter((e) => e.type === 'pcb_smtpad' || e.type === 'pcb_plated_hole'),
+      holes: own.filter((e) => e.type === 'pcb_hole'),
+    };
+    const source = {
+      rooms: p.courtyard ? placed([{ x: 0, y: 0, ...p.courtyard }]) : [],
+      pads: placed(p.pads),
+      holes: placed(p.holes ?? []),
+    };
+    if ((side ?? 'top') !== (p.layer ?? 'top') || Object.keys(source).some((k) => drawn[k].length !== source[k].length))
+      return null;
+    const [room] = drawn.rooms.map((e) => ({ ...e.center, w: e.width, h: e.height, turn: e.ccw_rotation ?? 0 })),
+      [was] = source.rooms.map((q) => ({ ...q, turn: turned(q.turn ?? 0) }));
+    const pads = drawn.pads.map((e) => ({ ...pinOf(e), plated: e.type === 'pcb_plated_hole' && copperShape(e) }));
+    // (a surface pad is in nobody's way in a courtyard, so its place is enough; a half hole is drawn round)
+    const boxOf = ({ x, y, w, h, angle, castellated }) =>
+      castellated ? { x, y, w: Math.min(w, h), h: Math.min(w, h), turn: 0 } : { x, y, w, h, turn: turned(angle ?? 0) };
+    const lies = (lay) =>
+      (!room || cornersOf(room).every((c) => cornersOf(was).some((q) => at(lay(c), q)))) &&
+      pads.every((e) =>
+        source.pads.some((q) => e.pin === `pin${q.pin}` && (e.plated ? fills(e.plated, boxOf(q), lay) : at(lay(e), q))),
+      ) &&
+      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(e.hole_diameter, q.d)));
+    return { room: room && { here: room, there: was }, lies };
+  };
+  return (names, hole = null) => {
+    if (names.length !== (hole ? 1 : 2) || names.some((n) => n == null)) return false;
+    const parts = names.map(partOf),
+      room = parts.find((p) => p?.room)?.room;
+    if (!room || parts.includes(null)) return false;
+    // (a courtyard is the same box after half a turn, and a square one after a quarter: the pads tell which it is)
+    return [0, 90, 180, 270].some((quarter) => {
+      const lay = laying(room.here, room.there, room.there.turn - room.here.turn + quarter);
+      if (!parts.every((p) => p.lies(lay))) return false;
+      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(hole.hole_diameter, h.d));
+    });
+  };
+}
+// A turn by deg that lays the point from on the point to, for any other point
+function laying(from, to, deg) {
+  const t = (deg * Math.PI) / 180,
+    [c, s] = [Math.cos(t), Math.sin(t)];
+  return ({ x, y }) => ({
+    x: to.x + c * (x - from.x) - s * (y - from.y),
+    y: to.y + s * (x - from.x) + c * (y - from.y),
+  });
 }

@@ -5,6 +5,114 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.25.0: cad check of a plate finds two parts laid too close to print apart; Sizing a frame with loads on its joints is fast again, and tries every mix of up to eight; A frame with a panel lying on two of its beams is sized; cad plates lays out the printed parts of an assembly inside another; cad check takes every plate cad plates writes
+
+### Added
+
+- **`cad check` of a plate warns of two parts too near each other** (`plate.near`), in the words and by the limits of
+  `cad plates`: the project's printer's `print_gap` and twice its `foot`, on the first layer. It looked at each part
+  alone before, so two parts 0.04 mm apart passed and printed as one (#1128).
+- It says so of a plate you edited by hand or wrote yourself too, each time you check it.
+- Parts meant to be that near are left out, by `cad check`, `cad plates` and `cad kit` alike: the bodies of one object;
+  the parts of an assembly that is no plate, also where a plate takes it as one item; and two items the plate itself
+  says meet. A plate says that with `printInPlace`, a joint between them, or a fit that fastens them, lets them overlap,
+  has a `min` below 0, or a `max` under what the printer needs. A fit with a `min` above 0 asks for a gap, so its `max`
+  does not count.
+
+- `cad plates` and `cad kit` name each printed part that goes on no plate, and why (`left` in `--json`, and in the kit's
+  README): one bigger than the bed takes, which a kit left out without a word, or a printed bolt, which a plate has no item
+  for. A kit of such parts alone is now written, where it was refused as having nothing printed (`kit.empty`).
+- `cad plates --json` gives a part of an assembly inside another its id in `cad list` too (`from`: `kit.clip-1`, for
+  the plate's `kit_clip-1`), one taken off a plate by hand among them. The finding of one too big for the bed
+  (`plate.bed`) names it as `cad list` does.
+- The finding of a part too big for the bed says how much the bed takes, with the gap left at each edge. One a little
+  narrower than the bed was told it was bigger than the bed.
+
+### Changed
+
+- `cad check` of a plate no longer says that nothing printed in place stands too near another part
+  (`print.first-layer`) where two parts of the plate do, meant to or not. `cad plates` left it out already.
+- `cad plates --json` no longer gives `rules.estimate` for the printer's own rules on each plate, as `cad check` of the
+  plate does not. The printed text never showed it.
+
+Upgrading: a plate you wrote or edited can gain a warning. It is not a failure, so `cad check` ends as it did. Move the
+two parts apart, or say in the plate that they meet.
+
+- **A frame with five to eight loads on its joints may be sized deeper, or a beam of it newly said not to hold printed.**
+  `cad frame --size`, `frame.size` and `beam.printable` try every mix of the ways the loads can act up to 256 mixes a
+  pose, in place of 16. They said before that mixes were left out (`refs.mixesLeftOut`); now they judge them. With nine
+  or more they still say so.
+- **`beam.printable` may newly say that a beam does not hold on buckling.** The frame with the beam printed was judged
+  only in the case that squeezes that beam most. Another case can squeeze it less, or pull it, and buckle the frame far
+  sooner. Every case is now judged for each beam that any of them squeezes: every pose, and every way that the loads on
+  joints can act. The beam has the least margin, which is never higher than before. The finding gives the force along the
+  beam in that case.
+- **Trying beams printed takes longer with five or more loads on joints**, in `cad check` too, as every mix is now
+  judged. For a box with 12 beams tried printed it takes about twice as long at six loads, and five to six times as long
+  at eight (one to two minutes on the machine it was timed on). With four loads it takes a third of the time it did.
+
+### Printed sizes that moved
+
+- None.
+
+- None.
+
+- None.
+
+### Fixed
+
+- **`cad plates` and `cad kit` lay out the printed fittings and printed beams of an assembly inside another**, at any
+  depth and for each copy, those that a guide, a join, a frame, a panel or a mount makes too. They left them out without
+  a word, though `cad list` counted them. An assembly that held only such ones was refused as having nothing printed
+  (`plates.empty`), and its kit had no plate (#1158).
+- The copies of a printed beam placed with `repeat` go on a plate. They were left out the same way.
+- The pad of a levelling foot inside another assembly is counted, by `cad list` and `cad check` (`mass.parts`), and laid
+  out beside its foot. A frame's kit says when to screw it in.
+- Two parts whose names on a plate would be one (an item `a_b`, and the `b` of an assembly `a`) are told apart by a
+  number, which the output and a kit's README say with the part's id in `cad list`. One of them was lost before.
+- `cad list` and `cad check` of a plate count what is on it: a levelling foot there whose pad has another name, or was
+  taken off by hand, brought a pad that was not on the plate. A pad's row in that list has its own object now (`object`),
+  not the foot it goes with (`with`).
+
+Upgrading: run `cad plates` again for an assembly that holds others. Plates already there stand, edited ones too, and
+the parts they lacked go on plates of their own.
+
+- Sizing a frame with several loads on its joints no longer takes longer for every mix it tries (#1126). Each load is
+  solved once and the mixes are added up. A box with four such loads is sized ten to twenty times as fast as in
+  the release before, with the same result.
+- Of mixes that come to the same figure, the one `frame.size` names may differ.
+
+No printed size moves.
+
+- `cad frame --size` and `frame.size` size a frame with a panel on beams that make no closed bay, its weight along those
+  beams. They failed: `load 9 names element "x1#1", which is not in elements`.
+- `beam.printable` judges the beams of such a frame by the whole frame's buckling. Before, it could not solve that, and
+  took each beam as free to sway at one end. Its margins on buckling move, so a beam may now be said to be printable that
+  was not, or the other way.
+- `frame.buckling` gives such a frame's own factor (see `@rulecad/frames`), so a frame that passed may now be warned of or
+  fail.
+
+No printed size moves.
+
+- **`cad check` no longer refuses a plate that `cad plates` wrote** with `not allowed here`. The form of an assembly's
+  file (`schemas/assembly.schema.json`) lacked six fields of a printed fitting, so these could be drawn and laid out
+  but not checked (#1147):
+  - `carriageDepth`, a belt clamp's: how deep the carriage's holes are tapped, mm. Every plate of a belt guide on a
+    carriage whose holes have a depth has it;
+  - `pitch`, mm: a nut carrier's, from nut to nut along the slot (every plate of a rail guide with `"nut": "printed"`
+    and more than one nut), and a wheel plate's, from wheel to wheel along the beam;
+  - `wheel` and `wheels`, a wheel plate's: the wheels' rule set, and how many;
+  - `mode`, a slider's: `over` or `in`;
+  - `rail`, a rail jig's: the rail it centres, which `guide.jig` told you to write.
+- A generated frame's `join` takes `nut`, the slot nuts of its printed fittings, as its page said and as the frame
+  always read it. `cad check` refused it.
+- A drag chain's end (`"kind": "drag-chain-end"`) can be written in an assembly at all. Its `holes` are pairs,
+  `[[x, y], ...]` in mm from the bracket's middle, but the file's form took only plain numbers, so every one was
+  refused. A castor plate's `holes` are still its two spacings, `[x, y]`.
+
+A misspelt field is still refused, by its name. Upgrading: nothing to change. If you took one of these fields out of a
+plate to have it checked, run `cad plates` again.
+
 ## 0.24.0: a plate edited by hand is packed again only when a part on it changes, and is kept when it is; the checks of a shaft, a bearing's seat and a joint's running gap read the printer the project names; cad check --json gives the code of what gears, shapes and variables refuse; The frame checks take each joint's load in its worst sense; overlaps measured with manifold-3d 4, which the kit's packages now need; cad optimise says which cell joins a mechanism in pieces, and never calls one within its limit; supports drawn too near, and ledges over walls in many pieces; an overlap's place and size are those of what the two parts share; cad leaves files it did not make alone, holds project.json to its schema, and sees every reader of a variable; the guides and the test coupons follow the newest edition of PLA's data sheet; three 0.188; frame.tip finds joints' loads that tip a frame in opposite senses; a hub's stress that is not a number is never passed, and hardware on a large part no longer overlaps it by a hair
 
 ### Changed
