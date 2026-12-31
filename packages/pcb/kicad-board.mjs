@@ -231,8 +231,9 @@ function commonest(root) {
 const num = Number;
 const onEdge = (l) => kidOf(l, 'layer')?.[1] === 'Edge.Cuts';
 
-// The straight pieces ({ a, b }) an arc from a to b through m is drawn as, a sixteenth of a half turn each at most
-function arcPieces(a, m, b) {
+// The circle an arc from a to b through m is on: its centre, its size, the angle it starts at and how far round it goes
+// (below 0: clockwise)
+function arcOf(a, m, b) {
   const ax = b.x - a.x,
     ay = b.y - a.y,
     bx = m.x - a.x,
@@ -245,7 +246,12 @@ function arcPieces(a, m, b) {
     t0 = at(a);
   const past = (p) => (((at(p) - t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI),
     t1 = past(b),
-    sweep = past(m) < t1 ? t1 : t1 - 2 * Math.PI,
+    sweep = past(m) < t1 ? t1 : t1 - 2 * Math.PI;
+  return { cx, cy, r, t0, sweep };
+}
+// The straight pieces ({ a, b }) an arc from a to b through m is drawn as, a sixteenth of a half turn each at most
+function arcPieces(a, m, b) {
+  const { cx, cy, r, t0, sweep } = arcOf(a, m, b),
     n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
   const pieces = [];
   let prev = a;
@@ -410,6 +416,64 @@ export function pegOf(p, { bottom, place }, whose) {
   return { x: r4(bottom ? -x : x), y: r4(-y), ...cut, at: place(x, y) };
 }
 
+// The points that hold an arc's box: its ends, and where it passes the top, the bottom or a side of its circle
+function arcReach(a, m, b) {
+  const { cx, cy, r, t0, sweep } = arcOf(a, m, b);
+  if (!Number.isFinite(r)) return [a, m, b]; // (its three points in line: no circle)
+  const passed = [0, 1, 2, 3].filter((q) => {
+    const by = ((q * Math.PI) / 2 - t0) * Math.sign(sweep);
+    return ((by % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) <= Math.abs(sweep);
+  });
+  return [
+    a,
+    b,
+    ...passed.map((q) => ({ x: cx + r * Math.cos((q * Math.PI) / 2), y: cy + r * Math.sin((q * Math.PI) / 2) })),
+  ];
+}
+// The points that hold a drawn line's, rectangle's, arc's or polygon's box, in the footprint's own frame, one at a time
+// (a polygon can have hundreds of thousands)
+function* reachOf(l, whose) {
+  const pt = (from, what) => {
+    const [x, y] = sizes(from, whose, what, 2);
+    return { x, y };
+  };
+  const arc = (g) => arcReach(pt(g, '(start x y)'), pt(g, '(mid x y)'), pt(g, '(end x y)'));
+  if (l[0] === 'fp_arc') yield* arc(l);
+  else if (l[0] !== 'fp_poly') yield* [pt(l, '(start x y)'), pt(l, '(end x y)')];
+  else
+    for (const g of need(l, whose, '(pts (xy x y) ...)').slice(1))
+      if (g[0] === 'arc') yield* arc(g);
+      else yield pt([g], '(xy x y)');
+}
+/**
+ * A courtyard: its size, and its middle in the part's frame (x, y), left out where that is the part's own place.
+ * @typedef {{ w: number, h: number, x?: number, y?: number }} Courtyard
+ */
+/**
+ * A footprint's courtyard on the side it is on, in its part's frame as padOf's: the box round the lines, rectangles,
+ * arcs and polygons it is drawn with. Null where the footprint draws none, or none with any room in it. (A circle
+ * isn't read: a box round it would hold corners it keeps free.)
+ * @param {List} f @param {{ bottom: boolean }} stand @param {string} whose the courtyard, as a refusal starts
+ * @returns {Courtyard | null}
+ */
+export function courtyardOf(f, { bottom }, whose) {
+  const layer = bottom ? 'B.CrtYd' : 'F.CrtYd';
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const l of f) {
+    if (!['fp_line', 'fp_rect', 'fp_arc', 'fp_poly'].includes(l[0]) || kidOf(l, 'layer')?.[1] !== layer) continue;
+    for (const { x, y } of reachOf(l, whose)) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  }
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const x = r4(((x0 + x1) / 2) * (bottom ? -1 : 1)),
+    y = r4(-(y0 + y1) / 2);
+  return { w: r4(x1 - x0), h: r4(y1 - y0), ...(x || y ? { x, y } : {}) };
+}
+
 // A footprint's 3D model, as KiCad finds it: { model }, or nothing where it has none
 function modelOf(f) {
   const m = kidOf(f, 'model');
@@ -441,6 +505,7 @@ function footprintOf(f) {
     pads = all.filter((p) => !unplated(p) && p[1]).flatMap((p) => padsOf(p, stand, whose(p)));
   if (!pads.length) return { edges, part: null, holes: own.map(({ at, x, y, ...cut }) => ({ ...at, ...cut })) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
+    courtyard = courtyardOf(f, stand, `the KiCad board: footprint ${whole(f[1])}'s courtyard`),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
   const part = {
     ref: props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2],
@@ -453,6 +518,7 @@ function footprintOf(f) {
     rotation: turnOf(stand.bottom ? -stand.deg : stand.deg),
     layer: stand.bottom ? 'bottom' : 'top',
     pads,
+    ...(courtyard ? { courtyard } : {}),
     ...modelOf(f),
     ...(attr.includes('exclude_from_bom') ? { bom: false } : {}),
     ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
@@ -510,7 +576,8 @@ function planesOf(root) {
  * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated; bare
  * copper, KiCad's connect pads, with paste: false, and other_side: true where it is on the other side), and its
  * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
- * is long, with its own sizes in slot: [w, h]). The board's own holes (a mounting hole) are in holes.
+ * is long, with its own sizes in slot: [w, h]). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
+ * y its middle in the part's frame, left out where that is the part's own). The board's own holes (a mounting hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
  * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).

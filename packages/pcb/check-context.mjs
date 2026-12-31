@@ -47,18 +47,24 @@ export function kicadRules(json, inherited) {
   return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
 }
 // A KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest (KiCad's place
-// is 100 mm in, y down)
-export function kicadSourceEdge(json, source) {
-  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null;
+// is 100 mm in, y down), or two parts whose courtyards overlap as they do there
+export function kicadAsSource(json, source) {
+  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null,
+    together = source?.circuit ? asSource(json, source.circuit)?.together : null;
   const keptSegs = json
     .filter((e) => e.type === 'pcb_trace' && e.rulecad_kept)
     .flatMap((t) => t.route.slice(1).map((q, i) => [t.route[i], q]));
   const onKept = (pos) => keptSegs.some(([a, b]) => toSegment({ x: pos.x - 100, y: 100 - pos.y }, a, b) < 0.02);
-  return (x) =>
-    x.type === 'copper_edge_clearance' &&
-    srcEdge != null &&
-    x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
-    Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3;
+  return (x) => {
+    if (x.type === 'courtyards_overlap')
+      return !!together?.(x.items.map((i) => i.description?.match(/^Footprint (.+)$/)?.[1]));
+    return (
+      x.type === 'copper_edge_clearance' &&
+      srcEdge != null &&
+      x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
+      Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3
+    );
+  };
 }
 // The design-rule errors a clone has where its source has them, for kicadRules
 export async function sourceErrors(json, source) {
@@ -208,9 +214,10 @@ async function designRuleErrors(json, source, board, halves, same) {
     planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
   let unread = null,
     unjudged = [];
+  const cloned = new Set((source?.circuit?.parts ?? []).map((p) => String(p.ref)));
   const all = await runAllChecks(json)
     .then((said) => {
-      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits);
+      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits, cloned);
       unjudged = edge.unjudged;
       return edge.errors;
     })
@@ -233,21 +240,25 @@ async function designRuleErrors(json, source, board, halves, same) {
 // courtyard is the room kept round it: an edge connector's is the socket's, and passes the edge by design. So the
 // parts are asked for again (outOfBoard: tscircuit's own check), each by its pads, its holes and its body in place of
 // its courtyard. The body is the one the part gives (rulecad_body), or, where it gives none and its courtyard passes
-// the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins).
+// the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins). (Not the
+// model of a clone's part, cloned: it may pass the edge as the source has it, as a socket's mouth does.)
 // On a board with an outline (shaped) no body fails a part, as before: its pads are held to the outline one by one,
 // and fits says which parts' are inside.
 // -> { errors, unjudged: [{ part, past }] }: the parts left with no error whose courtyard passes the edge (or, on a
 // board with an outline, whose body does) and whose body was not held to it, with how far they pass it in mm, the
 // farthest first
-function partsPastEdge(json, said, outOfBoard, shaped, fits) {
+function partsPastEdge(json, said, outOfBoard, shaped, fits, cloned) {
   const isPast = (e) => e.type === 'pcb_component_outside_board_error',
     byPart = (list) => new Map(list.map((e) => [e.pcb_component_id, e])),
     before = byPart(said.filter(isPast)),
     parts = json.filter((e) => e.type === 'pcb_component'),
     kept = new Set(json.filter((e) => COURTYARD.test(e.type)).map((e) => e.pcb_component_id));
+  const nameOf = (c) =>
+    json.find((e) => e.type === 'source_component' && e.source_component_id === c.source_component_id)?.name ??
+    c.pcb_component_id;
   const model = (c) => {
     const id = c.pcb_component_id;
-    return !shaped && before.has(id) && kept.has(id) ? modelBody(json, c) : null;
+    return !shaped && before.has(id) && kept.has(id) && !cloned.has(String(nameOf(c))) ? modelBody(json, c) : null;
   };
   // (each body as a courtyard, which the check takes for the part)
   const bodies = parts.flatMap((c) => {
@@ -260,9 +271,6 @@ function partsPastEdge(json, said, outOfBoard, shaped, fits) {
     now = outOfBoard(shaped ? bare : [...bare, ...bodies]),
     after = byPart(now),
     whole = shaped && bodies.length ? byPart(outOfBoard([...json, ...bodies])) : before; // the courtyards, and the bodies not held
-  const nameOf = (c) =>
-    json.find((e) => e.type === 'source_component' && e.source_component_id === c.source_component_id)?.name ??
-    c.pcb_component_id;
   const far = (e) => Number(e?.message.match(/ by ([\d.]+)mm/)?.[1] ?? 0);
   return {
     // (each in the place it had, and any only its body puts past the edge after them)
@@ -283,26 +291,19 @@ function partsPastEdge(json, said, outOfBoard, shaped, fits) {
   };
 }
 const COURTYARD = /^pcb_courtyard_/;
-// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here. A part on
-// the back has its model placed as on the front and mirrored in x here, as its pads are
+// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here
 function modelBody(json, component) {
   const cad = json.find(
     (e) => e.type === 'cad_component' && e.rulecad_model && e.source_component_id === component.source_component_id,
   );
   if (!cad) return null;
-  const m = cad.rulecad_model,
-    points = partModels([{ ...cad, rulecad_model: { ...m, layer: 'top' } }], { thickness: 0 }).flat();
+  const points = partModels([cad], { thickness: 0 }).flat();
   if (!points.length) return null;
   const [x0, x1, y0, y1] = points.reduce(
-      ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
-      [Infinity, -Infinity, Infinity, -Infinity],
-    ),
-    x = (x0 + x1) / 2;
-  return {
-    center: { x: m.layer === 'bottom' ? 2 * m.x - x : x, y: (y0 + y1) / 2 },
-    width: x1 - x0,
-    height: y1 - y0,
-  };
+    ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
+    [Infinity, -Infinity, Infinity, -Infinity],
+  );
+  return { center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0, height: y1 - y0 };
 }
 
 // A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
@@ -382,22 +383,25 @@ function drilledHoles(json) {
 
 // KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
 // clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
-// errors), and its kept tracks as near the edge as the source's are taken out of the errors into inherited
+// errors), and its kept tracks as near the edge as the source's, and its parts' courtyards that overlap there too, are
+// taken out of the errors into inherited
 async function kicadOpinion(json, source, inherited, kicadDrc) {
   const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
   const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
   if (!kicad || kicad.failed) return kicad;
-  const asSrcEdge = kicadSourceEdge(json, source);
+  const asSrc = kicadAsSource(json, source);
   return {
     ...kicad,
-    errors: kicad.errors.filter((x) => !asSrcEdge(x)),
-    inherited: kicad.errors.filter(asSrcEdge).map((x) => ({ message: `KiCad: ${x.description}` })),
+    errors: kicad.errors.filter((x) => !asSrc(x)),
+    inherited: kicad.errors.filter(asSrc).map((x) => ({ message: `KiCad: ${x.description}` })),
   };
 }
 
 // A clone's findings that the source has too: a pad whose centre is as far from the edge as on the source (to 0.02 mm),
-// a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
-// the board's components that reach past it as on the source.
+// a part that reaches past the outline there too, a part or a hole in another's courtyard, where the two stand to each
+// other as they do there, and the source's own vias, kept, where they touch its pads. Returns a test for a
+// design-rule error, with .reaching: the board's components that reach past it as on the source, and .together: whether
+// two parts, by name, stand to each other as on the source.
 function asSource(json, circuit, kept) {
   const src = new Map(),
     past = new Set(),
@@ -429,7 +433,13 @@ function asSource(json, circuit, kept) {
     const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e;
     if (!at.has(name)) at.set(name, c);
   }
+  const together = asTogether(json, circuit, comp, at);
   const test = (e) => {
+    if (roomOnly(e)) {
+      const names = [...new Set(e.pcb_component_ids ?? [])].map((id) => comp.get(id)),
+        hole = names.length === 1 && json.find((h) => h.type === 'pcb_hole' && h.pcb_hole_id === e.pcb_hole_ids?.[0]);
+      return together(names, hole || null);
+    }
     const m = e.message?.match(/^(?:SMT pad|Plated hole) (\S+) violates copper-to-board-edge/);
     if (m) {
       const c = at.get(m[1]),
@@ -442,5 +452,49 @@ function asSource(json, circuit, kept) {
     return !!(v && kept?.vias.some((q) => Math.abs(q.x - Number(v[1])) < 0.01 && Math.abs(q.y - Number(v[2])) < 0.01));
   };
   test.reaching = reaching;
+  test.together = together;
   return test;
+}
+
+// Is an error a courtyard's alone: two overlap, or a hole is in one, and nothing else is wrong between the two parts?
+// (tscircuit says all that is wrong between two parts as one error, with each in related_errors)
+const roomOnly = (e) =>
+  e.related_errors?.length
+    ? e.related_errors.every(roomOnly)
+    : e.type === 'pcb_courtyard_overlap_error' ||
+      (e.type === 'pcb_footprint_overlap_error' && /\bpcb_courtyard_/.test(e.message ?? ''));
+
+// Whether two of a clone's parts, by name, or one of them and a hole of the board's own, stand to each other as on its
+// source, however the two were moved and turned together: every pin and courtyard of the one as far from every one of
+// the other's as there (to 0.02 mm), and the courtyards of the source's sizes. pins: where each pin is here, by name
+// (R1.pin2)
+function asTogether(json, circuit, comp, pins) {
+  const near = (a, b) => Math.abs(a - b) <= 0.02,
+    sizeOf = (w, h) => [Math.max(w, h), Math.min(w, h)];
+  // each point of a part, { here, there }, or null where its courtyard is not the source's
+  const pointsOf = (name) => {
+    const p = circuit.parts.find((q) => String(q.ref) === String(name)),
+      room = json.find((e) => COURTYARD.test(e.type) && comp.get(e.pcb_component_id) === name);
+    if (!p || !room !== !p.courtyard) return null;
+    const there = new Map();
+    for (const q of onBoard(p)) if (!there.has(q.pin)) there.set(q.pin, { x: q.bx, y: q.by });
+    const points = [...there]
+      .map(([pin, q]) => ({ here: pins.get(`${name}.pin${pin}`), there: q }))
+      .filter((q) => q.here);
+    if (!room) return points;
+    const { w, h, x = 0, y = 0 } = p.courtyard,
+      size = sizeOf(room.width, room.height);
+    if (!sizeOf(w, h).every((n, i) => near(n, size[i]))) return null;
+    const [{ bx, by }] = onBoard({ ...p, pads: [{ x, y }] });
+    return [...points, { here: room.center, there: { x: bx, y: by } }];
+  };
+  const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const alike = (a, b) => a.every((p) => b.every((q) => near(apart(p.here, q.here), apart(p.there, q.there))));
+  return (names, hole = null) => {
+    if (names.length !== (hole ? 1 : 2) || names.some((n) => n == null)) return false;
+    const [a, b] = names.map(pointsOf);
+    if (!a?.length) return false;
+    if (hole) return (circuit.holes ?? []).some((h) => alike(a, [{ here: hole, there: h }]));
+    return !!b?.length && alike(a, b);
+  };
 }

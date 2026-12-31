@@ -2,7 +2,7 @@
 // and pictures of the board and its schematic.
 import fs from 'node:fs';
 import path from 'node:path';
-import { kicadRules, kicadSourceEdge, sourceErrors } from './check-context.mjs';
+import { kicadRules, kicadAsSource, sourceErrors } from './check-context.mjs';
 import {
   above0,
   circuitGiven,
@@ -71,7 +71,7 @@ async function fab(json, name, source) {
   if (needsKicadFab(json)) {
     const made = await kicadFab(json, name, {
       ...kicadRules(json, await sourceErrors(json, source)),
-      allow: kicadSourceEdge(json, source),
+      allow: kicadAsSource(json, source),
     });
     if (!made)
       refuse(

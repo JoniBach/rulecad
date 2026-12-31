@@ -1,9 +1,9 @@
 // Parts from KiCad footprints (.kicad_mod): pads of any shape, turned and with their holes, as circuit.mjs takes them.
 // A pad is read as a whole board's are (kicad-board.mjs) and made as a clone's are (kicad-pads.mjs), so that one
 // footprint gives the same pads and holes on its own and on a board.
-import { kidOf, kidsOf, notTooLong, opening, padsOf, pegOf, sexpr } from './kicad-board.mjs';
+import { courtyardOf, kidOf, kidsOf, notTooLong, opening, padsOf, pegOf, sexpr } from './kicad-board.mjs';
 import { bareAsGiven, isRing, platedPad, surfacePad } from './kicad-pads.mjs';
-import { given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
+import { ROOM, given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
 
 // A footprint's text that can't be read as one: why, and the piece of it that is at fault
@@ -48,8 +48,9 @@ function kicadPad(p, q) {
 }
 
 /**
- * A KiCad footprint (.kicad_mod text, KiCad 6 or later) as pad data: { pads, courtyard: { w, h } }, in mm, y up
- * (KiCad's y is down). Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
+ * A KiCad footprint (.kicad_mod text, KiCad 6 or later) as pad data: { pads, courtyard: { w, h, x, y } }, in mm, y up
+ * (KiCad's y is down). The courtyard is the box round what the footprint draws of it, x and y its middle, left out
+ * where that is the footprint's own; null where it draws none, or a circle alone, which isn't read. Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
  * a design never reads files. The pads and holes are those the same footprint gives on a board (fromKicadPcb, clone),
  * but for a castellated pad, which is a whole one here.
  * SMD pads: { pin, smd: true, x, y, w, h, circle?, corner? } (a pad turned a quarter: its w and h swapped; circle: true
@@ -70,7 +71,8 @@ function kicadPad(p, q) {
  * Text that isn't a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, a pad with no place, size or
  * drill, and a through-hole pad that isn't round turned by other than a quarter turn are refused; so is text of more
  * than 64 MB, or of more than 4 million bracketed lists, the most that is read.
- * @param {string} text @returns {{ pads: object[], holes?: object[], courtyard: { w: number, h: number } | null }}
+ * @param {string} text
+ * @returns {{ pads: object[], holes?: object[], courtyard: import('./kicad-board.mjs').Courtyard | null }}
  */
 export function fromKicad(text) {
   notTooLong(text, 'fromKicad: the KiCad footprint');
@@ -100,43 +102,11 @@ export function fromKicad(text) {
     } else if (name) pads.push(...kicadPads(p, stand)); // (unnamed: mechanical)
   }
   if (!pads.length && !holes.length) unread('the footprint has no pads', opening(text));
-  // The courtyard's corners, measured as they are read. (Kept as a list and spread as arguments to find the largest,
-  // a courtyard of a hundred thousand corners overflowed the stack.)
-  const min = [Infinity, Infinity],
-    max = [-Infinity, -Infinity];
-  const courtyard = stand.bottom ? /\(layer\s+"B\.CrtYd"\)/ : /\(layer\s+"F\.CrtYd"\)/;
-  let corners = 0;
-  for (const el of kicadElements(text))
-    if (/^\(fp_(?:line|rect|poly)/.test(el) && courtyard.test(el))
-      for (const m of el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)) {
-        corners++;
-        for (const k of [0, 1]) {
-          min[k] = Math.min(min[k], Number(m[k + 1]));
-          max[k] = Math.max(max[k], Number(m[k + 1]));
-        }
-      }
   return {
     pads,
     ...(holes.length ? { holes } : {}),
-    courtyard: corners ? { w: +(max[0] - min[0]).toFixed(3), h: +(max[1] - min[1]).toFixed(3) } : null,
+    courtyard: courtyardOf(root, stand, "fromKicad: the footprint's courtyard"),
   };
-}
-
-// A footprint's text cut into its elements: at each line's end that only blank space parts from the "(fp_", "(pad",
-// "(model" or "(zone" that starts the next (the line's end and the blank space left out). Each element's start is
-// found, and the blank space before it walked back over once. (As one pattern, split at "a line's end, blank space,
-// then an element", every line's end in a run of blank lines read the whole run again: 128 KB of them took a minute.)
-function* kicadElements(text) {
-  const start = /\((?:fp_|pad|model|zone)/g;
-  let from = 0;
-  for (let m; (m = start.exec(text));) {
-    let cut = -1;
-    for (let i = m.index - 1; i >= from && /\s/.test(text[i]); i--) if (text[i] === '\n') cut = i;
-    if (cut === -1) continue;
-    yield text.slice(from, cut);
-    from = m.index;
-  }
-  yield text.slice(from);
 }
 
 // What footprint() reads of a footprint's data
@@ -147,8 +117,8 @@ const FOOTPRINT = object(
       "a list of the footprint's pads",
     ),
     holes: maybe(listOf(object({ x: num, y: num, d: num }, 'a hole, { x, y, d }'))),
-    courtyard: maybe(object({ w: num, h: num }, 'a size, { w, h }')),
-    body: maybe(object({ w: num, h: num }, 'a size, { w, h }')),
+    courtyard: maybe(ROOM),
+    body: maybe(ROOM),
   },
   "a footprint's data, as fromKicad gives it",
 );

@@ -210,12 +210,12 @@ const PADS = [
   ['"" np_thru_hole oval', -3, 0, 90, '(size 0.6 1.7) (drill oval 0.6 1.7) (layers "*.Cu")'],
   ['"" thru_hole circle', -3, 4, 0, '(size 1 1) (drill 0.5) (layers "*.Cu")'],
 ];
-const COURT = (side) => `(fp_rect (start -4 -5) (end 11 9) (layer "${side}.CrtYd"))`;
+const COURT = (side, flip = 1) => `(fp_rect (start -4 ${-5 * flip}) (end 11 ${9 * flip}) (layer "${side}.CrtYd"))`;
 const ALONE = `(footprint "T:All" (layer "F.Cu")
 ${PADS.map(([what, x, y, turn, rest]) => `  (pad ${what} (at ${x} ${y} ${turn}) ${rest})`).join('\n')}
   ${COURT('F')}\n)`;
 // The same standing on a board: KiCad adds the part's turn to each pad's, and stores a part on the back flipped over
-// top to bottom: each pad's y, its turn and its offset's y the other way
+// top to bottom: each pad's y, its turn and its offset's y the other way, and its courtyard's y
 const standing = (deg, back) => {
   const pads = PADS.map(([what, x, y, turn, rest]) => {
     const offset = back ? rest.replace(/\(offset (\S+) /, '(offset $1 -') : rest;
@@ -223,7 +223,7 @@ const standing = (deg, back) => {
   });
   const side = back ? 'B' : 'F';
   return `(footprint "T:All" (layer "${side}.Cu") (at 15 15 ${deg}) (property "Reference" "U1")
-${pads.join('\n')}\n  ${COURT(side)}\n)`;
+${pads.join('\n')}\n  ${COURT(side, back ? -1 : 1)}\n)`;
 };
 // The pads, paste and holes of a circuit, as they are made: their own ids and names left out
 const copperOf = (json) =>
@@ -254,12 +254,13 @@ const halfTurned = ({ pads, holes, courtyard }) => ({
     ...(p.rect ? { rect: { ...p.rect, offset: p.rect.offset.map((o) => -o) } } : {}),
   })),
   holes: holes.map((h) => ({ ...h, x: -h.x, y: -h.y })),
-  courtyard,
+  courtyard: { ...courtyard, x: -courtyard.x, y: -courtyard.y },
 });
 
 test('one footprint read alone and on a board gives the same pads and holes, turned and on the back', async () => {
   const data = fromKicad(ALONE);
   assert.deepEqual([data.pads.length, data.holes.length], [14, 2]);
+  assert.deepEqual(data.courtyard, { w: 15, h: 14, x: 3.5, y: -2 });
   for (const [deg, back] of [0, 90, 180, 270].flatMap((d) => [
     [d, false],
     [d, true],
