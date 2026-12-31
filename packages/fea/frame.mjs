@@ -1115,12 +1115,14 @@ const condensedLoad = (el, fb) => {
  *   Each figure is worked out when it is first read
  * @property {(sums: Record<string, number>[], o?: { from?: number }) => null | { at: number, factors: number[],
  *   modes: BucklingMode[], tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[],
- *   tipping?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its
+ *   tipping?: number[], resting?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its
  *   place in the list; the first of those that come to the same), and its first factor, what buckling() gives for its
  *   loads; null where no sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of
- *   all that do, one for each way they squeeze it. solves: how many sums were solved for their factor; tests: how many
- *   tests of many at once showed that the rest come to no less. from: the sum to try first (0), a good guess saving
- *   work
+ *   all that do, one for each way they squeeze it. resting: where a sum's loads alone hold the frame up one way, as it
+ *   hangs from its pins, the places of all that do (one for each way they squeeze it): the true factor of each may be
+ *   lower than its own solve gives (`rests`), so it may be under the soonest given here. solves: how many sums were
+ *   solved for their factor; tests: how many tests of many at once showed that the rest come to no less. from: the sum
+ *   to try first (0), a good guess saving work
  * @property {(sums: Record<string, number>[], limit: number, o?: { most?: number }) => { found: { at: number,
  *   factor: number }[], tipping: number[], whole: boolean, solves: number, tests: number }} under every sum that buckles
  *   the frame at a factor under `limit`, in the order of the list, one for each way they squeeze it: its place and its
@@ -1929,7 +1931,9 @@ export function frame(model, o = {}) {
   function judging(sums, added) {
     const axials = sums.map((sum) => axialOf(refuseUnheld(added(sum)))),
       left = apart(axials),
-      tipping = ways.length ? [...left].filter((i) => leanedOn(axials[i]).tipped.length) : [],
+      leaned = ways.length ? [...left].map((i) => ({ i, ...leanedOn(axials[i]) })) : [],
+      tipping = leaned.filter((x) => x.tipped.length).map((x) => x.i),
+      resting = leaned.filter((x) => x.rests.length).map((x) => x.i),
       telling = new Float64Array(els.length), // (how much each element's squeeze counts, in the shapes found so far)
       counted = { solves: 0, tests: 0 };
     // a sum solved in full (its statics solved afresh from its loads, so that its factor is to the last digit what
@@ -2012,7 +2016,7 @@ export function frame(model, o = {}) {
       }
       if (!best) return null;
       const { at, factors, modes, more } = best;
-      return { at, factors, modes, ...more, ...counted };
+      return { at, factors, modes, ...more, ...(resting.length ? { resting } : {}), ...counted };
     }
     // every sum that buckles the frame under `limit`, found the same way: lists that a test shows to be over it are left,
     // the others split down to a sum by itself, solved in full

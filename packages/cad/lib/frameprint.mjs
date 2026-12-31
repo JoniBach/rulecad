@@ -214,11 +214,12 @@ function drawnSags(fm, ctx, targets, tried) {
 
 // The whole frame's first buckling factor, as frame.buckling's second finding solves it (each element in four, for the
 // bow), in the one of these cases that buckles it soonest (the search starts from the one that did in the frame solved
-// before, as it often does again: it spares solves, and changes nothing else). Null where no case squeezes anything, so that nothing can
-// buckle. Else { factor, lead (the beam that moves most), of (the case) }, and with it:
+// before, as it often does again: it spares solves, and changes nothing else). Null where no case squeezes anything, so
+// that nothing can buckle. Else { factor, lead (the beam that moves most), of (the case) }, and with it:
 // - `tips` where a case tips the frame over before anything buckles: the factor is then 0;
-// - `rests` where nothing holds the frame one way but its loads, as a frame hangs from its pins: the true factor may be
-//   lower than the one given, which is with the frame held there;
+// - `rests` where in any case nothing holds the frame one way but its loads, as a frame hangs from its pins: the true
+//   factor may be lower than the one given, which is with the frame held there. Where it is so in the case given, the
+//   freedoms by name;
 // - or `unfound`, why there is no factor, where the frame cannot be solved. A printed beam is not shown to hold there
 function frameBuckling(model, tried, cases) {
   const { found: w, why } = solvable(() =>
@@ -240,7 +241,7 @@ function frameBuckling(model, tried, cases) {
     factor: w.tipping ? 0 : w.factors[0],
     lead: lead[0].split(/[.@#/]/)[0],
     tips: !!w.tipping,
-    rests: w.rests ?? null,
+    rests: w.rests ?? (w.resting ? [] : null),
   };
 }
 
@@ -409,7 +410,7 @@ function sayBuckling({ buckle: q, euler, c }) {
         ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
         : ', in a case that hardly squeezes it itself, if at all',
     rests = q.rests
-      ? `. Nothing holds the frame at ${freedomsSaid(q.rests)} but its loads, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold`
+      ? `. Nothing holds the frame ${q.rests.length ? `at ${freedomsSaid(q.rests)}` : 'one way'} but its loads${q.rests.length ? '' : ', in another case'}, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold`
       : '';
   return `the whole frame with it printed buckles at ${q.rests ? 'no more than ' : ''}${times(q.factor)} times its load${lead}${along}, twice wanted${rests}; ${alone}`;
 }
