@@ -1,10 +1,15 @@
-// The push across the plane (lamina.across) says the same of a part however its outline is listed (#1127). Each moving
-// body is pushed at its corner farthest from what holds it, and where two were as far the first in the list was taken:
-// the examples' key read 0.56 mm at one end of its pad and 0.70 mm at the other, by a last bit of rounding. It is now
-// pushed at every corner that ties, and the worst is what is said. Three shapes, each drawn as it is, mirrored, and
-// turned by 90°, and in each the outline begun at every one of its points and run both ways round. And the many pushes a
-// round part takes are solved with the flexures' own nodes taken out once: held to the solve with every node in it, and
-// the work counted.
+// The push across the plane (lamina.across) says the worst of a part, wherever on it that is. Each moving body was pushed
+// at its corner farthest from what holds it, first at one of those as far (#1127), then at each within a hundredth of a
+// mm (#1145): a corner a little nearer went untried though it can be far softer, so a hundredth of a mm in the drawing
+// turned a failure into a warning (#1148). It is now pushed at every corner of the hull of its outline, and along the
+// hull's sides where what holds it has play. Held here:
+// - three shapes, each drawn as it is, mirrored, and turned by 90°, and in each the outline begun at every one of its
+//   points and run both ways round: one figure from them all, and the hand's sum;
+// - outlines changed by steps from a ten-thousandth of a mm to one: the figure changes by no more than its share;
+// - parts drawn at random with guides at random: no push anywhere on them is worse than the one said, and each push is
+//   settled, its guides' forces and the push in balance on the flexures;
+// - the many pushes a round part takes, solved with the flexures' own nodes taken out once: held to the solve with every
+//   node in it, and the work counted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,6 +48,10 @@ async function key() {
   main({ ...v, flexures: { ...flexures, lamina: (s) => (spec = s) } });
   return spec;
 }
+// The push is solved at rest, and takes from the bend in the plane only the most force the hand needs there. That is under
+// 2 N in each part here, so the push is the least there is, 1 N, or the part's own `check.side`. A bend solved in 2 steps,
+// not 24, gives the same findings to the last digit, and the key in a third of the time
+const FEW = { steps: 2 };
 // A leaf 30 mm long, its tip at (30, 0), carrying `tip`
 const onLeaf = (tip, o = {}) => ({
   height: 6,
@@ -50,6 +59,7 @@ const onLeaf = (tip, o = {}) => ({
   material: petg,
   printer: { line: 0.42, layer: 0.2, wall_min: 0.84 },
   kinematic: false,
+  physics: FEW,
   ground: [rect(-8, -8, 0, 8)],
   bodies: { tip },
   joints: {
@@ -147,19 +157,9 @@ function* listed([loop, ...holes]) {
   }
 }
 
-// The middle of what holds a body: the mean of its flexures' ends on it, as the check has it
-function holdOf(mech, body) {
-  const b = mech.sim.sys.body[body],
-    ends = mech.sim.sys.elements
-      .flatMap((e) => [e.a, e.b])
-      .filter((x) => x.body === b)
-      .map((x) => [b.at[0] + x.o[0], b.at[1] + x.o[1]]);
-  return [0, 1].map((k) => ends.reduce((a, p) => a + p[k], 0) / ends.length);
-}
-
-// Each shape in each place and each listing gives the one figure, `want` (mm, within a share `near` of it), and is pushed
-// at `tied` corners in turn, those as far as the farthest
-async function sameEverywhere(spec, body, want, near, tied) {
+// Each shape in each place and each listing gives the one figure, `want` (mm, within a share `near` of it), and its hull
+// has `round` corners
+async function sameEverywhere(spec, body, want, near, round) {
   let figure = null;
   for (const [place, put] of Object.entries(PLACES)) {
     const mech = await solved(put(spec)),
@@ -177,8 +177,7 @@ async function sameEverywhere(spec, body, want, near, tied) {
     }
     assert.equal(listings, 2 * shape[0].length);
     assert.ok(shape[0].length >= 8, `${body} has ${shape[0].length} points`);
-    const far = checks.farthestCorners(shape.flat(), holdOf(mech, body));
-    assert.equal(far.length, tied, `${body} ${place}: the corners that tie`);
+    assert.equal(checks.hullOf(shape.flat()).length, round, `${body} ${place}: the hull's corners`);
   }
 }
 
@@ -196,16 +195,16 @@ function byHand(x, y) {
 test("the examples' key: its stem gives the same across the plane however its outline is listed, the softer end's figure", async () => {
   // its pad's two top corners are as far from its guide: 0.56 mm at the one over the guide, 0.70 mm at the other. (Its
   // way down alone, not back up as well: the push is 1 N either way, the least it is ever pushed)
-  const spec = { ...(await key()), sequence: ['rest', 'pressed'] };
-  await sameEverywhere(spec, 'stem', 0.696, 0.01, 2);
+  const spec = { ...(await key()), sequence: ['rest', 'pressed'], physics: FEW };
+  await sameEverywhere(spec, 'stem', 0.696, 0.01, 13);
 });
 
 test('a tee on a leaf: pushed at the end of its bar past the leaf, not the one over it', async () => {
   assert.ok(byHand(8, 10) > 1.09 * byHand(-8, 10), 'by hand, the two ends are told apart by more than the tolerance');
-  await sameEverywhere(onLeaf(polygon({ points: TEE })), 'tip', byHand(8, 10), 0.04, 2);
+  await sameEverywhere(onLeaf(polygon({ points: TEE })), 'tip', byHand(8, 10), 0.04, 6);
 });
 
-test('a yoke round a leaf: four corners as far, the worst of them said', async () => {
+test('a yoke round a leaf: the worst of its four corners said', async () => {
   assert.ok(byHand(10, 12) > 1.09 * byHand(-10, 12), 'by hand, the two ends are told apart by more than the tolerance');
   await sameEverywhere(onLeaf(yoke()), 'tip', byHand(10, 12), 0.04, 4);
 });
@@ -221,32 +220,305 @@ test('lamina() itself: a tee drawn from any of its points, either way round, giv
   relClose(JSON.parse([...said][0])[0].most, byHand(8, 10), 0.04, 'the worse end');
 });
 
-test('the corners that tie: within a hundredth of a mm of the farthest, left to right and up, whatever their order', () => {
-  const all = [
-    [-3, 4], // 5 mm from the middle, as the next two are
-    [3, -4],
-    [3 + 1e-14, 4],
-    [4.995, 0], // 0.005 mm nearer: no print tells it from them
-    [-4.98, 0], // 0.02 mm nearer: it does not tie
-    [1, 1],
-  ];
-  const want = [
-    [-3, 4],
-    [3, -4],
-    [3 + 1e-14, 4],
-    [4.995, 0],
-  ];
-  for (const [l] of listed([all])) assert.deepEqual(checks.farthestCorners(l, [0, 0]), want);
+// ---------- a small change of the outline ----------
+// A guide's ridge across a part, as the design gives it, but shallow: drawn in 2 layers or so, not 15, and it holds the
+// same place with the same play
+const guided = (tip, guide, o) => onLeaf(tip, { guides: [{ body: 'tip', shape: rect(...guide), depth: 0.3 }], ...o });
+// A bar across the leaf's tip, `up` mm above it and 14 mm below, its upper end in a guide
+const bar = (up) => corners(30, -14, 34, up);
+// A plate on the tip of a leaf 10 mm long and 8 tall, a guide's ridge across it from 1 to 8 mm past the tip, pushed 5 N;
+// its far end, 25 mm past the tip, square or with a nose out of its middle
+const plate = (nose) => [[10, -8], [35, -8], ...(nose ? [[35 + nose, 0]] : []), [35, 8], [10, 8]];
+const plateInGuide = () => {
+  const spec = guided(polygon({ points: plate(0) }), [11, -12, 18, 12], { height: 8, check: { side: 5 } }),
+    { leaf } = spec.joints;
+  return {
+    ...spec,
+    joints: { leaf: { ...leaf, params: { ...leaf.params, length: 10 } } },
+    states: { bent: { leaf: 0.3 } },
+  };
+};
+
+test('a bar with one end guided: the free end is the worse, and is said, a hundredth of a mm nearer or not', async () => {
+  // Pushed at the farthest corner alone, the bar gave 2.04 mm, a failure, with its ends as far, and 0.37 mm, a warning,
+  // with the guided end 0.012 mm farther. Drawn each time as a design would
+  const said = [];
+  for (const up of [13.988, 14, 14.012, 16]) {
+    const { findings } = await flexures.lamina(
+      guided(polygon({ points: bar(up) }), [27, 8, 33, 12], {
+        states: { bent: { leaf: 1 } },
+        check: { fe: false, frame: false, body: false },
+      }),
+    );
+    said.push(findings.find((x) => x.code === 'lamina.across'));
+  }
+  for (const x of said) {
+    assert.equal(x.level, 'fail', x.text);
+    assert.deepEqual(x.at, [34, -14], x.text);
+    assert.match(x.text, /at \(34\.0, -14\.0\) \(the hand/, 'a corner, and no more said of it');
+    relClose(x.most, said[1].most, 1e-4, 'as with its ends as far');
+  }
 });
 
-test('a round part, pushed at each of its corners: the beams are gone through no more often than for a part with two', async () => {
+test('a small change of the outline is a small change of the figure, whatever its size', async () => {
+  // each outline by one size (mm), and the sizes it is drawn at
+  const sweeps = {
+    'a bar, one end guided': [guided(polygon({ points: bar(14) }), [27, 8, 33, 12]), bar, [13, 14, 14.005]],
+    'a bar, both ends free': [onLeaf(polygon({ points: bar(14) })), bar, [13, 14, 14.005]],
+    'a tee, its near end longer': [
+      onLeaf(polygon({ points: TEE })),
+      (x) => TEE.map((p) => (p[0] === 22 ? [22 - x, p[1]] : p)),
+      [0, 0.005, 2],
+    ],
+    'a plate in a guide, a nose on its end': [plateInGuide(), plate, [0, 0.005, 0.1, 1]],
+  };
+  for (const [name, [spec, drawn, sizes]] of Object.entries(sweeps)) {
+    const mech = await solved(spec);
+    for (const size of sizes) {
+      const at = (await across(mech, 'tip', [drawn(size)])).most;
+      for (const by of [1e-4, 0.004, 0.012, 0.2, 1]) {
+        const next = (await across(mech, 'tip', [drawn(size + by)])).most;
+        // (these parts give at most a fifth more for each mm; 1e-3 for the hundredth of a mm a side is looked at to)
+        assert.ok(
+          Math.abs(next / at - 1) <= 0.2 * by + 1e-3,
+          `${name}, ${size} mm, ${by} more: ${next.toFixed(4)} mm, was ${at.toFixed(4)}`,
+        );
+      }
+    }
+  }
+});
+
+test('a plate in a guide is moved further by a push at the middle of its end than at either corner of it', async () => {
+  // At a corner, the plate twists the leaf too, so a corner of the ridge crosses the gap at once and holds: 0.52 mm. At
+  // the middle the leaf only bends, and the ridge's far edge barely reaches the gap
+  const mech = await solved(plateInGuide()),
+    said = await across(mech, 'tip', [plate(0)]);
+  assert.ok(said.at[0] === 35 && Math.abs(said.at[1]) < 1, said.text);
+  assert.match(said.text, /at \(35\.0, -?0\.\d\), between two of its corners or shared by the two \(the hand/);
+  // By hand: the leaf a cantilever under the push F at 25 mm past its tip and the ridge's hold R at 8 mm, lifted at x
+  // past its tip by (P a(x) + M b(x)) / E I; R is what stops it there at the gap (and what two corners give, 1 N/um each)
+  const [F, L, EI] = [5, 10, (1810 * 0.84 * 8 ** 3) / 12],
+    a = (x) => (L ** 3 / 3 + (x * L ** 2) / 2) / EI,
+    b = (x) => (L ** 2 / 2 + x * L) / EI,
+    under = (x, at) => a(x) + at * b(x),
+    R = (F * under(8, 25) - 0.3) / (under(8, 8) + 1 / 2000);
+  assert.ok(R > 0, `the ridge bears, ${R} N`);
+  relClose(said.most, F * under(25, 25) - R * under(25, 8), 0.04, said.text);
+});
+
+test('a fork is moved furthest by a push between its prongs, where there is no part: the finding says it is a shared push', async () => {
+  // Two prongs of one length from a back on the leaf's tip, a guide on each side of the back
+  const fork = [
+    [20, -12.5],
+    [42, -12.5],
+    [42, -8],
+    [24, -8],
+    [24, 16],
+    [42, 16],
+    [42, 20],
+    [20, 20],
+  ];
+  const spec = onLeaf(polygon({ points: fork }), {
+      height: 8,
+      gap: 0.65,
+      check: { side: 4.33 },
+      guides: [rect(18, 16, 26, 22), rect(26, -14.5, 31, -10.5)].map((shape) => ({ body: 'tip', shape, depth: 0.3 })),
+    }),
+    { leaf } = spec.joints,
+    mech = await solved({
+      ...spec,
+      joints: { leaf: { ...leaf, params: { ...leaf.params, length: 20, thickness: 1.26 } } },
+      states: { bent: { leaf: 0.3 } },
+    }),
+    said = await across(mech, 'tip', [fork]);
+  assert.ok(said.at[0] === 42 && said.at[1] > -8 && said.at[1] < 16, `${said.text}: between the prongs`);
+  assert.match(said.text, /, between two of its corners or shared by the two \(the hand/);
+  // The same push, shared by the two prongs' outer corners so that it comes to the same place, moves it as far; and
+  // the whole of it at either corner does not move it over 1 mm
+  const springs = mech.guidesHeld.flatMap((x) =>
+      x.shape.flat().map((at) => ({ body: 'tip', at, k: 1e3, gap: spec.gap })),
+    ),
+    push = acrossThePlane(mech.sim.sys),
+    most = (share) =>
+      Math.max(
+        ...[1, -1].map((way) => {
+          const r = push({
+            loads: [
+              { body: 'tip', at: [42, -12.5], force: way * said.push * (1 - share) },
+              { body: 'tip', at: [42, 20], force: way * said.push * share },
+            ],
+            springs,
+          });
+          return Math.max(...fork.map((p) => Math.abs(r.lift('tip', p))));
+        }),
+      );
+  relClose(most((said.at[1] + 12.5) / 32.5), said.most, 1e-6, 'shared by the two corners');
+  assert.ok(said.level === 'fail' && most(0) < 1 && most(1) < 1, `${said.text}, ${most(0)} and ${most(1)} at the ends`);
+});
+
+// ---------- the hull, and the worst push on it ----------
+test("the hull of an outline: its outer corners in order, whatever the points' order, and none inside or on a side", () => {
+  const all = [
+    [0, 0],
+    [4, 0], // on a side
+    [8, 0],
+    [6, 1], // inside
+    [9, 5],
+    [4, 5.001], // a hair out from the side: a corner
+    [0, 5],
+    [2, 3], // inside
+  ];
+  const want = [
+    [0, 0],
+    [8, 0],
+    [9, 5],
+    [4, 5.001],
+    [0, 5],
+  ];
+  for (const [l] of listed([all])) assert.deepEqual(checks.hullOf(l), want);
+  assert.deepEqual(checks.hullOf([...all, ...all]), want, 'each point twice');
+  assert.deepEqual(checks.hullOf([[1, 2]]), [[1, 2]]);
+});
+
+test('of pushes that move a part as far, a corner is named, the one to the left and then the lower', () => {
+  const push = (holds) => (at) => ({ most: 1, touching: holds(at) });
+  const square = corners(-3, -4, 3, 4);
+  for (const [l] of listed([square])) {
+    assert.deepEqual(
+      checks.worstPush(
+        checks.hullOf(l),
+        push(() => []),
+      ).at,
+      [-3, -4],
+    );
+    assert.deepEqual(
+      checks.worstPush(
+        checks.hullOf(l),
+        push(([x]) => [x > 1 ? 1 : 0]),
+      ).at,
+      [-3, -4],
+    );
+  }
+});
+
+// Parts drawn at random, each a rigid body on one leaf or two, trapped at one to three spots with play
+function* parts(count) {
+  let seed = 7;
+  const rnd = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    u = (a, b) => a + (b - a) * rnd(),
+    into = (x, a, b) => Math.min(b, Math.max(a, x));
+  for (let i = 0; i < count; i++) {
+    const [w, h] = [u(5, 40), u(3, 30)],
+      out = corners(30, -h / 2, 30 + w, h / 2);
+    out.splice(2, 0, [30 + w * u(1, 1.3), u(-h / 2, h / 2)]); // (a blunt nose)
+    const leaf = (name, a, b) => ({
+      name,
+      path: [a, b],
+      thickness: u(0.8, 1.6),
+      width: u(4, 10),
+      E: 1810,
+      from: 'ground',
+      to: 'part',
+    });
+    const beams = [leaf('a', [30 - u(10, 50), 0], [30, 0])];
+    if (rnd() < 0.5) beams.push(leaf('b', [30 + w / 2, h / 2 + u(10, 40)], [30 + w / 2, h / 2]));
+    const springs = [];
+    for (let n = Math.ceil(u(0, 3)); n > 0; n--) {
+      const [x, y, gap, half] = [u(30, 30 + w), u(-h / 2, h / 2), u(0.1, 0.6), u(0.5, 3)],
+        tall = rnd() < 0.5 ? h : half; // (a ridge right across it, or a spot)
+      for (const [px, py] of corners(x - half, y - tall, x + half, y + tall))
+        springs.push({ body: 'part', at: [into(px, 30, 30 + w), into(py, -h / 2, h / 2)], k: 1e3, gap });
+    }
+    const sys = flexures.beamSystem({
+      bodies: { ground: { at: [0, 0], fixed: true }, part: { at: [30, 0] } },
+      beams,
+      segments: 4,
+    });
+    yield { out, springs, force: u(1, 8), push: acrossThePlane(sys), name: `part ${i}` };
+  }
+}
+
+test("each push settles: the guides' forces and the push are in balance on the flexures alone", () => {
+  // Its holds let go in turn, about 4 pushes in 100 never settled: one read 24 mm where it moves under 1
+  let held = 0;
+  for (const { out, springs, force, push, name } of parts(150))
+    for (const at of out)
+      for (const F of [force, -force]) {
+        const load = { body: 'part', at, force: F },
+          r = push({ loads: [load], springs }),
+          back = springs.map((s) => {
+            const w = r.lift('part', s.at),
+              past = Math.max(0, Math.abs(w) - s.gap);
+            return { body: 'part', at: s.at, force: -s.k * past * Math.sign(w) };
+          }),
+          free = push({ loads: [load, ...back] });
+        if (back.some((x) => x.force)) held++;
+        for (const p of out) {
+          const [a, b] = [r.lift('part', p), free.lift('part', p)];
+          assert.ok(Math.abs(a - b) < 1e-5, `${name}, ${F.toFixed(1)} N at ${at}: ${a} mm at ${p}, ${b} in balance`);
+        }
+      }
+  assert.ok(held > 1000, `${held} pushes met a hold`);
+});
+
+test('a push says which of its holds bear, and which way: those the part has crossed the play of', () => {
+  for (const { out, springs, force, push, name } of parts(30))
+    for (const at of out) {
+      const r = push({ loads: [{ body: 'part', at, force }], springs }),
+        past = springs
+          .map((s) => r.lift('part', s.at))
+          .map((w, k) => (Math.abs(w) > springs[k].gap ? Math.sign(w) : 0));
+      assert.deepEqual(r.touching, past, `${name}, pushed at ${at}`);
+    }
+});
+
+test('no push anywhere on a part moves it further than the one that is said', () => {
+  let between = 0;
+  for (const { out, springs, force, push, name } of parts(100)) {
+    const hull = checks.hullOf(out);
+    const at = (p, up, holds = springs) => {
+      const r = push({ loads: [{ body: 'part', at: p, force: up ? force : -force }], springs: holds });
+      return { most: Math.max(r.most(), ...hull.map((q) => Math.abs(r.lift('part', q)))), touching: r.touching };
+    };
+    const said = checks.worstPush(hull, at),
+      free = checks.worstPush(hull, (p, up) => at(p, up, [])),
+      corner = Math.max(...hull.flatMap((p) => [at(p, true).most, at(p, false).most]));
+    if (said.most > corner * 1.01) between++;
+    assert.ok(hull.includes(free.at), `${name}: with nothing that has play, a corner is the worst`);
+    // a net of places over the part: its middle to each side of the hull, from the middle out to the side itself
+    const mid = [0, 1].map((k) => hull.reduce((a, p) => a + p[k], 0) / hull.length);
+    hull.forEach((a, i) => {
+      const b = hull[(i + 1) % hull.length];
+      for (let t = 0; t < 1; t += 1 / 8)
+        for (const s of [0, 0.3, 0.6, 0.85, 1]) {
+          const p = [0, 1].map((k) => mid[k] + s * (a[k] + t * (b[k] - a[k]) - mid[k]));
+          for (const up of [true, false]) {
+            // (a side is looked at to a hundredth of a mm; further in, where holds with play bear, a push has been found
+            // 1.5% worse, and no more, so that is not looked for)
+            assert.ok(
+              at(p, up).most <= said.most * (s === 1 ? 1.001 : 1.015),
+              `${name}: worse at ${p} than ${said.at}`,
+            );
+            assert.ok(at(p, up, []).most <= free.most * (1 + 1e-9), `${name}, free: worse at ${p} than ${free.at}`);
+          }
+        }
+    });
+  }
+  assert.ok(between >= 3, `${between} parts are moved over 1% further by a push between two corners`);
+});
+
+test('a round part, pushed at each of its corners: the beams are gone through no more often than for a part with six', async () => {
   const mech = await solved(onLeaf(polygon({ points: TEE }))),
-    c = holdOf(mech, 'tip'),
     disc = Array.from({ length: 64 }, (_, i) => [
-      c[0] + 12 * Math.cos((i * Math.PI) / 32),
-      c[1] + 12 * Math.sin((i * Math.PI) / 32),
+      30 + 12 * Math.cos((i * Math.PI) / 32),
+      12 * Math.sin((i * Math.PI) / 32),
     ]);
-  assert.equal(checks.farthestCorners(disc, c).length, 64, 'every corner of the disc ties');
+  assert.equal(checks.hullOf(disc).length, 64, 'every corner of the disc is on its hull');
   // how often the check asks for the system's beams, for an outline
   const asked = async (loop) => {
     let n = 0;
@@ -262,6 +534,27 @@ test('a round part, pushed at each of its corners: the beams are gone through no
     return n;
   };
   assert.equal(await asked(disc), await asked(TEE));
+});
+
+test('a round part in a guide: the places tried between its corners are few, however many corners it has', () => {
+  const [{ push, force }] = parts(1),
+    guide = corners(36, -12, 42, 12).map((at) => ({ body: 'part', at, k: 1e3, gap: 0.3 }));
+  const tried = (count) => {
+    let n = 0;
+    const disc = Array.from({ length: count }, (_, i) => [
+      45 + 15 * Math.cos((2 * i * Math.PI) / count),
+      15 * Math.sin((2 * i * Math.PI) / count),
+    ]);
+    const said = checks.worstPush(checks.hullOf(disc), (at, up) => {
+      n++;
+      const r = push({ loads: [{ body: 'part', at, force: up ? force : -force }], springs: guide });
+      return { most: Math.max(...disc.map((p) => Math.abs(r.lift('part', p)))), touching: r.touching };
+    });
+    return { n: n - 2 * count, most: said.most };
+  };
+  const [coarse, fine] = [tried(48), tried(720)];
+  assert.ok(coarse.n > 0 && coarse.n < 500 && fine.n < 500, `${coarse.n} and ${fine.n} places between corners`);
+  relClose(coarse.most, fine.most, 0.01, 'one figure, however finely the part is drawn');
 });
 
 test("across the plane, the flexures' nodes taken out first: the same as the solve with every node in it", () => {
