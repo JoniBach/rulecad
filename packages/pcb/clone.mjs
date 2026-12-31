@@ -24,13 +24,19 @@ const CLONED = { planes: maybe(listOf(word, "a list of nets (['GND'])")), layers
  * say what this board does with them, and what it can't carry yet. Slotted holes are carried as slots, square and
  * rectangular pads keep their corners, surface pads turned by other than a quarter turn keep their outline and get
  * solder paste, and through-hole pads turned so keep their turn (rect.turn), their slot and any hole off their centre
- * turned with them.
+ * turned with them. A part keeps its courtyard, where the source gives one.
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {
   given('clone', 'circuit', circuit, CLONE);
   optionsGiven('clone', o, CLONED);
   return cloned(circuit, o);
+}
+// A part's courtyard with the part laid square: turned by deg about the part's place, as its pads are
+function courtyardOn({ w, h, x = 0, y = 0 }, deg) {
+  if (!deg) return { w, h, x, y };
+  const t = (deg * Math.PI) / 180;
+  return { w, h, x: x * Math.cos(t) - y * Math.sin(t), y: x * Math.sin(t) + y * Math.cos(t), turn: deg };
 }
 // The same with nothing checked, for sameCircuit, which reads its nets
 function cloned(circuit, o) {
@@ -78,6 +84,9 @@ function cloned(circuit, o) {
       const holes = (p.holes || []).map((h) =>
         quarterTurn ? h : { ...h, x: h.x * c - h.y * s, y: h.x * s + h.y * c },
       );
+      // The model stands in the footprint's own frame, as a library has it, and turns with a part laid square here. On
+      // the back that frame is half a turn from the part's (see padOf), whose pads KiCad stores flipped top to bottom
+      const turn = turnOf((quarterTurn ? 0 : p.rotation) + (p.layer === 'bottom' ? 180 : 0));
       return {
         name: p.ref,
         ftype: 'simple_chip',
@@ -92,9 +101,9 @@ function cloned(circuit, o) {
         ...(p.place === false ? { place: false } : {}),
         ...(holes.length ? { holes } : {}),
         ...(p.model && circuit.models?.[p.model.path]
-          ? { model: { ...p.model, ...circuit.models[p.model.path], turn: quarterTurn ? 0 : p.rotation } }
+          ? { model: { ...p.model, ...circuit.models[p.model.path], turn } }
           : {}),
-        courtyard: null,
+        courtyard: p.courtyard ? courtyardOn(p.courtyard, quarterTurn ? 0 : p.rotation) : null,
         pads,
       }; // no sch: laid out on the schematic in rows, each pin labelled with its net
     })

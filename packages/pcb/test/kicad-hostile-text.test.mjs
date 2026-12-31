@@ -130,15 +130,15 @@ test('sound and odd KiCad text reads as it did before the readers were rewritten
       [0, 1, 0],
     ],
   ]);
-  // a footprint: an element starts on a line of its own, so a courtyard line written after a pad on the pad's line is
-  // part of the pad's element and is not measured, as before
+  // a footprint: a courtyard line is measured wherever it is written, after a pad on the pad's line too (it was not, and
+  // nothing was said: #1168)
   const pad = '(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))';
   const line = (x) => `(fp_line (start -${x} -1) (end ${x} 1) (layer "F.CrtYd") (width 0.05))`;
   assert.deepEqual(fromKicad(`(footprint "x"\n${pad}\n \t\n  ${line(2)}\n${line(3)} ${line(9)})`).courtyard, {
     w: 18,
     h: 2,
   });
-  assert.equal(fromKicad(`(footprint "x"\n${pad} ${line(2)})`).courtyard, null);
+  assert.deepEqual(fromKicad(`(footprint "x"\n${pad} ${line(2)})`).courtyard, { w: 4, h: 2 });
   // a board: a quoted name keeps its brackets, its line ends and its escaped quotes; a quote never closed is passed over
   const part = (ref, x, net) =>
     `(footprint "R" (layer "F.Cu") (at ${x} 5) (property "Reference" "${ref}") ` +

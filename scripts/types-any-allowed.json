@@ -321,8 +321,6 @@
   "packages/pcb/check-context.d.mts: sourceEdgeGap(circuit)",
   "packages/pcb/check-context.d.mts: kicadRules(json)",
   "packages/pcb/check-context.d.mts: kicadRules(inherited)",
-  "packages/pcb/check-context.d.mts: kicadSourceEdge(json)",
-  "packages/pcb/check-context.d.mts: kicadSourceEdge(source)",
   "packages/pcb/check-context.d.mts: sourceErrors(json)",
   "packages/pcb/check-context.d.mts: sourceErrors(source)",
   "packages/pcb/checks-make.d.mts: kicadCheck(ctx)",

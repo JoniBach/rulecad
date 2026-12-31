@@ -1405,14 +1405,14 @@ test("3D models: KiCad's VRML read in mm, a STEP file measured, each model place
     'inches',
   );
   // A 1 x 2 x 1 box model on a part turned 90 at (10, 0) on top, and the same on the back at (-10, 0)
-  const model = (x, layer, rotation) => ({
+  const model = (x, layer, rotation, turn = 0) => ({
     type: 'cad_component',
     rulecad_model: {
       box: { min: [0, 0, 0], max: [1, 2, 1] },
       scale: [1, 1, 1],
       rotate: [0, 0, 0],
       offset: [0, 0, 0],
-      turn: 0,
+      turn,
       x,
       y: 0,
       rotation,
@@ -1435,11 +1435,20 @@ test("3D models: KiCad's VRML read in mm, a STEP file measured, each model place
   assert.deepEqual(
     bounds(partModels([model(-10, 'bottom', 0)], { thickness: 1.6 })),
     [
+      [-11, -10],
+      [0, 2],
+      [-1, 0],
+    ],
+    'on the back: mirrored as its pads are, hanging below',
+  );
+  assert.deepEqual(
+    bounds(partModels([model(-10, 'bottom', 0, 180)], { thickness: 1.6 })),
+    [
       [-10, -9],
       [-2, 0],
       [-1, 0],
     ],
-    'on the back: turned over top to bottom (as KiCad flips a footprint), hanging below',
+    'on the back, with the half turn clone gives its model: turned over top to bottom (as KiCad flips a footprint)',
   );
 });
 
