@@ -189,6 +189,13 @@ test('a frame inside is judged where a guess holds it, in every pose the whole t
       inside.some((t) => /^warn loose \(frame\/loose\) was judged .* turned 90° from that \(pose down\)/.test(t)),
       inside.join('\n'),
     );
+    // the whole a frame too, with the same beams and the same fault: each says its own
+    assembly(ws, 'over', arm(40));
+    assembly(ws, 'both', { ...arm(40), items: [...arm(40).items, { id: 'inner', assembly: 'over', at: [500, 0, 0] }] });
+    const both = of(check(cad, 'both'), 'frame.deflection', 'fail').map((x) => x.text),
+      whole = both.filter((x) => !x.startsWith('inner: '));
+    assert.ok(whole.length > 0);
+    assert.equal(both.length, 2 * whole.length, both.join('\n'));
     const sag = of(r, 'frame.deflection', 'fail').find((x) => x.refs.frame === 'rail'),
       own = of(check(cad, 'rail'), 'frame.deflection', 'fail').find((x) => `rail: ${x.text}` === sag.text);
     // a quarter turn about z, then moved

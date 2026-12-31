@@ -1,8 +1,8 @@
 // The frames inside an assembly, each judged by the checks it gets by itself (issue #1181). An assembly's own checks
 // solve the frame of its own beams and joins; one inside another assembly was solved by nobody, so a frame that fails
 // by itself passed as part of a whole. Each is checked here as its own file has it: under its own loads and held where
-// that file holds it (or where its lowest ends are guessed to be). What the whole puts on it is not known from the file, so it is not guessed at, and said so
-// (frame.inside).
+// that file holds it (or, where that says nothing, at its lowest ends). What the whole puts on it is not in that file,
+// so it is not guessed at, and is said not to be in it (frame.inside).
 import { jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { framesInside } from './beams.mjs';
@@ -74,17 +74,23 @@ const placeBy = (W) => {
 };
 
 // Whether the whole already gives a finding of a frame inside: the same words, but for the way to the frame before a
-// name; or, of parts that overlap, the same parts (their places are said from another corner)
+// name; or, of parts that overlap, the same parts (their places are said from another corner). The whole's own frame may
+// have a beam of the same name that does the same: with no way to this frame in it, that is no word of this one
 function alreadyGiven(findings, ids) {
   const plain = (t) => ids.reduce((x, id) => x.split(`${id}.`).join(''), String(t)),
-    pairs = (x) => (x.refs?.overlaps ?? []).map((o) => plain([o.a, o.b].sort().join('|')));
-  const said = new Set(findings.map((x) => `${x.level}|${x.code}|${plain(x.text)}`)),
-    lying = new Set(
-      findings.filter((x) => x.code === 'overlap').flatMap((x) => pairs(x).map((p) => `${x.level}|${p}`)),
-    );
-  return (x) =>
-    said.has(`${x.level}|${x.code}|${x.text}`) ||
-    (x.code === 'overlap' && (x.level === 'pass' || pairs(x).every((p) => lying.has(`${x.level}|${p}`))));
+    key = (x, t) => `${x.level}|${x.code}|${t}`,
+    pairs = (x) => (x.refs?.overlaps ?? []).map((o) => [o.a, o.b].sort().join('|'));
+  const said = new Set(),
+    lying = new Set();
+  for (const x of findings) {
+    if (x.code === 'schema' || plain(x.text) !== x.text) said.add(key(x, plain(x.text)));
+    if (x.code === 'overlap') for (const p of pairs(x)) if (plain(p) !== p) lying.add(key(x, plain(p)));
+  }
+  return (x) => {
+    if (x.code !== 'overlap') return said.has(key(x, x.text));
+    const its = pairs(x);
+    return x.level === 'pass' || (its.length > 0 && its.every((p) => lying.has(key(x, p))));
+  };
 }
 
 // Where a frame inside was held as it was judged, from its own frame.solve: its feet or its "supports", or a guess
