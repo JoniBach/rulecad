@@ -1,7 +1,7 @@
 // Copper layers and planes: each plane pin's via or a track to one, then the pours that fill the inner layers.
 import { SUB, holeSize, padsByPin, smtBounds } from './board-basics.mjs';
-import { insidePoints, toSegment } from './geometry.mjs';
 import { refuse, whole } from './given.mjs';
+import { roomFor } from './room.mjs';
 
 // Copper layers, top to bottom: 2, 4 or 6
 export function copperLayers(n) {
@@ -46,40 +46,7 @@ export function planeVias(out, add, board, copper) {
   for (const v of kept.vias)
     if (!laterIds.has(v.island)) circles.push({ id: `kept${circles.length}`, x: v.x, y: v.y, r: v.pad / 2 });
   const reachedBy = new Set(kept.islands.filter((k) => k.via && board.planes[k.net]).flatMap((k) => k.pins));
-  const toRect = (x, y, q) =>
-    Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0));
-  const toSeg = (x, y, a, c) => toSegment({ x, y }, a, c);
-  const edge = (x, y) => {
-    // how far inside the board
-    if (!b.outline)
-      return Math.min(
-        x - (b.center.x - b.width / 2),
-        b.center.x + b.width / 2 - x,
-        y - (b.center.y - b.height / 2),
-        b.center.y + b.height / 2 - y,
-      );
-    let d = Infinity;
-    for (let i = 0; i < b.outline.length; i++)
-      d = Math.min(d, toSeg(x, y, b.outline[i], b.outline[(i + 1) % b.outline.length]));
-    return insidePoints(b.outline, { x, y }) ? d : -d;
-  };
-  const viaFree = (x, y, own) =>
-    edge(x, y) >= via.pad / 2 + (b.min_board_edge_clearance ?? 0.2) &&
-    rects.every((q) => toRect(x, y, q) >= via.pad / 2 + (q.id === own ? 0.1 : clear)) &&
-    circles.every((c) => Math.hypot(x - c.x, y - c.y) >= c.r + via.pad / 2 + clear) &&
-    segs.every((g) => toSeg(x, y, g.a, g.b) >= via.pad / 2 + (g.w ?? width) / 2 + clear);
-  const trackFree = (a, c, layer, own) => {
-    const n = Math.max(2, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 0.05));
-    for (let i = 0; i <= n; i++) {
-      const x = a.x + ((c.x - a.x) * i) / n,
-        y = a.y + ((c.y - a.y) * i) / n;
-      if (rects.some((q) => q.id !== own && q.layer === layer && toRect(x, y, q) < width / 2 + clear)) return false;
-      if (circles.some((q) => Math.hypot(x - q.x, y - q.y) < q.r + width / 2 + clear)) return false;
-      if (segs.some((g) => g.layer === layer && toSeg(x, y, g.a, g.b) < width / 2 + (g.w ?? width) / 2 + clear))
-        return false;
-    }
-    return true;
-  };
+  const { viaFree, trackFree } = roomFor(b, { rects, circles, segs, via: via.pad, width, clear });
   const comps = new Map(out.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, e.center]));
   for (const [name, spec] of Object.entries(board.planes)) {
     if (!copper.includes(spec.layer) || /^(top|bottom)$/.test(spec.layer))
@@ -129,7 +96,8 @@ export function planeVias(out, add, board, copper) {
           from_layer: e.layer,
           to_layer: e.layer === 'top' ? 'bottom' : 'top',
         });
-        const places = [];
+        const places = [],
+          own = (q) => q.id === e.pcb_smtpad_id;
         {
           const c = comps.get(e.pcb_component_id) || pad,
             out0 = Math.atan2(pad.y - c.y, pad.x - c.x) || 0;
@@ -148,9 +116,7 @@ export function planeVias(out, add, board, copper) {
                 via.pad / 2;
               tries.push({ x: pad.x + ca * reach, y: pad.y + sa * reach });
             }
-          const ok = tries.find(
-            (t) => viaFree(t.x, t.y, e.pcb_smtpad_id) && trackFree(pad, t, e.layer, e.pcb_smtpad_id),
-          );
+          const ok = tries.find((t) => viaFree(t.x, t.y, own) && trackFree(pad, t, e.layer, own));
           // no room for its own: a short track to a via of the same net already placed, if one is clear to reach
           const shared =
             !ok &&
@@ -158,7 +124,7 @@ export function planeVias(out, add, board, copper) {
               .map((v) => ({ ...v, d: Math.hypot(v.x - pad.x, v.y - pad.y) }))
               .filter((v) => v.d <= 3)
               .sort((a, c) => a.d - c.d)
-              .find((v) => trackFree(pad, v, e.layer, e.pcb_smtpad_id));
+              .find((v) => trackFree(pad, v, e.layer, own));
           if (!ok && !shared) {
             stuck.push({ pin, name, x: pad.x, y: pad.y });
             continue;

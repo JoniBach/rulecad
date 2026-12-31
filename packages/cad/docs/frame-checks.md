@@ -261,9 +261,11 @@ racking, tipping, vibration.
   1. every sag the frame checks (each load's point, each named point, each guide) and the beam along its length,
      against the same limits as `frame.deflection`;
   2. its stress against its strength, with twice the margin;
-  3. the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each beam cut in four,
-     in the case that squeezes it most), with twice the margin, or within 2% of the frame as drawn where that already
-     buckles under twice its load;
+  3. the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each beam cut in four),
+     with twice the margin, or within 2% of the frame as drawn where that already buckles under twice its load. Every
+     case is judged and the least margin is given, also in a case that squeezes the beam little or pulls it. Where the
+     frame as drawn buckles so in more than 64 cases, those past the 64 are held to twice. A beam that no case squeezes
+     is not judged on this;
   4. its stress against the creep limit;
   5. every sag again with the beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the
      loads that last (no belt's or motor's brief push): its sag as it creeps;
@@ -273,7 +275,7 @@ racking, tipping, vibration.
   its top buckles at a quarter of it, and the whole frame's solve takes that in. Where that solve is not found, the
   beam is taken free to sway at one end, at that quarter.
 
-  Loads on joints are tried in every mix of the ways they can act, up to 16 mixes a pose. Past that (five such loads or
+  Loads on joints are tried in every mix of the ways they can act, up to 256 mixes a pose. Past that (nine such loads or
   more) they are tried all one way and all the other only. No beam is then passed: the finding is for information, and
   says that another mix may be worse (`refs.mixesLeftOut`).
 

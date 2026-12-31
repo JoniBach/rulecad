@@ -1847,7 +1847,9 @@ beam, a guide whose travel is not above 0 long, a support that says neither pinn
 `frames.input` (Refusal codes), and so is an option that is not a number above 0 (`limit`, `accuracy`, `rack.load`,
 `rack.limit`), its `field` naming it. A beam with no modulus, shear modulus or second moments is left out by name, with
 its joins. The
-finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves), its steps
+finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves; its `mixes` are the
+cases with every mix of the loads on joints, up to 256 a pose, and `summed(mixes)` gives them as sums of a few loads, the
+`parts` and `sum` its `sizing` takes), its steps
 (`frameBeams`, `frameLoads`, `frameSupports`, `frameJoins`, `frameMesh`, `guessSupports`), `frameChecks(model, f,
 options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `worstOf`, `rackOf`, `tipOf`,
 `frameMode` and `frameShape` (the lowest mode and the deflected shape for a picture, with `frameModeSvg` and
