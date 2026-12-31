@@ -17,13 +17,16 @@ bump: minor
   over thousands of parts drawn at random, and it is not looked for.
 - A push on a body held with play now always settles on its answer. About 4 in 100 of those tried on parts drawn at
   random did not: which holds bore changed for ever, and the figure was whatever the last round gave, one 24 mm
-  where the body moves under 1 mm.
+  where the body moves under 1 mm. So a figure can also go down: a bar on a leaf at its middle, with a guide to one
+  side, read 15.19 mm and gives 4.56 mm.
 - **A mechanism that passed this check can now warn or fail**, where the place left out was the softer one. A round part
   on the tip of a leaf is the plainest case: held at its edge, it is softest at its sides, which twist the leaf, not at
   its far end (a disc 24 mm across read 1.7 mm and gives 6.7 mm). Trap the part across the plane with a guide or a
   bridge, or stiffen what holds it.
 - `at`, in the finding, is the place that gave the figure: a corner, or a point between two. Where two corners give the
-  same, it is the one to the left, then the lower.
+  same, it is the one to the left, then the lower. A point between two corners can lie over a hollow in the outline,
+  between a fork's prongs, say, where there is no part to push on. It stands for a push shared by the two corners, which
+  moves the body as far, and the finding's words now say so.
 - The flexures between the bodies are now solved for once in the check, not again for each push, so the added pushes
   cost little on the bench's designs.
 

@@ -48,6 +48,10 @@ async function key() {
   main({ ...v, flexures: { ...flexures, lamina: (s) => (spec = s) } });
   return spec;
 }
+// The push is solved at rest, and takes from the bend in the plane only the most force the hand needs there. That is under
+// 2 N in each part here, so the push is the least there is, 1 N, or the part's own `check.side`. A bend solved in 2 steps,
+// not 24, gives the same findings to the last digit, and the key in a third of the time
+const FEW = { steps: 2 };
 // A leaf 30 mm long, its tip at (30, 0), carrying `tip`
 const onLeaf = (tip, o = {}) => ({
   height: 6,
@@ -55,6 +59,7 @@ const onLeaf = (tip, o = {}) => ({
   material: petg,
   printer: { line: 0.42, layer: 0.2, wall_min: 0.84 },
   kinematic: false,
+  physics: FEW,
   ground: [rect(-8, -8, 0, 8)],
   bodies: { tip },
   joints: {
@@ -190,7 +195,7 @@ function byHand(x, y) {
 test("the examples' key: its stem gives the same across the plane however its outline is listed, the softer end's figure", async () => {
   // its pad's two top corners are as far from its guide: 0.56 mm at the one over the guide, 0.70 mm at the other. (Its
   // way down alone, not back up as well: the push is 1 N either way, the least it is ever pushed)
-  const spec = { ...(await key()), sequence: ['rest', 'pressed'] };
+  const spec = { ...(await key()), sequence: ['rest', 'pressed'], physics: FEW };
   await sameEverywhere(spec, 'stem', 0.696, 0.01, 13);
 });
 
@@ -216,8 +221,9 @@ test('lamina() itself: a tee drawn from any of its points, either way round, giv
 });
 
 // ---------- a small change of the outline ----------
-// A guide's ridge across a part, as the design gives it
-const guided = (tip, guide, o) => onLeaf(tip, { guides: [{ body: 'tip', shape: rect(...guide) }], ...o });
+// A guide's ridge across a part, as the design gives it, but shallow: drawn in 2 layers or so, not 15, and it holds the
+// same place with the same play
+const guided = (tip, guide, o) => onLeaf(tip, { guides: [{ body: 'tip', shape: rect(...guide), depth: 0.3 }], ...o });
 // A bar across the leaf's tip, `up` mm above it and 14 mm below, its upper end in a guide
 const bar = (up) => corners(30, -14, 34, up);
 // A plate on the tip of a leaf 10 mm long and 8 tall, a guide's ridge across it from 1 to 8 mm past the tip, pushed 5 N;
@@ -249,7 +255,7 @@ test('a bar with one end guided: the free end is the worse, and is said, a hundr
   for (const x of said) {
     assert.equal(x.level, 'fail', x.text);
     assert.deepEqual(x.at, [34, -14], x.text);
-    assert.match(x.text, /at \(34\.0, -14\.0\)/);
+    assert.match(x.text, /at \(34\.0, -14\.0\) \(the hand/, 'a corner, and no more said of it');
     relClose(x.most, said[1].most, 1e-4, 'as with its ends as far');
   }
 });
@@ -288,6 +294,7 @@ test('a plate in a guide is moved further by a push at the middle of its end tha
   const mech = await solved(plateInGuide()),
     said = await across(mech, 'tip', [plate(0)]);
   assert.ok(said.at[0] === 35 && Math.abs(said.at[1]) < 1, said.text);
+  assert.match(said.text, /at \(35\.0, -?0\.\d\), between two of its corners or shared by the two \(the hand/);
   // By hand: the leaf a cantilever under the push F at 25 mm past its tip and the ridge's hold R at 8 mm, lifted at x
   // past its tip by (P a(x) + M b(x)) / E I; R is what stops it there at the gap (and what two corners give, 1 N/um each)
   const [F, L, EI] = [5, 10, (1810 * 0.84 * 8 ** 3) / 12],
@@ -297,6 +304,56 @@ test('a plate in a guide is moved further by a push at the middle of its end tha
     R = (F * under(8, 25) - 0.3) / (under(8, 8) + 1 / 2000);
   assert.ok(R > 0, `the ridge bears, ${R} N`);
   relClose(said.most, F * under(25, 25) - R * under(25, 8), 0.04, said.text);
+});
+
+test('a fork is moved furthest by a push between its prongs, where there is no part: the finding says it is a shared push', async () => {
+  // Two prongs of one length from a back on the leaf's tip, a guide on each side of the back
+  const fork = [
+    [20, -12.5],
+    [42, -12.5],
+    [42, -8],
+    [24, -8],
+    [24, 16],
+    [42, 16],
+    [42, 20],
+    [20, 20],
+  ];
+  const spec = onLeaf(polygon({ points: fork }), {
+      height: 8,
+      gap: 0.65,
+      check: { side: 4.33 },
+      guides: [rect(18, 16, 26, 22), rect(26, -14.5, 31, -10.5)].map((shape) => ({ body: 'tip', shape, depth: 0.3 })),
+    }),
+    { leaf } = spec.joints,
+    mech = await solved({
+      ...spec,
+      joints: { leaf: { ...leaf, params: { ...leaf.params, length: 20, thickness: 1.26 } } },
+      states: { bent: { leaf: 0.3 } },
+    }),
+    said = await across(mech, 'tip', [fork]);
+  assert.ok(said.at[0] === 42 && said.at[1] > -8 && said.at[1] < 16, `${said.text}: between the prongs`);
+  assert.match(said.text, /, between two of its corners or shared by the two \(the hand/);
+  // The same push, shared by the two prongs' outer corners so that it comes to the same place, moves it as far; and
+  // the whole of it at either corner does not move it over 1 mm
+  const springs = mech.guidesHeld.flatMap((x) =>
+      x.shape.flat().map((at) => ({ body: 'tip', at, k: 1e3, gap: spec.gap })),
+    ),
+    push = acrossThePlane(mech.sim.sys),
+    most = (share) =>
+      Math.max(
+        ...[1, -1].map((way) => {
+          const r = push({
+            loads: [
+              { body: 'tip', at: [42, -12.5], force: way * said.push * (1 - share) },
+              { body: 'tip', at: [42, 20], force: way * said.push * share },
+            ],
+            springs,
+          });
+          return Math.max(...fork.map((p) => Math.abs(r.lift('tip', p))));
+        }),
+      );
+  relClose(most((said.at[1] + 12.5) / 32.5), said.most, 1e-6, 'shared by the two corners');
+  assert.ok(said.level === 'fail' && most(0) < 1 && most(1) < 1, `${said.text}, ${most(0)} and ${most(1)} at the ends`);
 });
 
 // ---------- the hull, and the worst push on it ----------

@@ -71,21 +71,22 @@ export function hullOf(points) {
  * @param {number[][]} hull the hull's corners, in order round it
  * @param {(at: number[], up: boolean) => R} push what a push at a point does, up or down: how far the body moves at
  *   most, and which of its holds bear, each which way
- * @returns {R & { at: number[] }} the worst push. Of two that move it as far, a corner before a point between two, and the
- *   one to the left, then the lower
+ * @returns {R & { at: number[], between: boolean }} the worst push, and whether it is between two corners. That can be
+ *   over a hollow in the outline, where there is no part: it does what the push shared by the two corners does. Of two
+ *   that move it as far, a corner before a point between two, and the one to the left, then the lower
  */
 export function worstPush(hull, push) {
   const place = (x) => Math.round(x / STRAIGHT),
     corners = [],
     between = [];
   for (const up of [true, false]) {
-    const at = (p) => ({ ...push(p, up), at: p }),
-      round = hull.map(at);
+    const at = (p, inSide) => ({ ...push(p, up), at: p, between: inSide }),
+      round = hull.map((p) => at(p, false));
     corners.push(...round);
     const look = (a, b) => {
       if (a.touching.every((x, k) => x === b.touching[k])) return;
       if (Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) <= TOUCH) return;
-      const mid = at([(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2]);
+      const mid = at([(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2], true);
       between.push(mid);
       look(a, mid);
       look(mid, b);
@@ -1121,7 +1122,7 @@ export async function checksStage({
       const level = worst.most > 1 ? 'fail' : worst.most > gap ? 'warn' : 'pass';
       f(
         level,
-        `${b}: pushed ${push.toFixed(1)} N across the plane at (${worst.at.map((x) => x.toFixed(1)).join(', ')}) (the hand's pull 15° off the plane), ${worst.arm ? 'the flexures holding it move' : 'it moves'} ${worst.most.toFixed(2)} mm out of the plane, its guides' play included${level === 'pass' ? '' : `: it flexes out of the plane, ${level === 'fail' ? 'far' : 'more than the print gap'}. Trap it across the plane (a guide or a bridge), or stiffen what holds it`}`,
+        `${b}: pushed ${push.toFixed(1)} N across the plane at (${worst.at.map((x) => x.toFixed(1)).join(', ')})${worst.between ? ', between two of its corners or shared by the two' : ''} (the hand's pull 15° off the plane), ${worst.arm ? 'the flexures holding it move' : 'it moves'} ${worst.most.toFixed(2)} mm out of the plane, its guides' play included${level === 'pass' ? '' : `: it flexes out of the plane, ${level === 'fail' ? 'far' : 'more than the print gap'}. Trap it across the plane (a guide or a bridge), or stiffen what holds it`}`,
         'lamina.across',
         { body: b, most: worst.most, push, at: worst.at },
       );
