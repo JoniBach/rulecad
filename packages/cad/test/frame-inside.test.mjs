@@ -206,6 +206,26 @@ test('a frame two assemblies deep, turned, beside a frame of the outer one: cad 
   }
 });
 
+test("a kit says once when a levelling foot's pad goes on a frame inside: as that frame is built, not again as it is mounted", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws);
+    const tee = (more) => ({
+      frame: { supports: { 'p1.a': 'fixed' } },
+      items: [beam('p1', [0, 0, 0], [0, 0, 300]), beam('y1', [0, 10, 150], [0, 210, 150]), more],
+      joins: [{ kind: 'blind', a: 'y1.a', b: 'p1.top@150' }],
+    });
+    assembly(ws, 'leg', tee({ id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' }));
+    assembly(ws, 'pair', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0] }));
+    cad('kit', 'frame/pair');
+    const text = readme(ws, 'pair');
+    assert.match(under(text, 'Build'), /First, build leg \(frame\/leg\) by itself/);
+    assert.deepEqual(text.match(/Then screw \S+/g), ['Then screw foot-pad']);
+  } finally {
+    done();
+  }
+});
+
 test('a frame inside that no order builds is refused by its name, by cad order and by cad kit', () => {
   const { ws, cad, done } = workspace();
   try {
