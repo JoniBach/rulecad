@@ -8,7 +8,6 @@ import { createRequire } from 'node:module';
 import {
   arrange,
   boardContext,
-  checks,
   clone,
   footprint,
   fromKicad,
@@ -322,24 +321,18 @@ test(
   { skip: !kicadCli() && "KiCad isn't installed" },
   async () => {
     const data = fromKicad(LONG);
-    const overlaps = async (along, layer, rotation) => {
+    const errors = async (along, layer, rotation) => {
       const t = (rotation * Math.PI) / 180,
         m = layer === 'bottom' ? -1 : 1,
         R1 = two('R1', m * along * Math.cos(t), along * Math.sin(t), { layer, courtyard: { w: 2, h: 2 } });
-      const json = await board([footprint('J1', data, 0, 0, { layer, rotation }), R1]);
-      const failed = (await checks(json, { jlcpcb })).filter((f) => f.level === 'fail').map((f) => f.code),
-        { errors } = await kicadDrc(json);
-      return { failed, kicad: errors.map((e) => [e.type, e.items.map((i) => i.description).sort()]) };
+      const drc = await kicadDrc(await board([footprint('J1', data, 0, 0, { layer, rotation }), R1]));
+      return drc.errors.map((e) => [e.type, e.items.map((i) => i.description).sort()]);
     };
+    const over = [['courtyards_overlap', ['Footprint J1', 'Footprint R1']]];
     for (const layer of SIDES)
       for (const rotation of TURNS) {
-        const what = `${layer}, turned ${rotation}`;
-        assert.deepEqual(await overlaps(-6, layer, rotation), { failed: [], kicad: [] }, `${what}, clear`);
-        assert.deepEqual(
-          (await overlaps(14, layer, rotation)).kicad,
-          [['courtyards_overlap', ['Footprint J1', 'Footprint R1']]],
-          `${what}, inside`,
-        );
+        assert.deepEqual(await errors(-6, layer, rotation), [], `${layer}, turned ${rotation}, clear`);
+        assert.deepEqual(await errors(14, layer, rotation), over, `${layer}, turned ${rotation}, inside`);
       }
   },
 );

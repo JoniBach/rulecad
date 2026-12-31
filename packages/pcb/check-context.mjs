@@ -244,8 +244,8 @@ async function designRuleErrors(json, source, board, halves, same) {
 // courtyard is the room kept round it: an edge connector's is the socket's, and passes the edge by design. So the
 // parts are asked for again (outOfBoard: tscircuit's own check), each by its pads, its holes and its body in place of
 // its courtyard. The body is the one the part gives (rulecad_body), or, where it gives none and its courtyard passes
-// the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins). A clone's
-// part (cloned) isn't held by its model: that may pass the edge as the source has it, as a socket's mouth does.
+// the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins).
+// A clone's part (cloned) isn't held by its model: that may pass the edge as the source has it, as a socket's mouth does.
 // On a board with an outline (shaped) no body fails a part, as before: its pads are held to the outline one by one,
 // and fits says which parts' are inside.
 // -> { errors, unjudged: [{ part, past }] }: the parts left with no error whose courtyard passes the edge (or, on a

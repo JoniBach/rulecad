@@ -50,8 +50,9 @@ function kicadPad(p, q) {
 /**
  * A KiCad footprint (.kicad_mod text, KiCad 6 or later) as pad data: { pads, courtyard: { w, h, x, y } }, in mm, y up
  * (KiCad's y is down). The courtyard is the box round what the footprint draws of it, x and y its middle, left out
- * where that is the footprint's own; null where it draws none, or a circle alone, which isn't read. Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
- * a design never reads files. The pads and holes are those the same footprint gives on a board (fromKicadPcb, clone),
+ * where that is the footprint's own; null where it draws none, or a circle alone, which isn't read.
+ * Keep the result in a rule set's "footprints" (with its source), and place it with footprint(): a design never reads
+ * files. The pads and holes are those the same footprint gives on a board (fromKicadPcb, clone),
  * but for a castellated pad, which is a whole one here.
  * SMD pads: { pin, smd: true, x, y, w, h, circle?, corner? } (a pad turned a quarter: its w and h swapped; circle: true
  * for a round one, corner: its corners' radius; copper set off the pad's place is where KiCad draws it), or, turned by

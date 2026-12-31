@@ -186,8 +186,8 @@ const MESHES = mapOf(
 /**
  * Each part's 3D model on the board, as triangles in the board's frame (board bottom at z = 0, top at thickness): the
  * model's own scale, turn and offset as KiCad applies them, then its turn on the part (turn, where it has one) and the
- * part's place, as its pads take it: on the back mirrored in x, and hanging below. meshes: { file: triangles } for models with a mesh; a model with only a box is drawn as that box, and
- * one with boxes (pinHeaders) as those.
+ * part's place, as its pads take it: on the back mirrored in x, and hanging below. meshes: { file: triangles }
+ * for models with a mesh; a model with only a box is drawn as that box, and one with boxes (pinHeaders) as those.
  * @param {object[]} json render's @param {{ thickness: number, meshes?: object }} o @returns {number[][][]}
  */
 export function partModels(json, o) {

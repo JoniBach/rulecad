@@ -12,7 +12,8 @@ bump: minor
   far it passes the board's edge (`pcb.drc.body`) is right with it.
 - **An arc in a courtyard is read**, as its lines, rectangles and polygons are. A battery holder's, drawn half in arcs,
   came out up to 28 mm short. A footprint written on one line has its courtyard read; it was lost without a word. A
-  courtyard drawn as one circle still isn't read, and is `null`.
+  courtyard drawn as one circle still isn't read, and is `null`. One with a corner that has no place is refused
+  (`pcb.file`), as a pad is.
 - **KiCad's files have a turned part's courtyard where it is.** On a part turned a quarter it was written with its sides
   swapped, and KiCad's own check judged it there.
 - **The 3D model of a part on the back of a board is where its pads are (#1169).** It was half a turn round from

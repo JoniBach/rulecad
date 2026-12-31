@@ -577,7 +577,8 @@ function planesOf(root) {
  * copper, KiCad's connect pads, with paste: false, and other_side: true where it is on the other side), and its
  * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
  * is long, with its own sizes in slot: [w, h]). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
- * y its middle in the part's frame, left out where that is the part's own). The board's own holes (a mounting hole) are in holes.
+ * y its middle in the part's frame, left out where that is the part's own). The board's own holes (a mounting
+ * hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
  * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
