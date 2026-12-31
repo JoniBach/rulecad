@@ -2,6 +2,28 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.13.0: The mixes of the loads on joints, as sums of a few loads; A frame with a panel lying on two of its beams is judged on buckling as a whole
+
+### Added
+
+- The frame model's `summed(cases)` gives its cases as sums of parts: each pose's weights, and each load on a joint
+  once. `@rulecad/fea`'s `sizing` and `combine` take them so.
+
+### Changed
+
+- The model's `mixes` holds every mix of the loads on joints up to 256 a pose (eight loads), in place of 16 (four
+  loads). Past that it still holds them all one way and all the other, and `mixesLeftOut` says so.
+
+No printed size moves.
+
+### Fixed
+
+- `frame.buckling` finds the whole frame's own factor where a panel lies on beams that make no closed bay. The panel's
+  weight is spread along those beams, and the solve for buckling did not find it there, so the factor was said not to be
+  found. A frame that buckles under twice its load as drawn is now warned of, and one that buckles under its load fails.
+
+No printed size moves.
+
 ## 0.12.0: A frame's sag, stress and buckling take each joint's load in its worst sense; PLA's printed fittings are sized on the newest edition of its maker's sheet; frame.tip finds joints' loads that tip a frame in opposite senses
 
 ### Added
