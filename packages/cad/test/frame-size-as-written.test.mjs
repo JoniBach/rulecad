@@ -133,3 +133,79 @@ test('frame sizing: a profile turned down for its joins is named with why, in th
     done();
   }
 });
+
+test("frame sizing: a frame with a panel lying on two of its rails is sized and judged on buckling, the panel's weight on them (issue #1165)", () => {
+  // A 400 x 300 x 350 mm box, all in one 20 mm profile, with a 3 mm lid whose bay is not closed: the top's side rails
+  // are joined to nothing, so the lid lies on x1 and x2
+  const W = 400,
+    D = 300,
+    H = 350,
+    open = (profile, frame) => {
+      const beam = { profile },
+        posts = [
+          [0, 0],
+          [W, 0],
+          [0, D],
+          [W, D],
+        ];
+      const rails = [H - 10, 10].flatMap((z, i) => [
+        { id: `x${2 * i + 1}`, beam, from: [10, 0, z], to: [W - 10, 0, z] },
+        { id: `x${2 * i + 2}`, beam, from: [10, D, z], to: [W - 10, D, z] },
+        { id: `y${2 * i + 1}`, beam, from: [0, 10, z], to: [0, D - 10, z] },
+        { id: `y${2 * i + 2}`, beam, from: [W, 10, z], to: [W, D - 10, z] },
+      ]);
+      const blind = (rail, a, b, z) => [
+        { kind: 'blind', a: `${rail}.a`, b: `${a}@${z}` },
+        { kind: 'blind', a: `${rail}.b`, b: `${b}@${z}` },
+      ];
+      return {
+        title: 'Open box',
+        kind: 'fit',
+        items: [
+          ...posts.map(([x, y], i) => ({ id: `z${i + 1}`, beam, from: [x, y, 0], to: [x, y, H] })),
+          ...rails,
+          { id: 'lid', panel: { sheet: 'acrylic', thickness: 3, bay: ['x1', 'y2', 'x2', 'y1'], out: [0, 0, 1] } },
+        ],
+        joins: [
+          ...blind('x1', 'z1.back', 'z2.front', H - 10),
+          ...blind('x2', 'z3.back', 'z4.front', H - 10),
+          ...blind('x3', 'z1.back', 'z2.front', 10),
+          ...blind('x4', 'z3.back', 'z4.front', 10),
+          ...blind('y3', 'z1.top', 'z3.bottom', 10),
+          ...blind('y4', 'z2.top', 'z4.bottom', 10),
+        ],
+        frame: { points: ['x1.top@50%'], ...frame },
+      };
+    };
+  const size = { profiles: ['2020-openbuilds', '2020-misumi-hfs5'] };
+  const { cad, done } = frames({
+    drawn: open('2020-misumi-hfs5', { size }),
+    sized: open('2020-openbuilds', { printed: 'petg' }),
+  });
+  try {
+    const drawn = cad.findings('check', 'frame/drawn', '--json'),
+      [found] = byCode(drawn, 'frame.size');
+    assert.match(byCode(drawn, 'frame.solve')[0].text, /lid lies on x1, x2, .* its [\d.]+ kg is spread along them/);
+    assert.equal(found.level, 'info', found.text);
+    assert.deepEqual([...new Set(found.refs.groups.map((g) => g.choice))], ['2020-openbuilds']);
+    // the sag it is sized with is that of frame.deflection, on the same lines in the profile chosen
+    const tried = cad.json('frame', 'frame/drawn', '--size', '--json').sags.find((x) => x.where === 'x1.top@50%'),
+      sized = cad.findings('check', 'frame/sized', '--json'),
+      sag = byCode(sized, 'frame.deflection').find((x) => x.refs.where === 'x1.top@50%');
+    relClose(tried.sag, sag.values.sag, 0.005, 'the sag at the middle of x1');
+    // each frame's own buckling factor is given
+    for (const all of [drawn, sized])
+      assert.ok(
+        byCode(all, 'frame.buckling').some((x) => x.values?.factor > 1),
+        byCode(all, 'frame.buckling')
+          .map((x) => x.text)
+          .join('\n'),
+      );
+    // and a beam tried printed is judged on it, not on a post free to sway in its place
+    const printed = byCode(sized, 'beam.printable').filter((x) => x.values?.margins?.buckling != null);
+    assert.ok(printed.length > 0);
+    for (const x of printed) assert.doesNotMatch(x.text, /the whole frame's buckling is not found/);
+  } finally {
+    done();
+  }
+});

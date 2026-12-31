@@ -68,6 +68,8 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
  * @property {Vec3} [up] the direction local z leans towards (global +Z, or +X for an element along Z)
  * @property {{ a?: EndJoin, b?: EndJoin }} [ends] how each end is joined to its node ('rigid' if left out)
  * @property {string | number} [of] the member this is a piece of (set by `subdivide`, handed back in the results)
+ * @property {(string | number)[]} [cutFrom] the elements it was cut from, by name (set by `subdivide`): a spread load
+ *   that names one of them lies on every piece of it. None of them may still be an element of the frame
  */
 /**
  * @typedef {boolean | number | 'fixed' | 'free'} Hold one freedom of a support: held (true), free, or a spring to
@@ -82,6 +84,7 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
  *   {{ node: string | number, force?: Vec3, moment?: Vec3 } |
  *   { element: string | number, spread: Vec3, axes?: 'global' | 'local' }} FrameLoad a force (N) and moment (N·mm) at a
  *   node, in global axes; or a load spread evenly along an element, N per mm of its length, in global axes or its own
+ *   (an element `subdivide` cut may still be named: the load lies on all its pieces)
  */
 /**
  * @typedef {object} FrameModel
@@ -140,7 +143,7 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
 
 const FREEDOMS = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
 const MODEL_KEYS = ['nodes', 'elements', 'sections', 'materials', 'supports', 'loads', 'gravity', 'masses', 'loose'];
-const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of'];
+const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of', 'cutFrom'];
 const NODE_LOAD_KEYS = ['node', 'force', 'moment'],
   SPREAD_LOAD_KEYS = ['element', 'spread', 'axes'];
 const FRAME_OPTIONS = ['shear'];
@@ -946,12 +949,40 @@ function read(model, { shear = true } = {}) {
       { field: 'supports', got: model.supports },
     );
   const span = Math.max(...[0, 1, 2].map((c) => Math.max(...at.map((p) => p[c])) - Math.min(...at.map((p) => p[c]))));
-  return { ids, at, index, N, els, elementIds, held, ground, supported, nodeOf, span };
+  const piecesOf = piecesByName(elements, elementIds);
+  // the elements a name stands for: the one of that name, or every piece of the one that was cut
+  const elementsOf = (id) => (elementIds.has(id) ? [elementIds.get(id)] : piecesOf.get(id));
+  return { ids, at, index, N, els, elementsOf, held, ground, supported, nodeOf, span };
+}
+
+// Each element that was cut, by its name, and its pieces' places in the list, from what each piece says it was cut from
+// (`cutFrom`). One name stands for one thing: an element still in the frame is not also what others were cut from, or a
+// load that names it would lie on a part of what it was meant for
+function piecesByName(elements, elementIds) {
+  const piecesOf = new Map();
+  elements.forEach((e, i) => {
+    if (e?.cutFrom === undefined) return;
+    const wrong = (why) =>
+      refuse('input', `element ${said(e.id ?? i)}'s cutFrom ${why}`, {
+        field: `elements[${i}].cutFrom`,
+        got: e.cutFrom,
+      });
+    const isName = (x) => typeof x === 'string' || Number.isFinite(x);
+    if (!Array.isArray(e.cutFrom) || !e.cutFrom.every(isName))
+      wrong(`is ${said(e.cutFrom)}: a list of the elements it was cut from, by name`);
+    for (const from of new Set(e.cutFrom.map(String))) {
+      if (elementIds.has(from))
+        wrong(`names ${said(from)}, which is still an element: give the piece or that element another name`);
+      if (!piecesOf.has(from)) piecesOf.set(from, []);
+      piecesOf.get(from).push(i);
+    }
+  });
+  return piecesOf;
 }
 
 // The loads of one case: forces on every freedom, and each element's spread load in its own axes
 function loadCase(f, { loads = [], gravity, masses = {} }) {
-  const { N, els, elementIds, nodeOf } = f,
+  const { N, els, elementsOf, nodeOf } = f,
     nodal = new Float64Array(6 * N),
     spread = new Float64Array(3 * els.length),
     lumped = new Float64Array(N);
@@ -1014,8 +1045,8 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
           got: l,
         });
     } else if (l && l.element !== undefined) {
-      const e =
-        elementIds.get(String(l.element)) ??
+      const named =
+        elementsOf(String(l.element)) ??
         refuse('load', `load ${i + 1} names element ${said(l.element)}, which is not in elements`, {
           field: `loads[${i}].element`,
           got: l.element,
@@ -1030,8 +1061,10 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
           field: `loads[${i}].axes`,
           got: l.axes,
         });
-      const w = l.axes === 'local' ? l.spread : toLocal3(els[e].R, l.spread);
-      for (let c = 0; c < 3; c++) spread[3 * e + c] += w[c];
+      for (const e of named) {
+        const w = l.axes === 'local' ? l.spread : toLocal3(els[e].R, l.spread);
+        for (let c = 0; c < 3; c++) spread[3 * e + c] += w[c];
+      }
     } else
       refuse('load', `load ${i + 1} is ${said(l)}: { node, force, moment } or { element, spread }`, {
         field: `loads[${i}]`,
@@ -2109,11 +2142,38 @@ export const modes = (model, o = {}) => {
   return frame(model, fo).modes(mo);
 };
 
+// The names a frame's elements have, and had before they were cut; two elements of one name are refused, as frame() does
+function namesIn(elements) {
+  const ids = new Map();
+  elements.forEach((e, i) => {
+    const id = e?.id ?? i;
+    if (ids.has(String(id)))
+      refuse('input', `two elements are called ${said(id)}: each needs its own id`, {
+        field: `elements[${i}].id`,
+        got: id,
+      });
+    ids.set(String(id), i);
+  });
+  return new Set([...ids.keys(), ...piecesByName(elements, ids).keys()]);
+}
+// `count` names for what an element is cut into, "<element>/1" and on, with a slash more where one of them is taken: a
+// load, a support or a mass that names what was there before then still finds it. The names given are taken from then on
+function freshNames(id, count, taken) {
+  for (let stem = `${id}/`; ; stem += '/') {
+    const names = Array.from({ length: count }, (_, k) => `${stem}${k + 1}`);
+    if (names.some((x) => taken.has(x))) continue;
+    for (const x of names) taken.add(x);
+    return names;
+  }
+}
+
 /**
  * The same frame with every element cut into `pieces` equal lengths, for buckling and modes: one element cannot bow
  * between its own ends, so a column's Euler load is 22% out with one element, 0.8% with two and 0.05% with four. New
  * nodes are named "<element>/<k>" (or added to the end of a list of nodes), new elements "<element>/<k>" with `of`
- * naming the element they came from; end joints stay at the member's own ends, and spread loads follow their pieces.
+ * naming the element they came from (where the frame has one of those names already, all of that element's take a slash
+ * more, "<element>//<k>": no name is given twice); end joints stay at the member's own ends, and spread loads follow their pieces:
+ * the model's own, and any given to a solve of it by the name of an element as it was before (`cutFrom`).
  * @param {FrameModel} model @param {number} [pieces] 4
  * @returns {FrameModel}
  */
@@ -2128,6 +2188,8 @@ export function subdivide(model, pieces = 4) {
   const list = Array.isArray(model.nodes),
     nodes = list ? [...model.nodes] : { ...model.nodes },
     parts = new Map();
+  const names = namesIn(model.elements),
+    nodeNames = new Set(Object.keys(nodes));
   const elements = model.elements.flatMap((e, i) => {
     const id = e.id ?? i,
       pa = model.nodes[e.a],
@@ -2142,17 +2204,20 @@ export function subdivide(model, pieces = 4) {
           got: end,
           node: end,
         });
+    const called = pieces === 1 ? [id] : freshNames(id, pieces, names),
+      nodesCalled = list ? [] : freshNames(id, pieces - 1, nodeNames);
     const mid = Array.from({ length: pieces - 1 }, (_, k) => {
       const t = (k + 1) / pieces,
         p = /** @type {Vec3} */ (pa.map((v, c) => v + t * (pb[c] - v)));
       if (list) return nodes.push(p) - 1;
-      nodes[`${id}/${k + 1}`] = p;
-      return `${id}/${k + 1}`;
+      nodes[nodesCalled[k]] = p;
+      return nodesCalled[k];
     });
     const made = Array.from({ length: pieces }, (_, k) => ({
       ...e,
-      id: pieces === 1 ? id : `${id}/${k + 1}`,
+      id: called[k],
       of: e.of ?? id,
+      ...(pieces === 1 ? {} : { cutFrom: [...(e.cutFrom ?? []), id] }),
       a: k ? mid[k - 1] : e.a,
       b: k < pieces - 1 ? mid[k] : e.b,
       ends: { a: k ? 'rigid' : (e.ends?.a ?? 'rigid'), b: k < pieces - 1 ? 'rigid' : (e.ends?.b ?? 'rigid') },
