@@ -75,6 +75,7 @@ export const MINUTES = {
   'packages/create-rulecad/test/stranger.test.mjs': 1.8,
   'packages/flexures/test/lamina-frame-sag.test.mjs': 1.8,
   'packages/flexures/test/lamina-body-stress.test.mjs': 1.7,
+  'packages/cad/test/frame-inside.test.mjs': 1.6, // (an estimate, new with issue #1172: 174 s here beside other work)
   'packages/cad/test/frame-size-write.test.mjs': 1.6,
   'packages/cad/test/output-writes-kit.test.mjs': 1.6,
   'packages/cad/test/frame-size-as-written.test.mjs': 1.5, // (an estimate, new with issue #647: 91 s here beside other work)

@@ -13,9 +13,9 @@ import { CadError } from './errors.mjs';
 import { buildAssembly } from './assembly.mjs';
 import { shoppingList, flowText } from './list.mjs';
 import { platesOf, checkPlate, nameSaid } from './plates.mjs';
-import { cutListOf, writeBeamSheets } from './beams.mjs';
+import { cutListOf, writeBeamSheets, marksInside } from './beams.mjs';
 import { writeJigs } from './jigs.mjs';
-import { frameBuild, frameStepPictures } from './framebuild.mjs';
+import { frameBuild, frameStepPictures, buildsInside, insideSaid, withInside } from './framebuild.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { withPreload } from './slotnuts.mjs';
 import { threemf, slotOf } from './threemf.mjs';
@@ -86,6 +86,85 @@ const csv = (rows) =>
     )
     .join('\n');
 
+// Where each upright stands: a plan of the frame's corners, so the build is followed without the pictures
+function uprightLines(s, marks, level) {
+  const plan = uprightPlan(s, marks);
+  return plan
+    ? [
+        `${level} Where the uprights stand`,
+        '',
+        plan.said,
+        '',
+        ...table(['Upright', 'Corner', 'x, y (mm, its centre line)', 'Mark'], plan.rows),
+        '',
+      ]
+    : [];
+}
+
+// A frame's build (frameBuild's): its steps, the tightening of each kind of join, and the diagonals of each bay
+function frameLines(frame, { pads, local, pics }) {
+  const out = [];
+  for (const st of frame.steps) {
+    out.push(`${st.n}. ${local(st.text)}`);
+    for (const l of st.lines ?? []) out.push(`   - ${local(l)}`);
+    // (a pad of an assembly inside this one goes on with that assembly's item)
+    for (const c of pads.filter((x) => st.items?.some((i) => x.of === i || x.of.startsWith(`${i}.`))))
+      out.push(`   - Then screw ${c.id} (printed beside it) into ${c.of} by hand, as far as levels the frame`);
+    if (pics.has(st.n)) out.push('', `   ![Step ${st.n}](${pics.get(st.n)})`, '');
+  }
+  out.push('');
+  for (const x of frame.notFlat ?? []) out.push(`The bay of ${x.name} is built on the frame, not flat: ${x.why}.`, '');
+  if (frame.torques.length)
+    out.push(
+      '### Tightening, by kind of join',
+      '',
+      ...table(
+        ['Join', 'Joins', 'Screws', 'Key', 'N m', 'Why'],
+        frame.torques.map((t) => [t.kind, t.joins, t.fasteners.join(', '), t.key, mm(t.torque), t.why]),
+      ),
+      '',
+    );
+  if (frame.bays.length)
+    out.push(
+      '### Diagonals',
+      '',
+      'Measure both diagonals of each bay, inside corner to inside corner. Where they differ by more than the last column, push the corners of the long diagonal together, tighten and measure again.',
+      '',
+      ...table(
+        ['Bay', 'Opening, mm', 'Each diagonal, mm', 'Accept a difference up to, mm'],
+        frame.bays.map((b) => [b.name, `${mm(b.width)} x ${mm(b.height)}`, mm(b.square.diagonal), mm(b.square.accept)]),
+      ),
+      '',
+    );
+  return out;
+}
+
+// The heading a frame inside this assembly is built under (one for all that are built the same)
+const insideHeading = (g) => `Build ${insideSaid(g)}`;
+
+// The build of a frame inside this assembly, all that its own kit has: its uprights, its steps, the tightening and the
+// diagonals, by its own beams' names, with the marks of this kit's one cut list
+function insideSection(g, { ref, marks, local, pics }) {
+  const [first] = g.items,
+    own = marksInside(marks, first),
+    beam = own[0].items[0],
+    each = g.items.map((id) => `\`${id}.${beam}\``).join(' or ');
+  return [
+    `## ${insideHeading(g)}`,
+    '',
+    `${g.items.length > 1 ? `Build ${g.items.length} of these, each by itself and each the same way: they go` : 'Build this frame by itself: it goes'} on whole in the build of \`${ref}\`, further down. Its parts have their own names here: \`${beam}\` is ${each} in the lists above. Snug joins are tightened to their torque once their bay is square.`,
+    '',
+    ...uprightLines(g.s, own, '###'),
+    '### Steps',
+    '',
+    ...frameLines(g.build, {
+      pads: companions(g.s),
+      local: (t) => local(t).replace(`(cad list ${ref})`, '(under "Cut", above)'), // (the kit is read without cad)
+      pics,
+    }),
+  ];
+}
+
 /** The kit's folder for an assembly: exports/<project>/<assembly>-kit. @param {object} s a built assembly */
 export const kitDir = (s) => paths.exports(s.project, `${s.name}-kit`);
 
@@ -118,7 +197,8 @@ async function plate3mf(ref, file) {
  * build from: no beams, nothing printed and nothing bought.
  * @param {object} s a built assembly @param {object[]} findings checkAssembly's
  * @param {{ pictures?: boolean, preview?: Function }} [o] pictures: draw the whole and each step (needs Chrome; preview is lib/preview.mjs's)
- * @returns {Promise<{ dir: string, files: string[], plates: object[], kept: object[], renamed: object[], off: object[], left: object[], jigs: object | null, sheets: object[], steps: number, findings: object[] }>}
+ * @returns {Promise<{ dir: string, files: string[], plates: object[], kept: object[], renamed: object[], off: object[], left: object[], jigs: object | null, sheets: object[], steps: number, frames: object[], findings: object[] }>}
+ *   frames: each frame inside the assembly: the items built that way, its assembly and how many steps it takes
  */
 export async function writeKit(s, findings, { pictures = false, preview = null } = {}) {
   const ref = `${s.project}/${s.name}`,
@@ -183,8 +263,10 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     : [];
   // What to buy, and how it goes together
   const list = shoppingList(s),
-    frame = s.joins?.length ? frameBuild(s) : null,
-    order = !frame && isBuilt(s) ? withPreload(s, orderOf(s)) : null;
+    inside = buildsInside(s).map((g) => ({ ...g, pics: new Map() })),
+    told = (r) => withInside(r, inside, (g) => `under "${insideHeading(g)}"`),
+    frame = s.joins?.length ? told(frameBuild(s)) : null,
+    order = !frame && isBuilt(s) ? told(withPreload(s, orderOf(s))) : null;
   if (
     !cut &&
     !plates.length &&
@@ -198,6 +280,8 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       `${ref} has nothing to build a kit from: no beams, nothing printed and nothing bought`,
     );
   if (frame?.stuck || order?.stuck) throw new CadError('kit.order', `${ref}: ${(frame ?? order).stuck.text}`);
+  const shut = inside.find((g) => g.build.stuck);
+  if (shut) throw new CadError('kit.order', `${ref}: ${insideSaid(shut)}: ${shut.build.stuck.text}`);
   // a sheet named in a step by its file in exports/ is named by its file in the kit
   const local = (t) =>
     sheets.reduce(
@@ -221,18 +305,20 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       { title: s.a.title || s.name, meta: 'as built', out: whole },
     );
     files.push(rel(whole));
-    if (frame)
-      for (const { n, parts } of frameStepPictures(s, frame)) {
-        const st = frame.steps[n - 1],
-          out = path.join(dir, 'pictures', `step-${String(n).padStart(2, '0')}.png`);
+    const steps = async (of, build, title, prefix, into) => {
+      for (const { n, parts } of frameStepPictures(of, build)) {
+        const out = path.join(dir, 'pictures', `${prefix}step-${String(n).padStart(2, '0')}.png`);
         await preview(parts, {
-          title: `${s.a.title || s.name}: step ${n} of ${frame.steps.length}`,
-          meta: st.text,
+          title: `${title}: step ${n} of ${build.steps.length}`,
+          meta: build.steps[n - 1].text,
           out,
         });
         files.push(rel(out));
-        pics.set(n, rel(out));
+        into.set(n, rel(out));
       }
+    };
+    for (const g of inside) await steps(g.s, g.build, g.items.join(', '), `${g.items[0]}-`, g.pics);
+    if (frame) await steps(s, frame, s.a.title || s.name, '', pics);
   }
 
   // buy.csv: one row a line to buy
@@ -301,6 +387,9 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
         ...(pictures
           ? [
               [`pictures/${s.name}.png`, 'The whole, as built, from six sides'],
+              ...inside.flatMap((g) =>
+                [...g.pics].map(([n, f]) => [f, `${g.items.join(', ')}: step ${n}, what is on the bench then`]),
+              ),
               ...[...pics].map(([n, f]) => [f, `Step ${n}, what is on the bench then`]),
             ]
           : []),
@@ -323,6 +412,11 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   );
   for (const f of warns) out.push(`- Warning: ${f.text}`);
   for (const f of said) out.push(`- ${f.text}`);
+  // (cad check of this assembly does not check a frame inside it as a frame: said, with the command that does)
+  for (const g of inside)
+    out.push(
+      `- ${insideSaid(g)} ${g.items.length > 1 ? 'are frames' : 'is a frame'} built by ${g.items.length > 1 ? 'themselves' : 'itself'}, and a frame's own checks (how far it bends, its joins, its squareness) are not among these: \`cad check ${g.assembly}\` gives them${g.set ? `, with the values that file has: \`${ref}\` sets others` : ''}.`,
+    );
   out.push('');
 
   // what to buy
@@ -510,65 +604,20 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     );
   }
 
-  // where each upright stands: a plan of the frame's corners, so the build is followed without the pictures
-  const plan = uprightPlan(s, list.cut?.marks ?? []);
-  if (frame && plan)
-    out.push(
-      '## Where the uprights stand',
-      '',
-      plan.said,
-      '',
-      ...table(['Upright', 'Corner', 'x, y (mm, its centre line)', 'Mark'], plan.rows),
-      '',
-    );
-
-  // the build
-  const pads = companions(s);
+  // the build: each frame inside this assembly by itself first, then the assembly's own
+  for (const g of inside) out.push(...insideSection(g, { ref, marks: cut.marks, local, pics: g.pics }));
   if (frame) {
+    // (a pad of a frame inside is screwed in as that frame is built)
+    const apart = inside.flatMap((g) => g.items.map((id) => `${id}.`)),
+      pads = companions(s).filter((x) => !apart.some((id) => x.of.startsWith(id)));
     out.push(
+      ...uprightLines(s, cut?.marks ?? [], '##'),
       '## Build',
       '',
       'From bars to a square frame, then the rest mounted on it. Snug joins are tightened to their torque once their bay is square.',
       '',
+      ...frameLines(frame, { pads, local, pics }),
     );
-    for (const st of frame.steps) {
-      out.push(`${st.n}. ${local(st.text)}`);
-      for (const l of st.lines ?? []) out.push(`   - ${local(l)}`);
-      // (a pad of an assembly inside this one goes on with that assembly's item)
-      for (const c of pads.filter((x) => st.items?.some((i) => x.of === i || x.of.startsWith(`${i}.`))))
-        out.push(`   - Then screw ${c.id} (printed beside it) into ${c.of} by hand, as far as levels the frame`);
-      if (pics.has(st.n)) out.push('', `   ![Step ${st.n}](${pics.get(st.n)})`, '');
-    }
-    out.push('');
-    for (const x of frame.notFlat ?? [])
-      out.push(`The bay of ${x.name} is built on the frame, not flat: ${x.why}.`, '');
-    if (frame.torques.length)
-      out.push(
-        '### Tightening, by kind of join',
-        '',
-        ...table(
-          ['Join', 'Joins', 'Screws', 'Key', 'N m', 'Why'],
-          frame.torques.map((t) => [t.kind, t.joins, t.fasteners.join(', '), t.key, mm(t.torque), t.why]),
-        ),
-        '',
-      );
-    if (frame.bays.length)
-      out.push(
-        '### Diagonals',
-        '',
-        'Measure both diagonals of each bay, inside corner to inside corner. Where they differ by more than the last column, push the corners of the long diagonal together, tighten and measure again.',
-        '',
-        ...table(
-          ['Bay', 'Opening, mm', 'Each diagonal, mm', 'Accept a difference up to, mm'],
-          frame.bays.map((b) => [
-            b.name,
-            `${mm(b.width)} x ${mm(b.height)}`,
-            mm(b.square.diagonal),
-            mm(b.square.accept),
-          ]),
-        ),
-        '',
-      );
   } else if (order) {
     out.push('## Build', '');
     for (const st of order.steps) {
@@ -602,6 +651,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       : null,
     sheets: sheets.map((x) => ({ mark: x.mark, file: x.kit, items: x.items })),
     steps: frame?.steps.length ?? order?.steps.length ?? 0,
+    frames: inside.map((g) => ({ items: g.items, assembly: g.assembly, steps: g.build.steps.length })),
     findings: warns,
   };
 }

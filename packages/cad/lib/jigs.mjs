@@ -28,7 +28,7 @@ import { check as printCheck } from '@rulecad/printcheck';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { threemf } from './threemf.mjs';
-import { cutListOf } from './beams.mjs';
+import { cutListOf, framesInside } from './beams.mjs';
 import { plasticOf } from './fittings.mjs';
 import { writeOutput, removeOutputsNamed } from './own-files.mjs';
 import { mm2 as mm, dot, reason } from './helpers.mjs';
@@ -138,11 +138,124 @@ function cornerFit(m, F, ai, bi, beams, worlds) {
   return { ok: !why.length, on, why, short: r3(need.a - on.a + need.b - on.b + 100 * hits.size) };
 }
 
+// The squaring corners of a frame's square joins, each given to add, or a warning (jig.square) where none fits. inside:
+// the way to a frame inside the assembly, and where it stands there: its joins and beams are said by that way
+function squareCorners(s, { fx, add, warn, marks, inside: within = null }) {
+  const way = within ? `${within.id}.` : '',
+    said = within ? `${within.id}: ` : '',
+    refs = (j) => ({ join: j.index, ...(within ? { frame: within.id } : {}) });
+  // each on a face of each beam in one plane, of the hand whose arm b lies on b, its
+  // tongues whole on their beams and its plate clear of every beam; the outer pair of faces first, then right-handed
+  const placed = s.joins?.length ? placeItems(s.motion, s.jointValues) : [],
+    worlds = Object.fromEntries(s.motion.items.map((x, i) => [x[0], placed[i]])),
+    beams = new Map(s.objects.filter((o) => o.beam && !o.unplaced).map((o) => [o.id, o.beam]));
+  const middle = (() => {
+    const pts = [...beams.keys()]
+      .filter((id) => worlds[id])
+      .map((id) => {
+        const W = worlds[id],
+          L = beams.get(id).length;
+        return [(W[2] * L) / 2 + W[3], (W[6] * L) / 2 + W[7], (W[10] * L) / 2 + W[11]];
+      });
+    return pts.length ? [0, 1, 2].map((k) => pts.reduce((t, p) => t + p[k], 0) / pts.length) : [0, 0, 0];
+  })();
+  const models = new Map(),
+    corner = (...args) => {
+      const key = JSON.stringify(args);
+      if (!models.has(key)) models.set(key, squareCornerModel(...args));
+      return models.get(key);
+    };
+  for (const j of s.joins ?? []) {
+    if (!SQUARE_JOINS.includes(j.kind) || j.model.b.end != null) continue;
+    const [ai, bi] = j.items,
+      A = beams.get(ai),
+      B = beams.get(bi),
+      Wa = worlds[ai],
+      Wb = worlds[bi];
+    if (!A || !B || !Wa || !Wb) continue;
+    const end = j.end[0],
+      away = [0, 1, 2].map((k) => (end === 'a' ? 1 : -1) * Wa[4 * k + 2]); // along a, away from b
+    const tried = [];
+    for (const pa of A.places.filter((q) => q.slot))
+      for (const pb of B.places.filter((q) => q.slot)) {
+        const fa = faceWorld(Wa, pa, A.length),
+          fb = faceWorld(Wb, pb, B.length);
+        if (
+          dot(fa.n, fb.n) < 1 - 1e-6 ||
+          Math.abs(
+            dot(
+              fa.n,
+              fa.at.map((v, k) => v - fb.at[k]),
+            ),
+          ) > 0.05
+        )
+          continue;
+        const out = dot(
+            fa.n,
+            fb.at.map((v, k) => v - middle[k]),
+          ),
+          edge = dot(fb.along, away) > 0 ? 'hi' : 'lo';
+        for (const hand of ['right', 'left']) {
+          const m = corner(
+            { profile: A.profile, face: pa.name, end, length: A.length },
+            { profile: B.profile, face: pb.name, edge },
+            { hand, ...fx },
+          );
+          tried.push({
+            pa,
+            pb,
+            hand,
+            out,
+            m,
+            fit: mul(colMajor(Wa), m.fit),
+            ...cornerFit(m, mul(colMajor(Wa), m.fit), ai, bi, beams, worlds),
+          });
+        }
+      }
+    if (!tried.length) {
+      warn(
+        'jig.square',
+        `${said}${j.label}: no squaring corner: ${ai} and ${bi} have no slotted faces in one plane for it to key into`,
+        refs(j),
+      );
+      continue;
+    }
+    const fits = tried
+      .filter((x) => x.ok)
+      .sort((x, y) => y.out - x.out || (x.hand === 'right' ? -1 : 1) - (y.hand === 'right' ? -1 : 1));
+    if (!fits.length) {
+      const near = [...tried].sort((x, y) => x.short - y.short)[0];
+      warn(
+        'jig.square',
+        `${said}${j.label}: no squaring corner fits: on ${ai}'s ${near.pa.name} and ${bi}'s ${near.pb.name}, the nearest (${near.hand}-handed) ${near.why.join('; ')}. Square this join with an engineer's square`,
+        refs(j),
+      );
+      continue;
+    }
+    const best = fits[0],
+      m = best.m;
+    add(`corner|${m.name}|${JSON.stringify([m.outline, m.tongues])}`, 'square-corner', m, {
+      ...refs(j),
+      label: `${marks.get(way + ai)}${marks.get(way + bi)}`,
+      marks: [marks.get(way + ai), marks.get(way + bi)],
+      items: [way + ai, way + bi],
+      faces: [best.pa.name, best.pb.name],
+      end,
+      edge: m.edge,
+      hand: best.hand,
+      on: best.on,
+      fit: (within ? mul(within.world, best.fit) : best.fit).map(r3),
+      text: said + j.label,
+    });
+  }
+}
+
 /**
  * The jigs an assembly's beams take, each with what it is for. Holes too far from both ends for one print, tapped ends
  * no guide can be drawn for, and square joins where no corner of either hand lies whole on both beams clear of the
  * others, give a warning (jig.drill, jig.tap, jig.square) in place of a jig. Each squaring corner's use carries its
  * hand, how much of each tongue lies on its beam (on), and fit: the 4x4 (JSCAD's) that puts the print pose in the world.
+ * A frame inside the assembly, at any depth, has the corners it has by itself, its joins and beams said by the way to it.
  * @param {object} s a built assembly
  * @returns {{ jigs: { kind: string, name: string, model: object, for: object[], label: string }[], findings: object[] }}
  */
@@ -213,110 +326,13 @@ export function jigsOf(s) {
       length: b.length,
     });
   }
-  // a squaring corner for each square join: on a face of each beam in one plane, of the hand whose arm b lies on b, its
-  // tongues whole on their beams and its plate clear of every beam; the outer pair of faces first, then right-handed
+  // a squaring corner for each square join, of this assembly and of each frame inside it: that one is squared by itself,
+  // before it goes on, so its corners are the ones it has alone (a jig two frames share is made once, for both)
   const marks = new Map(c.marks.flatMap((mk) => mk.items.map((id) => [id, mk.mark])));
-  const placed = s.joins?.length ? placeItems(s.motion, s.jointValues) : [],
-    worlds = Object.fromEntries(s.motion.items.map((x, i) => [x[0], placed[i]])),
-    beams = new Map(s.objects.filter((o) => o.beam && !o.unplaced).map((o) => [o.id, o.beam]));
-  const middle = (() => {
-    const pts = [...beams.keys()]
-      .filter((id) => worlds[id])
-      .map((id) => {
-        const W = worlds[id],
-          L = beams.get(id).length;
-        return [(W[2] * L) / 2 + W[3], (W[6] * L) / 2 + W[7], (W[10] * L) / 2 + W[11]];
-      });
-    return pts.length ? [0, 1, 2].map((k) => pts.reduce((t, p) => t + p[k], 0) / pts.length) : [0, 0, 0];
-  })();
-  const models = new Map(),
-    corner = (...args) => {
-      const key = JSON.stringify(args);
-      if (!models.has(key)) models.set(key, squareCornerModel(...args));
-      return models.get(key);
-    };
-  for (const j of s.joins ?? []) {
-    if (!SQUARE_JOINS.includes(j.kind) || j.model.b.end != null) continue;
-    const [ai, bi] = j.items,
-      A = beams.get(ai),
-      B = beams.get(bi),
-      Wa = worlds[ai],
-      Wb = worlds[bi];
-    if (!A || !B || !Wa || !Wb) continue;
-    const end = j.end[0],
-      away = [0, 1, 2].map((k) => (end === 'a' ? 1 : -1) * Wa[4 * k + 2]); // along a, away from b
-    const tried = [];
-    for (const pa of A.places.filter((q) => q.slot))
-      for (const pb of B.places.filter((q) => q.slot)) {
-        const fa = faceWorld(Wa, pa, A.length),
-          fb = faceWorld(Wb, pb, B.length);
-        if (
-          dot(fa.n, fb.n) < 1 - 1e-6 ||
-          Math.abs(
-            dot(
-              fa.n,
-              fa.at.map((v, k) => v - fb.at[k]),
-            ),
-          ) > 0.05
-        )
-          continue;
-        const out = dot(
-            fa.n,
-            fb.at.map((v, k) => v - middle[k]),
-          ),
-          edge = dot(fb.along, away) > 0 ? 'hi' : 'lo';
-        for (const hand of ['right', 'left']) {
-          const m = corner(
-            { profile: A.profile, face: pa.name, end, length: A.length },
-            { profile: B.profile, face: pb.name, edge },
-            { hand, ...fx },
-          );
-          tried.push({
-            pa,
-            pb,
-            hand,
-            out,
-            m,
-            fit: mul(colMajor(Wa), m.fit),
-            ...cornerFit(m, mul(colMajor(Wa), m.fit), ai, bi, beams, worlds),
-          });
-        }
-      }
-    if (!tried.length) {
-      warn(
-        'jig.square',
-        `${j.label}: no squaring corner: ${ai} and ${bi} have no slotted faces in one plane for it to key into`,
-        { join: j.index },
-      );
-      continue;
-    }
-    const fits = tried
-      .filter((x) => x.ok)
-      .sort((x, y) => y.out - x.out || (x.hand === 'right' ? -1 : 1) - (y.hand === 'right' ? -1 : 1));
-    if (!fits.length) {
-      const near = [...tried].sort((x, y) => x.short - y.short)[0];
-      warn(
-        'jig.square',
-        `${j.label}: no squaring corner fits: on ${ai}'s ${near.pa.name} and ${bi}'s ${near.pb.name}, the nearest (${near.hand}-handed) ${near.why.join('; ')}. Square this join with an engineer's square`,
-        { join: j.index },
-      );
-      continue;
-    }
-    const best = fits[0],
-      m = best.m;
-    add(`corner|${m.name}|${JSON.stringify([m.outline, m.tongues])}`, 'square-corner', m, {
-      join: j.index,
-      label: `${marks.get(ai)}${marks.get(bi)}`,
-      marks: [marks.get(ai), marks.get(bi)],
-      items: [ai, bi],
-      faces: [best.pa.name, best.pb.name],
-      end,
-      edge: m.edge,
-      hand: best.hand,
-      on: best.on,
-      fit: best.fit.map(r3),
-      text: j.label,
-    });
+  squareCorners(s, { fx, add, warn, marks });
+  for (const x of framesInside(s)) {
+    const world = x.places.map(colMajor).reduce(mul);
+    squareCorners(x.s, { fx, add, warn, marks, inside: { id: x.id, world } });
   }
   const out = [...jigs.values()].map((x) => ({ ...x, label: labelOf(x) }));
   return { jigs: out, findings };

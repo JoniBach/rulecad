@@ -2313,6 +2313,20 @@ function needsAssembly(what, ref) {
   );
 }
 
+// cad order --preview: the steps of each frame inside an assembly, each picture named by the way to the frame
+async function insidePictures(s, inside, picturesOf) {
+  for (const { items, build: own, s: sub } of inside)
+    for (const { n, parts } of picturesOf(sub, own)) {
+      const out = paths.preview(s.project, `${s.name}-${items[0]}-step-${String(n).padStart(2, '0')}.png`);
+      await preview(parts, {
+        title: `${items.join(', ')}: step ${n} of ${own.steps.length}`,
+        meta: own.steps[n - 1].text,
+        out,
+      });
+      console.log(path.relative(wsRoot(), out));
+    }
+}
+
 async function platesCommand(what, ref) {
   needsAssembly(what, ref);
   const s = await buildAssembly(ref);
@@ -2321,18 +2335,25 @@ async function platesCommand(what, ref) {
       { withPreload } = await import('./slotnuts.mjs'),
       r = withPreload(s, orderOf(s));
     // a frame (beams with joins): from bars to a square frame, its sides built flat, nuts loaded before the join that would shut them in
-    const frame = s.joins?.length ? await import('./framebuild.mjs') : null,
-      fb = frame ? frame.frameBuild(s) : null;
+    // and each frame inside it, built the same way by itself before the item it is in goes on
+    const frame = await import('./framebuild.mjs'),
+      inside = frame.buildsInside(s),
+      told = (x) =>
+        frame.withInside(x, inside, () => (opt('json') ? 'its steps are in frames' : 'its steps are above')),
+      fb = s.joins?.length ? told(frame.frameBuild(s)) : null,
+      stuck = r.stuck || fb?.stuck || inside.some((g) => g.build.stuck);
+    if (stuck) process.exitCode = 1;
     if (opt('json')) {
-      console.log(JSON.stringify(fb ? { ...r, frame: fb } : r, null, 2));
-      if (r.stuck || fb?.stuck) process.exitCode = 1;
+      const frames = inside.map((g) => ({ items: g.items, assembly: g.assembly, ...g.build }));
+      console.log(
+        JSON.stringify({ ...told(r), ...(fb ? { frame: fb } : {}), ...(frames.length ? { frames } : {}) }, null, 2),
+      );
       return;
     }
-    console.log(fb ? frame.frameBuildText(ref, fb) : orderText(ref, r));
-    if (r.stuck || fb?.stuck) {
-      process.exitCode = 1;
-      return;
-    }
+    for (const g of inside) console.log(frame.frameBuildText(frame.insideSaid(g), g.build));
+    console.log(fb ? frame.frameBuildText(ref, fb) : orderText(ref, told(r)));
+    if (stuck) return;
+    if (opt('preview')) await insidePictures(s, inside, frame.frameStepPictures);
     if (opt('preview') && fb) {
       for (const { n, parts } of frame.frameStepPictures(s, fb)) {
         const st = fb.steps[n - 1],
@@ -2512,6 +2533,7 @@ async function kitCommand(ref) {
     jigs: r.jigs,
     sheets: r.sheets,
     steps: r.steps,
+    ...(r.frames.length ? { frames: r.frames } : {}),
     kept: keptFiles(r),
     renamed: r.renamed,
     off: r.off,
@@ -2521,8 +2543,12 @@ async function kitCommand(ref) {
   if (opt('json')) return console.log(JSON.stringify(shown, null, 2));
   say(`${ref}: the kit to build it from, in ${shown.dir}${path.sep}`);
   say(
-    `  README.md: what the checks say, what to buy, what to print${r.sheets.length ? ', the cut list, the drilling and tapping' : ''}${r.steps ? `, and the build in ${r.steps} steps` : ''}`,
+    `  README.md: what the checks say, what to buy, what to print${r.sheets.length ? ', the cut list, the drilling and tapping' : ''}${r.steps ? `, and the build in ${r.steps} step${r.steps === 1 ? '' : 's'}` : ''}`,
   );
+  for (const x of r.frames)
+    say(
+      `  README.md: the build of ${x.items.join(', ')} (${x.assembly}), ${x.items.length > 1 ? 'each ' : ''}by itself first, in ${x.steps} steps`,
+    );
   say('  buy.csv: the shopping list');
   for (const p of shown.plates)
     say(

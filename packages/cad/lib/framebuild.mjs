@@ -28,7 +28,7 @@ import { placeItems } from '@rulecad/model-link';
 import path from '#path';
 import { paths } from './workspace.mjs';
 import { readOwnText } from './host.mjs';
-import { cutListOf, sheetFile } from './beams.mjs';
+import { cutListOf, sheetFile, framesInside, marksInside } from './beams.mjs';
 import { orderOf, fastenerText } from './order.mjs';
 import { preloadOf, trappedOf, closuresOf, nutGroupsOf } from './slotnuts.mjs';
 import { baysOf as findBays } from '@rulecad/frames/check';
@@ -203,6 +203,59 @@ export function frameBuild(s) {
 }
 
 /**
+ * The builds of the frames inside an assembly, at any depth, in the order they are made: each is built by itself, from
+ * bars to a square frame, before the item it is in goes on. Its beams are cut and drilled with the rest of the whole's,
+ * so they take the marks and sheets of the whole's one cut list. Items that are one assembly built one way share a build.
+ * @param {object} s a built assembly
+ * @returns {{ items: string[], assembly: string, set: boolean, s: object, build: object }[]} items: the way to each
+ *   (inner, cell.box); set: whether the whole sets values in it; s: the frame as built; build: as frameBuild gives it
+ */
+export const buildsInside = (s) => (s.insideBuilt ??= buildInside(s)); // (worked out once, as frameBuild's is)
+
+function buildInside(s) {
+  const by = new Map();
+  for (const x of framesInside(s)) {
+    if (by.has(x.s)) by.get(x.s).items.push(x.id);
+    else
+      by.set(x.s, {
+        items: [x.id],
+        assembly: x.ref,
+        set: x.set,
+        s: x.s,
+        build: buildFrame(x.s, { s, id: x.id }),
+      });
+  }
+  return [...by.values()];
+}
+
+/** The frames of one build, said: "left and right (frame/box)". @param {{ items: string[], assembly: string }} g one of buildsInside's */
+export const insideSaid = (g) => `${list(g.items)} (${g.assembly})`;
+
+/**
+ * An assembly's steps with each frame inside named at the step its item goes on in, as built by itself before it.
+ * @param {object} r orderOf's or frameBuild's @param {object[]} inside buildsInside's
+ * @param {(g: object) => string} where where its steps are, said after a colon
+ * @returns {object} r, its steps copied: said in load (orderOf's) or first in lines (frameBuild's, which has torques)
+ */
+export function withInside(r, inside, where) {
+  if (!inside.length || !r?.steps?.length) return r;
+  const steps = r.steps.map((st) => ({ ...st }));
+  for (const g of inside) {
+    const at = new Map();
+    for (const id of g.items) {
+      const st = steps.find((x) => x.items?.includes(id.split('.')[0]));
+      if (st) at.set(st, [...(at.get(st) ?? []), id]);
+    }
+    for (const [st, items] of at) {
+      const text = `build ${insideSaid({ ...g, items })} by ${items.length > 1 ? 'themselves' : 'itself'}, from bars to a square frame: ${where(g)}`;
+      if (r.torques) st.lines = [`First, ${text}`, ...(st.lines ?? [])];
+      else st.load = [text, ...(st.load ?? [])];
+    }
+  }
+  return { ...r, steps };
+}
+
+/**
  * Where each item goes on in a frame's build: its step's number, as cad order prints it. @param {object} b frameBuild's
  * @returns {(id: string) => number|undefined} undefined where the build was refused or the item is in no step
  */
@@ -213,7 +266,8 @@ export function frameStepOf(b) {
   return (id) => at.get(id);
 }
 
-function buildFrame(s) {
+// (within: the assembly this frame is inside, and the way to it, whose one cut list its beams are in)
+function buildFrame(s, within = null) {
   const joins = s.joins ?? [],
     L = linesOf(s),
     beamIds = [...L.keys()],
@@ -334,31 +388,38 @@ function buildFrame(s) {
       steps.push({ enters: [], ...x });
     };
     // cut and drill
-    const c = cutListOf(s);
+    const c = cutListOf(within?.s ?? s),
+      marks = c && within ? marksInside(c.marks, within.id) : c?.marks,
+      whole = within?.s ?? s,
+      wholeRef = `${whole.project}/${whole.name}`;
     if (c) {
       step({
         kind: 'cut',
         text:
-          `Cut the beams: ` +
-          `${c.marks.map((m) => `${m.count} × ${m.mark} at ${mm(m.length)} mm`).join(', ')} (kerf ` +
+          `Cut the beams${within ? `, with the rest of ${wholeRef}'s` : ''}: ` +
+          `${marks.map((m) => `${m.count} × ${m.mark} at ${mm(m.length)} mm`).join(', ')} (kerf ` +
           `${c.rules.kerf.value} mm, ${c.rules.trim.value} mm off each bar's first end; cut each ` +
           `mark against one stop)`,
-        lines: c.stock.flatMap((st) => [
-          `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mm(x.length)} mm`).join(', ')}`,
-          ...st.bars.map(
-            (b, i) =>
-              `bar ${i + 1}, ${mm(b.length)} mm: ${b.cuts.map((q) => `${q.mark} ${mm(q.length)} (${q.item})`).join(', ')}; offcut ${mm(b.offcut)}`,
-          ),
-        ]),
+        lines: within
+          ? [
+              `the bars to buy and the cuts on each are in ${wholeRef}'s cut list (cad list ${wholeRef}), where each beam is named by the way to it: ${marks[0].items[0]} here is ${within.id}.${marks[0].items[0]} there`,
+            ]
+          : c.stock.flatMap((st) => [
+              `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mm(x.length)} mm`).join(', ')}`,
+              ...st.bars.map(
+                (b, i) =>
+                  `bar ${i + 1}, ${mm(b.length)} mm: ${b.cuts.map((q) => `${q.mark} ${mm(q.length)} (${q.item})`).join(', ')}; offcut ${mm(b.offcut)}`,
+              ),
+            ]),
       });
-      const work = c.marks.filter((m) => m.ops.length);
+      const work = marks.filter((m) => m.ops.length);
       if (work.length)
         step({
           kind: 'drill',
           text: `Drill and tap each mark as its sheet shows, and write the item on each beam`,
           lines: work.map(
             (m) =>
-              `${m.mark} (${m.items.join(', ')}): ${m.ops.join('; ')}: ${['exports', s.project, path.basename(sheetFile(s, m.mark))].join('/')}`,
+              `${m.mark} (${m.items.join(', ')}): ${m.ops.join('; ')}: ${['exports', whole.project, path.basename(sheetFile(whole, m.mark))].join('/')}`,
           ),
         });
     }
