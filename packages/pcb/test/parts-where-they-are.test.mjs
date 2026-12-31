@@ -279,6 +279,20 @@ test("a clone's courtyards that overlap as its source's do are said, not failed;
   assert.deepEqual((await errorsOf(await board(clone(src).parts))).found, [clash('R1', 'R2')]);
 });
 
+test("a clone's leg in another part's courtyard is said as the source's; pads over each other still fail", async () => {
+  // (tscircuit says all that is wrong between two parts as one error)
+  const leg = `(footprint "P:Leg" (layer "F.Cu") (at 20 31.6) (property "Reference" "P1")
+    (pad "1" thru_hole circle (at 0 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu") (net 3 "C"))
+    (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))`;
+  const said = async (...parts) => {
+    const circuit = kicadBoard(parts),
+      { found, inherited } = await errorsOf(await board(clone(circuit).parts), { circuit });
+    return [found, inherited].map((l) => l.map((m) => m.split(':')[0]));
+  };
+  assert.deepEqual(await said(R('R1', 20, 30, 4), leg), [[], ['R1 overlaps P1']]);
+  assert.deepEqual(await said(R('R1', 20, 30), R('R2', 21, 30)), [['R1 overlaps R2'], []]);
+});
+
 test("a cloned part's model past the edge, as a socket's mouth is, is not held to the edge: the part is named", async () => {
   // its pads 1 mm inside the left edge, its model 1.5 mm past it as on the source
   const socket = `(footprint "U:USB" (layer "F.Cu") (at 3 30) (property "Reference" "J1")
