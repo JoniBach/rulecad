@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, object, write, runNode, BIN } from './helpers.mjs';
+import { workspace, object, write, runNode, BIN, BOX } from './helpers.mjs';
 
 const lib = (name) => JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), `../lib/${name}`)).href);
 const profile = '2020-misumi-hfs5';
@@ -206,21 +206,25 @@ test('a frame two assemblies deep, turned, beside a frame of the outer one: cad 
   }
 });
 
-test("a kit says once when a levelling foot's pad goes on a frame inside: as that frame is built, not again as it is mounted", () => {
+test("a kit of a frame inside a frame: a levelling foot's pad is said once, as the one inside is built, and so is that its values are set from outside", () => {
   const { ws, cad, done } = workspace();
   try {
     project(ws);
-    const tee = (more) => ({
+    const w = { value: 20, unit: 'mm', rule: 'Width', tweak: { min: 1, max: 100 } };
+    object(ws, 'frame/block', { variables: { w, d: w, h: w } }, BOX);
+    const tee = (...more) => ({
       frame: { supports: { 'p1.a': 'fixed' } },
-      items: [beam('p1', [0, 0, 0], [0, 0, 300]), beam('y1', [0, 10, 150], [0, 210, 150]), more],
+      items: [beam('p1', [0, 0, 0], [0, 0, 300]), beam('y1', [0, 10, 150], [0, 210, 150]), ...more],
       joins: [{ kind: 'blind', a: 'y1.a', b: 'p1.top@150' }],
     });
-    assembly(ws, 'leg', tee({ id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' }));
-    assembly(ws, 'pair', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0] }));
+    const foot = { id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' };
+    assembly(ws, 'leg', tee(foot, { id: 'block', object: 'block', at: [0, 0, 300] }));
+    assembly(ws, 'pair', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0], set: { block: { w: 16 } } }));
     cad('kit', 'frame/pair');
     const text = readme(ws, 'pair');
     assert.match(under(text, 'Build'), /First, build leg \(frame\/leg\) by itself/);
     assert.deepEqual(text.match(/Then screw \S+/g), ['Then screw foot-pad']);
+    assert.match(text, /`cad check frame\/leg` gives them, with the values that file has: `frame\/pair` sets others\./);
   } finally {
     done();
   }
