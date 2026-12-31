@@ -1194,6 +1194,8 @@ function nodeLoadsOf(fr) {
     for (const p of only ? [] : mesh.heldSheets)
       for (const n of mesh.bays[p.bay].corners)
         out.push({ node: n, force: scale(fr.down, (p.kg / 4) * G), moment: [0, 0, 0] });
+    // (by the elements' names in the frame as solved. A solve on the frame cut finer, for buckling, takes the same names:
+    // subdivide's pieces keep the name of what they were cut from)
     for (const p of only ? [] : mesh.laid)
       for (const id of p.beams) {
         const b = fr.beams.get(id),
