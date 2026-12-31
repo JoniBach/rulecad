@@ -402,7 +402,10 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   const warns = findings.filter((f) => f.level === 'warn'),
     passes = findings.filter((f) => f.level === 'pass').length;
   const said = findings.filter(
-    (f) => /^frame\.(deflection|stress|buckling|rack|frequency|square)$/.test(f.code ?? '') || f.code === 'mass.parts',
+    (f) =>
+      /^frame\.(deflection|stress|buckling|rack|frequency|square)$/.test(f.code ?? '') ||
+      f.code === 'mass.parts' ||
+      (f.code === 'frame.inside' && f.level === 'info'), // (what each frame inside was judged at)
   );
   out.push(
     '## What the checks say',
@@ -412,11 +415,6 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   );
   for (const f of warns) out.push(`- Warning: ${f.text}`);
   for (const f of said) out.push(`- ${f.text}`);
-  // (cad check of this assembly does not check a frame inside it as a frame: said, with the command that does)
-  for (const g of inside)
-    out.push(
-      `- ${insideSaid(g)} ${g.items.length > 1 ? 'are frames' : 'is a frame'} built by ${g.items.length > 1 ? 'themselves' : 'itself'}, and a frame's own checks (how far it bends, its joins, its squareness) are not among these: \`cad check ${g.assembly}\` gives them${g.set ? `, with the values that file has: \`${ref}\` sets others` : ''}.`,
-    );
   out.push('');
 
   // what to buy

@@ -13,8 +13,7 @@ bump: minor
 
 - **`cad kit` of an assembly that holds a frame has all that the frame's own kit has**: the squaring corners, where the
   uprights stand, the build step by step, the tightening and the diagonals. It left them out without a word (#1172).
-  Two frames alike share one section and the same jigs. The kit also says that `cad check` of the whole does not check
-  such a frame as a frame, and names the command that does.
+  Two frames alike share one section and the same jigs.
 - `cad plates` and `cad beams --jigs` make the squaring corners for the joins of a frame inside the assembly too.
 - `cad order` and `cad kit` refuse an assembly that holds a frame no order can build, and name that frame. They passed
   it before, though both refused that frame by itself.

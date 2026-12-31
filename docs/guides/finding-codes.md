@@ -98,6 +98,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `fitting.margin` | pass, info, warn, fail | A frame's fitting against the load the frame puts on it, with the margin asked. | A larger or stronger fitting, or more of them. |
 | `frame.generated` | pass, info | The assembly's frame expands: what it makes, and its size. | Nothing to do. |
 | `frame.heat` | pass, info, warn, fail | A frame's beams against the heat of what they carry (a motor, a heater) and their material's softening point. | Move the heat away from printed beams, or print them in a plastic that softens higher. |
+| `frame.inside` | info, warn | A frame inside another assembly: judged as it is by itself, under its own loads and held where its own file holds it, or (a warning) not judged, or turned another way up here than in that file. | Put what the whole rests on the frame in the loads of its own file. For the warning, run the cad check it names. |
 | `frame.nut` | pass, fail | Slot nuts in the same slot run into each other, or into something else there. | Move the joins apart along the beam. |
 | `frame.preload` | pass, info | A slot-nut join's preload, from the torque it is tightened to. | Nothing to do: tighten to the torque the finding names. |
 | `frame.refused` | refused | The edit would leave a frame that does not expand, so nothing was changed. | Read the reason in the message. |

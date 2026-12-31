@@ -13,8 +13,9 @@ const profile = '2020-misumi-hfs5';
 const beam = (id, from, to) => ({ id, beam: { profile }, from, to });
 const assembly = (ws, name, a) =>
   write(ws, `projects/frame/assemblies/${name}.json`, { title: name, kind: 'fit', ...a });
-// a box of four posts and eight rails: seven jigs, two of them squaring corners
-const box = { frame: { kind: 'box', inside: [200, 160, 250], profile, join: 'blind' }, items: [] };
+// a box of four posts and eight rails, bolted down: seven jigs, two of them squaring corners
+const supports = Object.fromEntries(['z1.a', 'z2.a', 'z3.a', 'z4.a'].map((x) => [x, 'pinned']));
+const box = { frame: { kind: 'box', inside: [200, 160, 250], profile, join: 'blind', supports }, items: [] };
 // one on levelling feet that passes its own checks, so that it has a kit of its own: the weight on it holds it down
 const standing = {
   frame: { kind: 'box', inside: [300, 300, 350], profile, join: 'blind', feet: 'levelling' },
@@ -75,9 +76,9 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
     );
     assert.match(
       under(held, 'What the checks say'),
-      /inner \(frame\/box\) is a frame .*`cad check frame\/box` gives them/,
+      /inner \(frame\/box\): judged as cad check frame\/box judges it by itself: under its own loads.*\n(- .*\n)*- inner: racked along x/,
     );
-    assert.doesNotMatch(alone, /is a frame built by itself/);
+    assert.doesNotMatch(alone, /judged as cad check/);
   } finally {
     done();
   }
@@ -219,12 +220,20 @@ test("a kit of a frame inside a frame: a levelling foot's pad is said once, as t
     });
     const foot = { id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' };
     assembly(ws, 'leg', tee(foot, { id: 'block', object: 'block', at: [0, 0, 300] }));
-    assembly(ws, 'pair', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0], set: { block: { w: 16 } } }));
+    assembly(
+      ws,
+      'pair',
+      tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0], repeat: { layout: 'keys', step: 1, width: 'block.w' } }),
+    );
+    write(ws, 'projects/frame/layouts/keys.json', { rows: [[['A', 16]]] });
     cad('kit', 'frame/pair');
     const text = readme(ws, 'pair');
-    assert.match(under(text, 'Build'), /First, build leg \(frame\/leg\) by itself/);
+    assert.match(under(text, 'Build'), /First, build leg-0-0 \(frame\/leg\) by itself/);
     assert.deepEqual(text.match(/Then screw \S+/g), ['Then screw foot-pad']);
-    assert.match(text, /`cad check frame\/leg` gives them, with the values that file has: `frame\/pair` sets others\./);
+    assert.match(
+      text,
+      /^- leg-0-0 \(frame\/leg\): judged as cad check .* by itself, but with the values frame\/pair sets in it: /m,
+    );
   } finally {
     done();
   }
@@ -265,7 +274,8 @@ export const holes = () => ({ body: { at: [[-10, 0], [10, 0]], dia: 4.5 } })
     assembly(ws, 'outer', { items: [{ id: 'inner', assembly: 'shut' }] });
     const why = /inner \(frame\/shut\): x1's top slot: 2 slide-in nuts .* would be shut in between/;
     cad.refused(why, 'order', 'frame/outer');
-    cad.refused(why, 'kit', 'frame/outer');
+    // (cad check judges it too, so the kit is refused by what that found)
+    cad.refused(/inner: no build from bars to a square frame: x1's top slot: 2 slide-in nuts /, 'kit', 'frame/outer');
     assert.match(JSON.parse(cad.refused('"frames"', 'order', 'frame/outer', '--json')).frames[0].stuck.text, /shut in/);
   } finally {
     done();

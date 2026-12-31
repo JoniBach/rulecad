@@ -317,5 +317,5 @@ and take its marks and sheets.
   to it (`inner: blind join of ...`). Two frames alike share them.
 - `cad kit` gives it a section of its own in `README.md`, with all that its own kit has: where its uprights stand, its
   steps, the tightening and its diagonals (`frames` in `--json`).
-- `cad check` of the whole does not check it as a frame: how far it bends, its joins, its squareness. A kit says so, and
-  names the command that does (`cad check frame/box`).
+- `cad check` of the whole judges it as `cad check frame/box` does by itself
+  ([the frames inside](frame-checks.md#the-frames-inside-an-assembly)), so a kit is written only where it passes.
