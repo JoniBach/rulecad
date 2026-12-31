@@ -365,7 +365,8 @@ export function marksOf(objects) {
  */
 export function framesInside(s, isOne = (sub) => !!sub.joins?.length) {
   // (what sets a value in an assembly used as an item: its repeat's layout, by key)
-  const sets = (r) => !!r?.layout && (r.width != null || [r.each, r.per, r.rows].some((x) => Object.keys(x ?? {}).length));
+  const sets = (r) =>
+    !!r?.layout && (r.width != null || [r.each, r.per, r.rows].some((x) => Object.keys(x ?? {}).length));
   const out = [],
     walk = (at, way, set, places) => {
       const placed = at.items?.some((it) => it.sub) ? placeItems(at.motion, at.jointValues) : [];

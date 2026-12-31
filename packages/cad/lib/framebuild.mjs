@@ -230,7 +230,7 @@ function buildInside(s) {
 
 /** The frames of one build, said: "left and right (frame/box)". @param {{ items: string[], assembly: string }} g one of buildsInside's */
 export const insideSaid = (g) => `${list(g.items)} (${g.assembly})`;
-/** The ways to frames that are alike, said: "left and right". @param {string[]} items */
+/** The ways to frames that are alike, said: "left and right". @param {string[]} items @returns {string} */
 export const insideNames = (items) => list(items);
 
 /**
