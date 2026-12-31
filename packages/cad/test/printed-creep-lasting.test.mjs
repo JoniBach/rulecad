@@ -363,10 +363,7 @@ test('a beam that no load squeezes is not said to be printable where the frame b
     const short = triedPrinted(r.heavy, 'a1');
     assert.equal(short.refs.printable, false, short.text);
     assert.match(short.text, /^a1 stays al\S+ until the frame itself holds:/);
-    assert.match(
-      short.text,
-      /As drawn, unprinted, the frame already buckles at 1\.6\d times its load, where twice is wanted/,
-    );
+    assert.match(short.text, /As drawn, the frame already buckles at 1\.6\d times its load, where twice is wanted/);
     assert.deepEqual(printedTogether(r.heavy).refs.printable, []);
     assert.match(printedTogether(r.heavy).text, /the frame already buckles at 1\.6\d times its load/);
   } finally {
@@ -405,7 +402,7 @@ test('no beam is said to be printable in a frame that tips over, or whose factor
       assert.equal(x.level, 'info', x.text);
       assert.equal(x.refs.printable, false, x.text);
       assert.equal(x.values.margins.buckling, 0, x.text);
-      assert.match(x.text, /As drawn, unprinted, the frame already tips over under its load/);
+      assert.match(x.text, /As drawn, the frame already tips over under its load/);
     }
     assert.match(triedPrinted(r.tips, 'z2').text, /it does not hold: the frame tips over/);
     assert.deepEqual(printedTogether(r.tips).refs.printable, []);

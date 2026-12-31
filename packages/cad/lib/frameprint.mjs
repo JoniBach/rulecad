@@ -544,22 +544,22 @@ export function printableCheck(s, fm, f, ctx) {
     r.change = change;
     // a beam drawn printed is tried as it is drawn, in its own plastic: it stays printed, and has no metal to go back to
     const own = b.m.printed ? (b.m.material?.name ?? opts.material).toUpperCase() : plastic,
-      margins = `${order.map((k) => sayMargin(r, k)).join('; ')}${short(r) ? `. As drawn, unprinted, the frame already ${short(r)}` : ''}`,
+      falls = b.m.printed ? '' : short(r), // (one drawn printed is tried as the frame is drawn)
+      margins = `${order.map((k) => sayMargin(r, k)).join('; ')}${falls ? `. As drawn, the frame already ${falls}` : ''}`,
       // (a frame that falls short as drawn would not be mended by the beam's own material)
-      blameless = short(r) && order.every((k) => k === 'buckling' || r.margins[k] >= 1),
+      blameless = falls && order.every((k) => k === 'buckling' || r.margins[k] >= 1),
       stays = blameless
         ? `stays ${b.alloy ?? 'as it is'} until the frame itself holds`
         : r.least < 1 && !r.buckle?.unfound
           ? `needs ${b.alloy ?? 'its own material'}`
-          : `stays ${b.alloy ?? 'as it is'}`,
-      mend = blameless ? 'mend the frame first (frame.buckling)' : 'a deeper section, a shorter span, or a metal beam';
+          : `stays ${b.alloy ?? 'as it is'}`;
     const text = b.m.printed
       ? ok
         ? `${b.id} stays printed (it is drawn printed), in ${own}, ${poseSaid(c)} (${c.profile}, ` +
           `${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ` +
           `${margins}. It rests on ${rests}`
         : `${b.id} stays printed (it is drawn printed): in ${own}, ${poseSaid(c)} (${c.profile}), it ` +
-          `${sayMiss(r)}: ${mend}. ${margins}. It rests on ${rests}`
+          `${sayMiss(r)}: a deeper section, a shorter span, or a metal beam. ${margins}. It rests on ${rests}`
       : ok
         ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): ` +
           `its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}${joinsSaid}. ` +
@@ -638,9 +638,9 @@ export function printableCheck(s, fm, f, ctx) {
         `; ${metal.join(', ')} stay${metal.length === 1 ? 's' : ''} as ` +
         `${metal.length === 1 ? 'it is' : 'they are'}` +
         `${back.length ? `, of them ${back.join(', ')} passing alone but not printed with the rest` : ''}`;
-  const falls = [...best.values()].map(short).find(Boolean),
-    fallsSaid = falls
-      ? `. As drawn, unprinted, the frame already ${falls}: until it holds itself no beam of it is shown to hold printed`
+  const drawnFalls = [...best.values()].map(short).find(Boolean),
+    fallsSaid = drawnFalls
+      ? `. As drawn, the frame already ${drawnFalls}: until it holds itself no beam of it is shown to hold printed`
       : '';
   // where the frame as drawn misses: along a beam, where frame.deflection does not look, or where it fails
   const whereMissed = (x) =>
