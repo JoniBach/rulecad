@@ -463,7 +463,7 @@ test('cad plates: an edited plate is kept, with the reason, when a part on it le
     rule(ws, 'bed', 180);
     assert.deepEqual(
       again(() => {}, 1),
-      ['lid is now bigger than the bed', left],
+      ['lid is now bigger than the bed takes', left],
     );
     // the last part of the plate in the other filament: the plate goes, and the edited one is kept all the same
     assert.deepEqual(
