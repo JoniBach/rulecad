@@ -3,6 +3,12 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are
 described in their pull requests on GitHub.
 
+## 0.4.6: follows @rulecad/fea 0.11.0
+
+### Changed
+
+- Takes @rulecad/fea 0.11.0.
+
 ## 0.4.5: every export described; homepage on the docs site; a written stability policy
 
 ### Fixed
