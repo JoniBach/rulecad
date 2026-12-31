@@ -430,14 +430,18 @@ function asSource(json, circuit, kept) {
   );
   const reaching = new Set([...comp].filter(([, n]) => past.has(n)).map(([id]) => id));
   const sp = new Map(json.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, e]));
+  const ports = new Map(json.filter((e) => e.type === 'pcb_port').map((e) => [e.pcb_port_id, e])),
+    pinOf = (e) => {
+      const port = ports.get(e.pcb_port_id);
+      return { pin: sp.get(port?.source_port_id)?.name, x: port?.x, y: port?.y };
+    };
   const at = new Map();
   for (const e of json.filter((x) => (x.type === 'pcb_smtpad' || x.type === 'pcb_plated_hole') && x.pcb_port_id)) {
-    const port = json.find((x) => x.type === 'pcb_port' && x.pcb_port_id === e.pcb_port_id),
-      name = `${comp.get(e.pcb_component_id)}.${sp.get(port?.source_port_id)?.name}`;
+    const name = `${comp.get(e.pcb_component_id)}.${pinOf(e).pin}`;
     const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e;
     if (!at.has(name)) at.set(name, c);
   }
-  const together = asTogether(json, circuit, comp, at);
+  const together = asTogether(json, circuit, comp, pinOf);
   const test = (e) => {
     if (roomOnly(e)) {
       const names = [...new Set(e.pcb_component_ids ?? [])].map((id) => comp.get(id)),
@@ -469,36 +473,80 @@ const roomOnly = (e) =>
       (e.type === 'pcb_footprint_overlap_error' && /\bpcb_courtyard_/.test(e.message ?? ''));
 
 // Whether two of a clone's parts, by name, or one of them and a hole of the board's own, stand to each other as on its
-// source, however the two were moved and turned together: every pin and courtyard of the one as far from every one of
-// the other's as there (to 0.02 mm), and the courtyards of the source's sizes. pins: where each pin is here, by name
-// (R1.pin2)
-function asTogether(json, circuit, comp, pins) {
+// source, however the two were moved and turned together. The one turn and move that lay a courtyard on its place there
+// must lay all of both there too, to 0.02 mm: each on its own side, every courtyard, pad and hole, and the same sizes.
+// What can't be told, as with two parts of one name, is not as the source has it. pinOf: the pin a pad here is on
+function asTogether(json, circuit, comp, pinOf) {
   const near = (a, b) => Math.abs(a - b) <= 0.02,
-    sizeOf = (w, h) => [Math.max(w, h), Math.min(w, h)];
-  // each point of a part, { here, there }, or null where its courtyard is not the source's
-  const pointsOf = (name) => {
-    const p = circuit.parts.find((q) => String(q.ref) === String(name)),
-      room = json.find((e) => COURTYARD.test(e.type) && comp.get(e.pcb_component_id) === name);
-    if (!p || !room !== !p.courtyard) return null;
-    const there = new Map();
-    for (const q of onBoard(p)) if (!there.has(q.pin)) there.set(q.pin, { x: q.bx, y: q.by });
-    const points = [...there]
-      .map(([pin, q]) => ({ here: pins.get(`${name}.pin${pin}`), there: q }))
-      .filter((q) => q.here);
-    if (!room) return points;
-    const { w, h, x = 0, y = 0 } = p.courtyard,
-      size = sizeOf(room.width, room.height);
-    if (!sizeOf(w, h).every((n, i) => near(n, size[i]))) return null;
-    const [{ bx, by }] = onBoard({ ...p, pads: [{ x, y }] });
-    return [...points, { here: room.center, there: { x: bx, y: by } }];
+    at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) <= 0.02;
+  // each corner of a box { x, y, w, h, turn }, and how far a pad's copper reaches each way in that box's own frame
+  const cornersOf = (box) => {
+    const lay = laying({ x: 0, y: 0 }, box, box.turn);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => lay({ x: (i * box.w) / 2, y: (k * box.h) / 2 })); // prettier-ignore
   };
-  const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-  const alike = (a, b) => a.every((p) => b.every((q) => near(apart(p.here, q.here), apart(p.there, q.there))));
+  const fills = ({ pts, r }, box, lay) => {
+    const own = laying(box, { x: 0, y: 0 }, -box.turn),
+      reach = pts.map((q) => own(lay(q)));
+    return [reach.map((q) => q.x), reach.map((q) => q.y)].every(
+      (l, i) => near(Math.max(...l) + r, [box.w, box.h][i] / 2) && near(Math.min(...l) - r, -[box.w, box.h][i] / 2),
+    );
+  };
+  // a part, by a name only it has here and there: its courtyard, { here, there }, and whether a turn and move lay it on
+  // its place on the source; null where the two are not the same part
+  const partOf = (name) => {
+    const ids = [...comp].filter(([, n]) => String(n) === String(name)).map(([id]) => id),
+      same = circuit.parts.filter((q) => String(q.ref) === String(name));
+    if (ids.length !== 1 || same.length !== 1) return null;
+    const [p] = same,
+      own = json.filter((e) => e.pcb_component_id === ids[0]),
+      side = own.find((e) => e.type === 'pcb_component').layer;
+    const turned = (deg) => (p.layer === 'bottom' ? -1 : 1) * (p.rotation + deg),
+      placed = (list) => onBoard({ ...p, pads: list }).map((q) => ({ ...q, x: q.bx, y: q.by }));
+    const drawn = {
+      rooms: own.filter((e) => COURTYARD.test(e.type)),
+      pads: own.filter((e) => e.type === 'pcb_smtpad' || e.type === 'pcb_plated_hole'),
+      holes: own.filter((e) => e.type === 'pcb_hole'),
+    };
+    const source = {
+      rooms: p.courtyard ? placed([{ x: 0, y: 0, ...p.courtyard }]) : [],
+      pads: placed(p.pads),
+      holes: placed(p.holes ?? []),
+    };
+    if ((side ?? 'top') !== (p.layer ?? 'top') || Object.keys(source).some((k) => drawn[k].length !== source[k].length))
+      return null;
+    const [room] = drawn.rooms.map((e) => ({ ...e.center, w: e.width, h: e.height, turn: e.ccw_rotation ?? 0 })),
+      [was] = source.rooms.map((q) => ({ ...q, turn: turned(q.turn ?? 0) }));
+    const pads = drawn.pads.map((e) => ({ ...pinOf(e), plated: e.type === 'pcb_plated_hole' && copperShape(e) }));
+    // (a surface pad is in nobody's way in a courtyard, so its place is enough; a half hole is drawn round)
+    const boxOf = ({ x, y, w, h, angle, castellated }) =>
+      castellated ? { x, y, w: Math.min(w, h), h: Math.min(w, h), turn: 0 } : { x, y, w, h, turn: turned(angle ?? 0) };
+    const lies = (lay) =>
+      (!room || cornersOf(room).every((c) => cornersOf(was).some((q) => at(lay(c), q)))) &&
+      pads.every((e) =>
+        source.pads.some((q) => e.pin === `pin${q.pin}` && (e.plated ? fills(e.plated, boxOf(q), lay) : at(lay(e), q))),
+      ) &&
+      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(e.hole_diameter, q.d)));
+    return { room: room && { here: room, there: was }, lies };
+  };
   return (names, hole = null) => {
     if (names.length !== (hole ? 1 : 2) || names.some((n) => n == null)) return false;
-    const [a, b] = names.map(pointsOf);
-    if (!a?.length) return false;
-    if (hole) return (circuit.holes ?? []).some((h) => alike(a, [{ here: hole, there: h }]));
-    return !!b?.length && alike(a, b);
+    const parts = names.map(partOf),
+      room = parts.find((p) => p?.room)?.room;
+    if (!room || parts.includes(null)) return false;
+    // (a courtyard is the same box after half a turn, and a square one after a quarter: the pads tell which it is)
+    return [0, 90, 180, 270].some((quarter) => {
+      const lay = laying(room.here, room.there, room.there.turn - room.here.turn + quarter);
+      if (!parts.every((p) => p.lies(lay))) return false;
+      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(hole.hole_diameter, h.d));
+    });
   };
+}
+// A turn by deg that lays the point from on the point to, for any other point
+function laying(from, to, deg) {
+  const t = (deg * Math.PI) / 180,
+    [c, s] = [Math.cos(t), Math.sin(t)];
+  return ({ x, y }) => ({
+    x: to.x + c * (x - from.x) - s * (y - from.y),
+    y: to.y + s * (x - from.x) + c * (y - from.y),
+  });
 }

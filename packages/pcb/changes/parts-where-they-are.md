@@ -22,15 +22,18 @@ bump: minor
 
 Upgrading: a board that passed can now fail, where a courtyard's true place overlaps another part's. Read a footprint
 again with `fromKicad`, or run `cad clone` again, to get the middle: data kept in a rule set has none, and is drawn as
-before. If you turned a back part's model by hand to put it on its pads, take that turn out.
+before. After running `cad clone` again, return `clone: { circuit, arranged }` from the design, or overlaps the source
+has will fail. If you turned a back part's model by hand to put it on its pads, take that turn out.
 
 ### Added
 
 - **A cloned board keeps its parts' courtyards**, so a part you move too near another fails. Where two overlap as they
-  do on the source, that is said (`pcb.inherited`) and not failed, in KiCad's check too. A part's own `courtyard` can
-  give its middle as `x` and `y`, and a `turn` in degrees.
+  do on the source, that is said (`pcb.inherited`) and not failed, in KiCad's check too: the same two parts, on the same
+  sides, the same way round and of the same sizes. Two parts of one name can't be told apart, so their overlap fails. A
+  part's own `courtyard` can give its middle as `x` and `y`, and a `turn` in degrees.
 
-Upgrading: nothing to do. A circuit cloned before has no courtyards in it, and is checked as before.
+Upgrading: a circuit cloned before has no courtyards in it, and is checked as before. After running `cad clone` again,
+return `clone: { circuit, arranged }` from the design, or overlaps the source has will fail.
 
 ### Printed sizes that moved
 

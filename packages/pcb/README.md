@@ -135,7 +135,9 @@ export function main(v) {
 - **As the source has it:** on a clone, a pad as close to the board's edge as the source has it (a mid-mount USB-C
   socket in its notch), or a part that reaches past the outline there too, is said in the checks rather than failed. So
   are two parts whose courtyards overlap, or a part's hole or a mounting hole in a courtyard, where the two stand to
-  each other as on the source. The same thing new to your layout fails as usual.
+  each other as on the source: the same sides, the same way round, the same sizes. The same thing new to your layout
+  fails as usual. After running `cad clone` again, return `clone: { circuit, arranged }` from the design, or overlaps
+  the source has will fail.
 - **4 layers and planes:** `layers: 4` (or 6) puts tracks on the outer layers and `planes: { GND: { layer: 'inner1',
   pins } }` fills inner layers with plane nets. Before routing, each SMD pad of a plane net gets a via beside it (or
   a short track to one nearby; a pad with its pin's own plated hole in it, such as a chip's centre pad with thermal

@@ -241,20 +241,6 @@ test("a clone's courtyards that overlap as its source's do are said, not failed;
     src = kicadBoard([R('R1', 20, 30), R('R2', 23.5, 30), R('R3', 40, 30), hole]),
     clash = (a, b) => `Courtyard of ${a} overlaps with courtyard of ${b}`,
     inHole = 'pcb_courtyard_rect unnamed courtyard rect overlaps with pcb_hole unnamed hole';
-  const kicadSays =
-    (...names) =>
-    async () => ({
-      version: '10.0.0',
-      errors: [
-        {
-          type: 'courtyards_overlap',
-          description: 'Courtyards overlap',
-          severity: 'error',
-          items: names.map((n) => ({ description: `Footprint ${n}`, pos: { x: 0, y: 0 } })),
-        },
-      ],
-      warnings: [],
-    });
   const on = async (circuit, kicad) => {
     const k = clone(circuit),
       json = await board(k.parts, { outline: k.outline, holes: k.holes }),
@@ -262,33 +248,153 @@ test("a clone's courtyards that overlap as its source's do are said, not failed;
       theirs = await got.ctx.kicad();
     return { found: got.found, inherited: got.inherited, kicad: theirs && [theirs.errors, theirs.inherited].map((l) => l.length) }; // prettier-ignore
   };
-  assert.deepEqual(await on(src, kicadSays('R1', 'R2')), {
+  assert.deepEqual(await on(src, kicadSaysOf('R1', 'R2')), {
     found: [],
     inherited: [inHole, clash('R1', 'R2')],
     kicad: [0, 1],
   });
   // the two moved and turned as one stand as they did; one moved on its own does not, and nor does another pair
-  const both = await on(moveGroup(src, ['R1', 'R2'], { turn: 90, dx: -4, dy: 6 }), kicadSays('R1', 'R2'));
+  const both = await on(moveGroup(src, ['R1', 'R2'], { turn: 90, dx: -4, dy: 6 }), kicadSaysOf('R1', 'R2'));
   assert.deepEqual(both, { found: [], inherited: [inHole, clash('R1', 'R2')], kicad: [0, 1] });
-  const nearer = await on(arrange(src, { R2: { x: -7.5, y: 0 } }), kicadSays('R1', 'R2'));
+  const nearer = await on(arrange(src, { R2: { x: -7.5, y: 0 } }), kicadSaysOf('R1', 'R2'));
   assert.deepEqual(nearer, { found: [clash('R1', 'R2')], inherited: [inHole], kicad: [1, 0] });
-  const other = await on(arrange(src, { R3: { x: -6.5, y: 3.5 }, R2: { x: -6.5, y: 5 } }), kicadSays('R3', 'R2'));
+  const other = await on(arrange(src, { R3: { x: -6.5, y: 3.5 }, R2: { x: -6.5, y: 5 } }), kicadSaysOf('R3', 'R2'));
   assert.deepEqual(other, { found: [clash('R2', 'R3')], inherited: [], kicad: [1, 0] });
   // with no source given, all of it fails
   assert.deepEqual((await errorsOf(await board(clone(src).parts))).found, [clash('R1', 'R2')]);
 });
 
-test("a clone's leg in another part's courtyard is said as the source's; pads over each other still fail", async () => {
-  // (tscircuit says all that is wrong between two parts as one error)
-  const leg = `(footprint "P:Leg" (layer "F.Cu") (at 20 31.6) (property "Reference" "P1")
+// A part as KiCad writes it: its pads, [x, y] each, and its courtyard, [left, top, right, bottom], as its library has
+// them (y down); one on the back is stored flipped
+let nets = 0;
+const part = (ref, x, y, pads, room, side = 'F') => {
+  const k = side === 'B' ? -1 : 1,
+    smds = pads.map(([a, b], i) => `(pad "${i + 1}" smd rect (at ${a} ${k * b}) (size 0.8 1) (layers "${side}.Cu") (net ${++nets} "N${nets}"))`); // prettier-ignore
+  return `(footprint "T:Part" (layer "${side}.Cu") (at ${x} ${y}) (property "Reference" "${ref}") ${smds.join(' ')}
+    (fp_rect (start ${room[0]} ${k * room[1]}) (end ${room[2]} ${k * room[3]}) (layer "${side}.CrtYd")))`;
+};
+const drill = (x, y) =>
+  `(footprint "H" (layer "F.Cu") (at ${x} ${y}) (pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu")))`;
+const leg = (ref, x, y) => `(footprint "P:Leg" (layer "F.Cu") (at ${x} ${y}) (property "Reference" "${ref}")
     (pad "1" thru_hole circle (at 0 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu") (net 3 "C"))
     (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))`;
+const chip = part('U1', 30, 30, [[-4, -4], [4, -4], [4, 4], [-4, 4]], [-5, -5, 5, 5]); // prettier-ignore
+const bar = (ref, x, y) => part(ref, x, y, [[0, 0]], [-4, -1, 4, 1]);
+const header = (ref, x) => part(ref, x, 30, [...Array(8).keys()].map((i) => [i * 2.54 - 8.89, 0]), [-11, -1.8, 11, 1.8]); // prettier-ignore
+const change = (ref, by) => (c) => ({ ...c, parts: c.parts.map((p) => (p.ref === ref ? { ...p, ...by(p, c) } : p)) });
+const over = (a, b) => `Courtyard of ${a} overlaps with courtyard of ${b}`,
+  inRoom = 'pcb_courtyard_rect unnamed courtyard rect overlaps with pcb_hole unnamed hole',
+  half = 'R1 overlaps P1';
+// What KiCad says of two parts, by name, whose courtyards overlap
+const kicadSaysOf =
+  (...names) =>
+  async () => ({
+    version: '10.0.0',
+    errors: [
+      {
+        type: 'courtyards_overlap',
+        description: 'Courtyards overlap',
+        severity: 'error',
+        items: names.map((n) => ({ description: `Footprint ${n}`, pos: { x: 0, y: 0 } })),
+      },
+    ],
+    warnings: [],
+  });
+// Each a new overlap by a source that has none there, or another: what is moved in the circuit, or on the board. The
+// overlaps on the source, then those that fail and those said as the source's
+const NEW_OVERLAPS = [
+  // (its pins are in the same places: only its side is another)
+  ['a part brought to the front from under a chip', [chip, part('C1', 30, 30, [[-0.8, 0], [0.8, 0]], [-2, -1, 2, 1], 'B')],
+    { circuit: change('C1', (p) => ({ layer: 'top', rotation: (p.rotation + 180) % 360 })) }, [], [over('U1', 'C1')], []],
+  ['a part of one pad brought to the front from under a chip', [chip, part('C1', 31.5, 30.5, [[0, 0]], [-1, -1, 1, 1], 'B')],
+    { circuit: change('C1', () => ({ layer: 'top' })) }, [], [over('U1', 'C1')], []],
+  ['a part of one pad turned a quarter where it stands', [R('R1', 30, 30), bar('T1', 30, 34.3)],
+    { circuit: change('T1', () => ({ rotation: 90 })) }, [], [over('R1', 'T1')], []],
+  ['two parts of one name moved together', [R('REF**', 20, 30), R('REF**', 40, 30)],
+    { circuit: (c) => ({ ...c, parts: c.parts.map((p, i) => (i ? { ...p, x: c.parts[0].x + 3.4 } : p)) }) },
+    [], [over('REF**', 'REF**')], []],
+  ['a part of one pad a little over another, turned far over it', [R('R1', 30, 30), bar('T1', 30, 31.8)],
+    { circuit: change('T1', () => ({ rotation: 90 })) }, [over('R1', 'T1')], [over('R1', 'T1')], []],
+  ['a part moved from over another to under it', [R('R1', 30, 30), R('R2', 30, 28.5)],
+    { circuit: change('R2', (p, c) => ({ y: 2 * c.parts[0].y - p.y })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+  ['a part slid sideways in its line', [R('R1', 30, 30), R('R2', 33.5, 30)],
+    { circuit: change('R2', (p) => ({ y: p.y + 0.05 })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+  ['a header slid sideways in its line', [header('J1', 20), header('J2', 41.9)],
+    { circuit: change('J2', (p) => ({ y: p.y + 0.35 })) }, [over('J1', 'J2')], [over('J1', 'J2')], []],
+  ['a part turned a little in its line', [R('R1', 30, 30), R('R2', 33.5, 30)],
+    { circuit: change('R2', () => ({ rotation: 5 })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+  ['a mounting hole made larger', [chip, drill(30, 35.4)],
+    { board: (b) => ({ ...b, holes: b.holes.map((h) => ({ ...h, d: 6 })) }) }, [inRoom], [inRoom], []],
+  ["a second hole on a part's other side", [R('R1', 30, 30), drill(30, 31.2)],
+    { board: (b) => ({ ...b, holes: [...b.holes, { ...b.holes[0], y: 2 * b.parts[0].y - b.holes[0].y }] }) },
+    [inRoom], [inRoom], [inRoom]],
+  ["a leg's pad made larger", [R('R1', 30, 30, 4), leg('P1', 30, 31.6)],
+    { board: (b) => ({ ...b, parts: b.parts.map((p) => (p.name === 'P1' ? { ...p, pads: p.pads.map((q) => ({ ...q, outer: 1.9 })) } : p)) }) },
+    [half], [half], []],
+]; // prettier-ignore
+for (const [
+  what,
+  parts,
+  { circuit: moved = (c) => c, board: made = (b) => b },
+  there,
+  failed,
+  inherited,
+] of NEW_OVERLAPS)
+  test(`on a clone, ${what} is a new overlap: it fails, in KiCad's check too`, async () => {
+    const src = kicadBoard(parts);
+    const said = async (circuit, edit) => {
+      const { outline, holes, parts: cloned } = clone(circuit),
+        b = edit({ outline, holes, parts: cloned }),
+        names = b.parts.slice(0, 2).map((p) => p.name);
+      const got = await errorsOf(await board(b.parts, b), { circuit: src, arranged: circuit }, kicadSaysOf(...names)),
+        kicad = await got.ctx.kicad();
+      return {
+        lists: [got.found, got.inherited].map((l) => l.map((m) => m.split(':')[0])),
+        kicad: kicad.errors.length,
+      };
+    };
+    assert.deepEqual((await said(src, (b) => b)).lists, [[], there], 'as the source has it');
+    const now = await said(moved(src), made);
+    assert.deepEqual(now.lists, [failed, inherited]);
+    // (KiCad says the overlap of two parts' courtyards; a hole in one is tscircuit's to say)
+    if (parts.length === 2 && !failed.includes(inRoom)) assert.equal(now.kicad, 1, "KiCad's");
+  });
+
+test("a clone's overlap is the source's at any angle, on either side, with a turned pad, moved as one", async () => {
+  // two pairs at odd angles, one on the back; and a leg with an oval pad turned on its part, in another's courtyard
+  const at = (text, x, y, deg) => text.replace(/\(at [^)]*\)/, `(at ${x} ${y} ${deg})`),
+    oval = `(footprint "P:Oval" (layer "F.Cu") (at 20 42 30) (property "Reference" "P1")
+    (pad "1" thru_hole oval (at 0 0 75) (size 1.5 2.5) (drill 0.8) (layers "*.Cu") (net 3 "C"))
+    (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))`,
+    pads = [[-0.8, 0], [0.8, 0]], // prettier-ignore
+    room = [-2, -1, 2, 1];
+  const src = kicadBoard([
+    at(R('R1', 0, 0), 20, 20, 30),
+    at(R('R2', 0, 0), 23, 19, 137.5),
+    at(part('B1', 0, 0, pads, room, 'B'), 40, 20, 20),
+    at(part('B2', 0, 0, pads, room, 'B'), 42.5, 20.8, 75),
+    R('R3', 20, 40, 4),
+    oval,
+  ]);
+  const said = async (circuit) => {
+    const { outline, parts } = clone(circuit),
+      { found, inherited } = await errorsOf(await board(parts, { outline }), { circuit: src, arranged: circuit });
+    return [found, inherited].map((l) => l.map((m) => m.split(':')[0]).sort());
+  };
+  const all = [[], [over('B1', 'B2'), over('R1', 'R2'), 'R3 overlaps P1']];
+  assert.deepEqual(await said(src), all);
+  const refs = src.parts.map((p) => p.ref);
+  assert.deepEqual(await said(moveGroup(src, refs, { turn: 90 })), all);
+});
+
+test("a clone's leg in another part's courtyard is said as the source's; pads over each other still fail", async () => {
+  // (tscircuit says all that is wrong between two parts as one error)
   const said = async (...parts) => {
     const circuit = kicadBoard(parts),
       { found, inherited } = await errorsOf(await board(clone(circuit).parts), { circuit });
     return [found, inherited].map((l) => l.map((m) => m.split(':')[0]));
   };
-  assert.deepEqual(await said(R('R1', 20, 30, 4), leg), [[], ['R1 overlaps P1']]);
+  assert.deepEqual(await said(R('R1', 20, 30, 4), leg('P1', 20, 31.6)), [[], ['R1 overlaps P1']]);
   assert.deepEqual(await said(R('R1', 20, 30), R('R2', 21, 30)), [['R1 overlaps R2'], []]);
 });
 
