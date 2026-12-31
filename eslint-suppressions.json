@@ -78,7 +78,7 @@
   },
   "packages/cad/lib/frameprint.mjs": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/cad/lib/framesize.mjs": {
@@ -271,7 +271,7 @@
       "count": 3
     },
     "no-shadow": {
-      "count": 11
+      "count": 8
     }
   },
   "packages/fea/layout.mjs": {

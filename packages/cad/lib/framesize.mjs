@@ -525,7 +525,8 @@ export function frameSizing(s, helpers, given) {
       });
     }
     // the sag limits hold in the poses, not under the push
-    if (rackCases.length) for (const d of deflection) if (!d.cases) d.cases = fm.mixes.map((c) => c.label);
+    const poses = fm.mixes.map((c) => c.label);
+    if (rackCases.length) for (const d of deflection) d.cases ??= poses;
   }
   const limits = {
     ...(deflection.length ? { deflection } : {}),
@@ -543,12 +544,12 @@ export function frameSizing(s, helpers, given) {
       ]),
     ),
   });
+  // (each mix of the joints' loads is a sum of loads that are each solved once in a design)
+  const { parts, sums } = fm.summed(fm.mixes),
+    ringing = new Map();
+  for (const c of fm.mixes) if (!ringing.has(c.values)) ringing.set(c.values, fm.nodeMasses(c.values));
   const cases = [
-    ...fm.mixes.map((c) => ({
-      label: c.label,
-      loads: fm.nodeLoads(c.values, null, c.push, c.stall),
-      inertia: fm.nodeMasses(c.values),
-    })),
+    ...fm.mixes.map((c, i) => ({ label: c.label, sum: sums[i], inertia: ringing.get(c.values) })),
     ...rackCases,
   ];
   const byName = new Map(choices.map((c) => [c.name, c]));
@@ -654,6 +655,7 @@ export function frameSizing(s, helpers, given) {
     groups,
     choices,
     limits,
+    parts,
     cases,
     by: opt.by,
     ...(opt.asDrawn
@@ -704,6 +706,7 @@ export function frameSizing(s, helpers, given) {
     total: r3(sized.total),
     drawn: r3(drawn),
     tried: sized.tried,
+    solves: sized.solves,
     search: sized.search,
     worst: sized.worst,
     unchecked: sized.unchecked,
