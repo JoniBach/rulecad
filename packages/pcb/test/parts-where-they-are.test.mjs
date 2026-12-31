@@ -282,7 +282,7 @@ const chip = part('U1', 30, 30, [[-4, -4], [4, -4], [4, 4], [-4, 4]], [-5, -5, 5
 const bar = (ref, x, y) => part(ref, x, y, [[0, 0]], [-4, -1, 4, 1]);
 const header = (ref, x) => part(ref, x, 30, [...Array(8).keys()].map((i) => [i * 2.54 - 8.89, 0]), [-11, -1.8, 11, 1.8]); // prettier-ignore
 const change = (ref, by) => (c) => ({ ...c, parts: c.parts.map((p) => (p.ref === ref ? { ...p, ...by(p, c) } : p)) });
-const over = (a, b) => `Courtyard of ${a} overlaps with courtyard of ${b}`,
+const overlap = (a, b) => `Courtyard of ${a} overlaps with courtyard of ${b}`,
   inRoom = 'pcb_courtyard_rect unnamed courtyard rect overlaps with pcb_hole unnamed hole',
   half = 'R1 overlaps P1';
 // What KiCad says of two parts, by name, whose courtyards overlap
@@ -305,24 +305,24 @@ const kicadSaysOf =
 const NEW_OVERLAPS = [
   // (its pins are in the same places: only its side is another)
   ['a part brought to the front from under a chip', [chip, part('C1', 30, 30, [[-0.8, 0], [0.8, 0]], [-2, -1, 2, 1], 'B')],
-    { circuit: change('C1', (p) => ({ layer: 'top', rotation: (p.rotation + 180) % 360 })) }, [], [over('U1', 'C1')], []],
+    { circuit: change('C1', (p) => ({ layer: 'top', rotation: (p.rotation + 180) % 360 })) }, [], [overlap('U1', 'C1')], []],
   ['a part of one pad brought to the front from under a chip', [chip, part('C1', 31.5, 30.5, [[0, 0]], [-1, -1, 1, 1], 'B')],
-    { circuit: change('C1', () => ({ layer: 'top' })) }, [], [over('U1', 'C1')], []],
+    { circuit: change('C1', () => ({ layer: 'top' })) }, [], [overlap('U1', 'C1')], []],
   ['a part of one pad turned a quarter where it stands', [R('R1', 30, 30), bar('T1', 30, 34.3)],
-    { circuit: change('T1', () => ({ rotation: 90 })) }, [], [over('R1', 'T1')], []],
+    { circuit: change('T1', () => ({ rotation: 90 })) }, [], [overlap('R1', 'T1')], []],
   ['two parts of one name moved together', [R('REF**', 20, 30), R('REF**', 40, 30)],
     { circuit: (c) => ({ ...c, parts: c.parts.map((p, i) => (i ? { ...p, x: c.parts[0].x + 3.4 } : p)) }) },
-    [], [over('REF**', 'REF**')], []],
+    [], [overlap('REF**', 'REF**')], []],
   ['a part of one pad a little over another, turned far over it', [R('R1', 30, 30), bar('T1', 30, 31.8)],
-    { circuit: change('T1', () => ({ rotation: 90 })) }, [over('R1', 'T1')], [over('R1', 'T1')], []],
+    { circuit: change('T1', () => ({ rotation: 90 })) }, [overlap('R1', 'T1')], [overlap('R1', 'T1')], []],
   ['a part moved from over another to under it', [R('R1', 30, 30), R('R2', 30, 28.5)],
-    { circuit: change('R2', (p, c) => ({ y: 2 * c.parts[0].y - p.y })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+    { circuit: change('R2', (p, c) => ({ y: 2 * c.parts[0].y - p.y })) }, [overlap('R1', 'R2')], [overlap('R1', 'R2')], []],
   ['a part slid sideways in its line', [R('R1', 30, 30), R('R2', 33.5, 30)],
-    { circuit: change('R2', (p) => ({ y: p.y + 0.05 })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+    { circuit: change('R2', (p) => ({ y: p.y + 0.05 })) }, [overlap('R1', 'R2')], [overlap('R1', 'R2')], []],
   ['a header slid sideways in its line', [header('J1', 20), header('J2', 41.9)],
-    { circuit: change('J2', (p) => ({ y: p.y + 0.35 })) }, [over('J1', 'J2')], [over('J1', 'J2')], []],
+    { circuit: change('J2', (p) => ({ y: p.y + 0.35 })) }, [overlap('J1', 'J2')], [overlap('J1', 'J2')], []],
   ['a part turned a little in its line', [R('R1', 30, 30), R('R2', 33.5, 30)],
-    { circuit: change('R2', () => ({ rotation: 5 })) }, [over('R1', 'R2')], [over('R1', 'R2')], []],
+    { circuit: change('R2', () => ({ rotation: 5 })) }, [overlap('R1', 'R2')], [overlap('R1', 'R2')], []],
   ['a mounting hole made larger', [chip, drill(30, 35.4)],
     { board: (b) => ({ ...b, holes: b.holes.map((h) => ({ ...h, d: 6 })) }) }, [inRoom], [inRoom], []],
   ["a second hole on a part's other side", [R('R1', 30, 30), drill(30, 31.2)],
@@ -381,7 +381,7 @@ test("a clone's overlap is the source's at any angle, on either side, with a tur
       { found, inherited } = await errorsOf(await board(parts, { outline }), { circuit: src, arranged: circuit });
     return [found, inherited].map((l) => l.map((m) => m.split(':')[0]).sort());
   };
-  const all = [[], [over('B1', 'B2'), over('R1', 'R2'), 'R3 overlaps P1']];
+  const all = [[], [overlap('B1', 'B2'), overlap('R1', 'R2'), 'R3 overlaps P1']];
   assert.deepEqual(await said(src), all);
   const refs = src.parts.map((p) => p.ref);
   assert.deepEqual(await said(moveGroup(src, refs, { turn: 90 })), all);
