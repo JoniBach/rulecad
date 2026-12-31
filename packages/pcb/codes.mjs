@@ -47,6 +47,12 @@ export const codes = {
     meaning: "tscircuit's design-rule check: traces, clearances, holes and the board's edge.",
     fix: 'Fix the errors the finding lists: move the parts or tracks they name.',
   },
+  'pcb.drc.body': {
+    levels: ['info'],
+    meaning:
+      "A part's courtyard reaches past the board's edge and its pads and holes don't. That is no fault by itself, but its body was not judged: none is given, or the board has an outline, where bodies are not held to the edge.",
+    fix: "Nothing to do for an edge connector. For another part, see how far it passes, and give its body ({ w, h }) or look at the maker's drawing.",
+  },
   'pcb.drc.unread': {
     levels: ['fail'],
     meaning: "tscircuit's design-rule check could not read the board, so it was not checked.",

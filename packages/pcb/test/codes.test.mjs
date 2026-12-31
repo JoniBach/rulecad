@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { render, boardContext, BOARD_CHECKS, sameCircuit, placementChecks } from '@rulecad/pcb';
+import { render, boardContext, BOARD_CHECKS, footprint, sameCircuit, placementChecks } from '@rulecad/pcb';
 import { finishCircuit } from '@rulecad/smooth';
 
 const jlcpcb = Object.fromEntries(
@@ -88,6 +88,17 @@ test('designRules: pcb.drc for errors and for none, pcb.drc.unread when its chec
     'fail pcb.drc.unread',
   ]);
   assert.equal((await alone('designRules', [{ type: 'pcb_trace_error', message: 'e' }]))[0].values.errors, 1);
+});
+
+test("designRules: pcb.drc.body for a part whose courtyard alone passes the board's edge, its body not known", async () => {
+  const pad = (n) => ({ pin: `${n}`, smd: true, x: n, y: 0, w: 0.8, h: 0.9 }),
+    J1 = footprint('J1', { pads: [pad(-1), pad(1)], courtyard: { w: 4, h: 6 } }, 0, -8),
+    size = { center: { x: 0, y: 0 }, width: 20, height: 20, thickness: 1.6, track: 0.25 };
+  const ctx = async (part) => boardContext(await render({ ...size, parts: [part], nets: {} }), { jlcpcb }, undefined, undefined, noKicad); // prettier-ignore
+  const found = record(named.designRules(await ctx(J1)));
+  await is(found, ['pass pcb.drc', 'info pcb.drc.body']);
+  assert.deepEqual(found[1].values, { parts: [{ part: 'J1', past: 1 }] });
+  await is(named.designRules(await ctx({ ...J1, body: { w: 3, h: 3 } })), ['pass pcb.drc']);
 });
 
 test('routed: pcb.routed, with the connections left', async () => {

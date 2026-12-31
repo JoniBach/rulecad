@@ -407,6 +407,17 @@ test('the fab files read back: every pad and hole flashed or drilled where the b
   assert.ok(flashes >= front, `${flashes} flashes for ${front} pads`);
 });
 
+test("a keyboard's Pico is held inside the board's edge by its body, beyond its pins", async () => {
+  const v = values({ controller: { value: 'beside', choice: ['beside', 'under'] }, mount_holes: { value: 0 } }),
+    { board: kb } = keyboard(v, grid(2, 2, v.mx.pitch)),
+    pico = kb.parts.find((p) => p.name === 'U1');
+  // (the Pico is 51 mm long, and its end pins' copper 49.96 mm from end to end: a board 50.6 mm deep round it)
+  const json = await render({ ...kb, center: { ...kb.center, y: pico.y }, height: 50.6 });
+  const drc = (await checks(json, v)).filter((f) => f.code.startsWith('pcb.drc'));
+  assert.deepEqual(drc.map((f) => f.code), ['pcb.drc']); // prettier-ignore
+  assert.match(drc[0].text, /^1 design-rule errors: Component U1 extends outside board boundaries by 0\.2mm/);
+});
+
 const node22 = Number(process.versions.node.split('.')[0]) >= 22;
 test(
   'the Pico under the board: its connections autorouted around the drawn tracks, cleanly',

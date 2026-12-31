@@ -15,7 +15,8 @@
 //            A surface pad gets solder paste of its own shape (paste.mjs), or none with paste: false (bare copper, as
 //            an edge connector's contacts are), and with other_side: true is on the side of the board its part isn't.
 //            Bare copper over a plated pad of its own pin (the land round a mounting hole) is one pad with it,
-//            holes: [{ x, y, d }], courtyard: { w, h } | null,
+//            holes: [{ x, y, d }], courtyard: { w, h } | null (the room kept round it, which may pass the board's edge),
+//            body: { w, h, x, y } (its body on the board, which may not: x, y its middle, the part's own unless given),
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
 //            sch: { x, y, symbol?, pinLabels? } (its place on the schematic; without an x and a y it is placed
 //            there automatically, in rows) }
@@ -114,6 +115,12 @@ function surface(e, at, size) {
   if (e.shape !== 'polygon') return { ...at(e.x, e.y), ...size(e.width, e.height) };
   const copper = copperOf(e.points.map((q) => at(q.x, q.y)));
   return { x: copper.cx, y: copper.cy, ...copper };
+}
+
+// A part's body where its part is (at, size: the part's), as the checks read it
+function bodyOf({ w, h, x = 0, y = 0 }, at, size) {
+  const turned = size(w, h);
+  return { center: at(x, y), width: turned.w, height: turned.h };
 }
 
 // The bare lands of a part's plated pads (KiCad's connect pads round a mounting hole: copper of the hole's own pin, on
@@ -311,6 +318,7 @@ export async function circuitJson(board, o = {}) {
       source_component_id: comp.source_component_id,
       subcircuit_id: SUB,
       ...(part.place === false ? { do_not_place: true } : {}),
+      ...(part.body ? { rulecad_body: bodyOf(part.body, at, size) } : {}), // (held inside the edge: see partsPastEdge)
     });
     const own = { pcb_component_id: pc.pcb_component_id, subcircuit_id: SUB };
     const surfacePad = (p, port) => {
