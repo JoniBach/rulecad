@@ -109,7 +109,7 @@ export const MINUTES = {
   'packages/cad/test/cache-trust.test.mjs': 0.6,
   'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
-  'packages/cad/test/printed-creep-lasting.test.mjs': 0.6, // (38 s here beside other work, two tests more with issue #1094)
+  'packages/cad/test/printed-creep-lasting.test.mjs': 1.1, // (three tests more with issue #1171, 30 s of them)
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
   'packages/cad/test/castor-bolts.test.mjs': 0.5, // (an estimate, new with issue #648: 36 s on a laptop)

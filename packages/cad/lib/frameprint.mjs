@@ -9,8 +9,8 @@
 // held to the limits the frame's own checks use: every sag (each load's point, each named point, each guide and the
 // beam along its length) against its limit; its stress against its plastic's strength with twice the margin; the whole
 // frame's buckling with it printed (the frame's own buckling solve, so a post fixed at its foot and free at its top
-// buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, or
-// with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against
+// buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, also
+// where no load squeezes the beam, as it may steady those that are squeezed; its sustained stress against
 // the creep limit (beam.creep); its sag as it creeps (the frame solved again with the beam's modulus at
 // PRINTED_DEFAULTS.creep_modulus of it, under the loads that last: no belt's or motor's brief push) against the same
 // limits; and where the task's moves excite the frame, its lowest mode at twice their rate. A sag the frame as drawn already misses

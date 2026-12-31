@@ -262,18 +262,21 @@ racking, tipping, vibration.
      against the same limits as `frame.deflection`;
   2. its stress against its strength, with twice the margin;
   3. the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each beam cut in four),
-     with twice the margin, or within 2% of the frame as drawn where that already buckles under twice its load. Every
-     case is judged and the least margin is given, also in a case that squeezes the beam little or pulls it. Where the
-     frame as drawn buckles so in more than 64 cases, those past the 64 are held to twice. A beam that no case squeezes
-     is not judged on this;
+     with twice the margin. Every case is judged and the least margin is given. It is judged for every beam, also one
+     that no case squeezes: that beam can be what keeps the others upright;
   4. its stress against the creep limit;
   5. every sag again with the beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the
      loads that last (no belt's or motor's brief push): its sag as it creeps;
   6. and where the task's moves shake the frame, its lowest mode at twice their rate.
 
   Euler's load for the beam alone, with both ends pinned, is given in words only: a post fixed at its foot and free at
-  its top buckles at a quarter of it, and the whole frame's solve takes that in. Where that solve is not found, the
-  beam is taken free to sway at one end, at that quarter.
+  its top buckles at a quarter of it, and the whole frame's solve takes that in. A frame that tips over has a factor of
+  0, so none of its beams holds printed.
+
+  Two kinds of frame are not shown to hold, and no beam of them is passed (`refs.notShown`). In one the buckling cannot
+  be solved: the finding says why. In the other only the loads hold the frame one way, as it hangs from its pins: the
+  factor given is then the most it can be. Where the frame as drawn already tips over, or buckles under twice its load,
+  no beam is passed either, and the findings say that the frame is what to mend first.
 
   Loads on joints are tried in every mix of the ways they can act, up to 256 mixes a pose. Past that (nine such loads or
   more) they are tried all one way and all the other only. No beam is then passed: the finding is for information, and
@@ -329,7 +332,6 @@ racking, tipping, vibration.
 | Sag limit with nothing tighter | span / 360 | International Building Code, Table 1604.3, floor members under live load (as reproduced in 780 CMR 1604.3) |
 | Beam stress | \|N\| / A + \|My\| / Wy + \|Mz\| / Wz | Beam theory; the section moduli from the profile's rule set |
 | A beam in compression | P = π² E I / L² (both ends pinned) | Euler's column; Roark's Formulas for Stress and Strain, 7th ed., table 15.1, case 1a |
-| A post fixed at its foot, free at its top (beam.printable, where the frame's buckling is not found) | P = π² E I / (2 L)², a quarter of the pinned load | Roark's Formulas for Stress and Strain, 7th ed., table 15.1, case 1b; else the whole frame's buckling factor |
 | A printed fitting's moment | design load × its distance from the corner × its margin | The fitting's own finite-element margin at its design load, scaled linearly |
 | The solve | Timoshenko beam elements, end springs condensed out | `@rulecad/fea/frame` (its README lists its sources) |
 | Sway limit with nothing tighter | height / 400 | ASCE/SEI 7-22, Commentary to Appendix C, CC.2.2: drift limits in common use are 1/600 to 1/400 of the height |
