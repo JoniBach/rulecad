@@ -26,7 +26,8 @@ bump: minor
 - Two parts whose names on a plate would be one (an item `a_b`, and the `b` of an assembly `a`) are told apart by a
   number, which the output and a kit's README say with the part's id in `cad list`. One of them was lost before.
 - `cad list` and `cad check` of a plate count what is on it: a levelling foot there whose pad has another name, or was
-  taken off by hand, brought a pad that was not on the plate.
+  taken off by hand, brought a pad that was not on the plate. A pad's row in that list has its own object now (`object`),
+  not the foot it goes with (`with`).
 
 Upgrading: run `cad plates` again for an assembly that holds others. Plates already there stand, edited ones too, and
 the parts they lacked go on plates of their own.
