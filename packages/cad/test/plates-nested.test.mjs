@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, write, runNode, BOX, CAD, SLOW } from './helpers.mjs';
+import { workspace, object, write, runNode, BOX, CAD } from './helpers.mjs';
 import { validate, schema } from '../lib/schema.mjs';
 
 const mm = (value, rule) => ({ value, unit: 'mm', rule, tweak: { min: 1, max: 900 } });
@@ -286,6 +286,12 @@ test('cad plates: parts whose names on a plate would be one are told apart, and 
     // an item of the assembly's own keeps its name
     assembly(ws, 'outer', { items: [...items, sized('a_b_c', 15, 300)] });
     assert.deepEqual(heights(), { ...want, a_b_c: 15, 'a_b_c-3': 12, 'a_b_c-4': 13 });
+    // in words a numbered name is said with that id, and no other is
+    const named = 'a_b, a_b_c-2, a_b_c-4 (a_b.c in cad list), a_b_c-3 (a.b_c in cad list), a_b_c';
+    assert.ok(cad('plates', 'home/outer').includes(`: ${named}\n`));
+    cad('kit', 'home/outer');
+    const page = () => fs.readFileSync(path.join(ws, 'exports/home/outer-kit/README.md'), 'utf8');
+    assert.ok(page().includes(`| ${named} |`), page());
     // one taken off by hand is said by its id in cad list too
     const plate = readPlate(ws, 'outer-base-1');
     plate.items = plate.items.filter((it) => it.id !== 'a_b_c-4');
@@ -293,6 +299,46 @@ test('cad plates: parts whose names on a plate would be one are told apart, and 
     assert.deepEqual(cad.json('plates', 'home/outer', '--json').off, [
       { part: 'a_b_c-4', from: 'a_b.c', plate: 'outer-base-1' },
     ]);
+    const off = /a_b_c-4 \(a_b\.c in cad list\) is on (?:no plate|none of these plates): it was taken off/;
+    assert.match(cad('plates', 'home/outer'), off);
+    cad('kit', 'home/outer');
+    assert.match(page(), off);
+  } finally {
+    done();
+  }
+});
+
+test("cad list and cad check of a plate count what is on it: a numbered foot brings no pad beside the plate's own", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const foot = (id) => ({ id, fitting: { kind: 'levelling-foot', profile: PROFILE } });
+    write(ws, 'projects/home/project.json', { name: 'home', material: 'PLA', objects: [] });
+    assembly(ws, 'inner', { items: [foot('foot')] });
+    assembly(ws, 'feet', {
+      items: [
+        { ...foot('a_foot'), at: [80, 0, 0] },
+        { id: 'a', assembly: 'inner' },
+      ],
+    });
+    const list = (name) => cad.json('list', `home/${name}`, '--json'),
+      [plate] = cad.json('plates', 'home/feet', '--json').plates,
+      ids = ['a_foot', 'a_foot-2', 'a_foot-pad', 'a_foot-pad-2'],
+      on = list('feet-base-1');
+    assert.deepEqual(plate.parts.map((x) => x.id).sort(), ids);
+    assert.deepEqual(on.printed.map((x) => x.id).sort(), ids);
+    assert.ok(Math.abs(on.totals.printedGrams - list('feet').totals.printedGrams) < 0.11, 'the plate weighs its parts');
+    // (one taken off by hand is not on it, and not counted)
+    const file = readPlate(ws, 'feet-base-1');
+    write(ws, 'projects/home/assemblies/feet-base-1.json', {
+      ...file,
+      items: file.items.filter((it) => it.id !== 'a_foot-pad'),
+    });
+    assert.deepEqual(
+      list('feet-base-1')
+        .printed.map((x) => x.id)
+        .sort(),
+      ['a_foot', 'a_foot-2', 'a_foot-pad-2'],
+    );
   } finally {
     done();
   }
@@ -349,7 +395,7 @@ test('cad plates and cad kit name each printed part that goes on no plate, with 
     const big = { id: 'long', object: 'block', set: { w: 400 } };
     assembly(ws, 'big', { items: [{ id: 'block', object: 'block', at: [0, 60, 0] }, big] });
     assembly(ws, 'only', { items: [big] });
-    const why = 'it is bigger than the 256 mm bed',
+    const why = 'it is bigger than the 256 mm bed takes with 0.84 mm left at each edge (254.32 mm)',
       left = [{ part: 'long', why }];
     const r = cad.run('plates', 'home/big', '--json');
     assert.equal(r.status, 1, 'a part too big still fails the run');
@@ -363,7 +409,21 @@ test('cad plates and cad kit name each printed part that goes on no plate, with 
       const page = fs.readFileSync(path.join(ws, `exports/home/${name}-kit/README.md`), 'utf8');
       assert.ok(page.includes(`long is on no plate of this kit: ${why}.`), page);
     }
-    assert.match(cad('kit', 'home/big'), /long is on no plate: it is bigger than the 256 mm bed/);
+    assert.match(cad('kit', 'home/big'), /long is on no plate: it is bigger than the 256 mm bed takes/);
+    // one as wide as a plate has room for goes on, and one a little wider, narrower than the bed still, is told why not
+    const wide = (id, w, y) => ({ id, object: 'block', set: { w }, at: [0, y, 0] });
+    assembly(ws, 'edge', { items: [wide('fits', 254.32, 0), wide('edge', 254.34, 60)] });
+    const edge = cad.run('plates', 'home/edge', '--json').json;
+    assert.deepEqual(
+      [edge.plates.flatMap((p) => p.parts.map((x) => x.id)), edge.left, edge.findings.map((x) => x.text)],
+      [
+        ['fits'],
+        [{ part: 'edge', why }],
+        [
+          'edge (block) is 254.34 × 20 mm: bigger than the 256 mm bed takes with 0.84 mm left at each edge (254.32 mm), so it has no plate: split it or turn it',
+        ],
+      ],
+    );
     // inside another assembly it has its id in cad list, in the finding too
     assembly(ws, 'crate', { items: [{ id: 'in', assembly: 'big' }] });
     const crate = cad.run('plates', 'home/crate', '--json').json;
@@ -406,39 +466,35 @@ test('cad plates and cad kit name each printed part that goes on no plate, with 
   }
 });
 
-// (it builds every assembly of the repository, the arm and the legs among them: nightly)
-test(
-  'every example, starting machine and template: each part cad list counts as printed is on a plate or named as left off',
-  SLOW,
-  () => {
-    const kit = (f) => fileURLToPath(new URL(`../../${f}`, CAD)),
-      machine = (name) => ({ from: `packages/create-rulecad/machines/${name}` });
-    for (const { from, to = '.' } of [
-      { from: 'examples/bench' },
-      { from: 'examples/thin-picro' },
-      ...['arm', 'frame', 'leg'].map(machine),
-      { from: 'packages/create-rulecad/template/projects', to: 'projects' },
-      { from: 'packages/cad/templates/coupons', to: 'projects/coupons' },
-    ]) {
-      const { ws, done } = workspace();
-      try {
-        const own = (f) => !/(^|[\\/])(node_modules|\.cache|exports)$/.test(f);
-        fs.cpSync(kit(from), path.join(ws, to), { recursive: true, filter: own });
-        const projects = path.join(ws, 'projects'),
-          refs = fs.readdirSync(projects).flatMap((p) => {
-            const dir = path.join(projects, p, 'assemblies');
-            return fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => `${p}/${path.basename(f, '.json')}`) : [];
-          });
-        assert.ok(refs.length, from);
-        for (const [ref, r] of Object.entries(laidOut(ws, refs)))
-          assert.deepEqual(
-            [...r.plates.flatMap((p) => p.parts.map((x) => x.from ?? x.id)), ...r.left.map((x) => x.part)].sort(),
-            r.printed.flatMap((x) => x.inPlace ?? [x.id]).sort(),
-            `${from}, ${ref}`,
-          );
-      } finally {
-        done();
+// The examples whose parts go on by the way above: a printed fitting, a printed beam, an assembly inside another, and
+// parts printed together in place, which the list gives one row. Every other example has objects of its own alone, but
+// thin-picro/macropad-front, whose keys are assemblies as launcher/exit's pistol is: it takes minutes to build
+const EXAMPLES = {
+  'examples/bench': [
+    ...['fittings/kit-2020', 'axes/x-belt', 'benchmarks/joint-test', 'benchmarks/beam-test'],
+    ...['launcher/exit', 'benchmarks/shoulder-pip-drive'],
+  ],
+  'packages/create-rulecad/machines/frame': ['frame/box'],
+};
+
+test('the examples with printed fittings, printed beams, an assembly inside or parts printed in place: each part cad list counts as printed is on a plate or named as left off', () => {
+  for (const [from, refs] of Object.entries(EXAMPLES)) {
+    const { ws, done } = workspace();
+    try {
+      const own = (f) => !/(^|[\\/])(node_modules|\.cache|exports)$/.test(f);
+      fs.cpSync(fileURLToPath(new URL(`../../${from}`, CAD)), ws, { recursive: true, filter: own });
+      const seen = laidOut(ws, refs);
+      for (const ref of refs) {
+        const r = seen[ref];
+        assert.ok(r.printed.length, ref);
+        assert.deepEqual(
+          [...r.plates.flatMap((p) => p.parts.map((x) => x.from ?? x.id)), ...r.left.map((x) => x.part)].sort(),
+          r.printed.flatMap((x) => x.inPlace ?? [x.id]).sort(),
+          `${from}, ${ref}`,
+        );
       }
+    } finally {
+      done();
     }
-  },
-);
+  }
+});

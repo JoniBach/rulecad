@@ -61,6 +61,13 @@ function plateNames(ids) {
   return names;
 }
 
+// What a plate of this bed takes, the gap left at each edge: the longest side a part on it may have, and in words. A
+// size is held to it as it is said, to 0.01 mm, so that none is refused for a figure that reads as what the bed takes
+const roomOf = ({ bed, gap }) => bed - 2 * gap;
+const mm = (x) => +x.toFixed(2);
+const biggerThan = (laid) =>
+  `bigger than the ${laid.bed} mm bed takes with ${laid.gap} mm left at each edge (${mm(roomOf(laid))} mm)`;
+
 // Every printed thing to go on a plate: built as printed, its filaments, how big, and its id in the assembly (`from`)
 // (a printed fitting, a join's, a guide's or an item's own, goes on as its item's fitting laid as it prints: "pose": "print")
 // (a fitting's or a beam's item is the one the assembly it stands in has, writtenAs in lib/assembly.mjs: of a repeat's
@@ -145,12 +152,12 @@ async function plateParts(s) {
 
 // The printed parts cad list counts that go on no plate, each with why, in words: one bigger than the bed, a printed
 // bolt, and any other there is no way to lay out, so that none is missing without a word (issue #1158)
-function leftOff(s, parts, big, bed) {
-  const laid = new Set(parts.map((p) => p.from));
+function leftOff(s, parts, big, laid) {
+  const known = new Set(parts.map((p) => p.from));
   return [
-    ...big.map((p) => ({ part: p.from, why: `it is bigger than the ${bed} mm bed` })),
+    ...big.map((p) => ({ part: p.from, why: `it is ${biggerThan(laid)}` })),
     ...printedParts(s)
-      .filter((x) => !laid.has(x.id))
+      .filter((x) => !known.has(x.id))
       .map((x) => ({ part: x.id, why: 'cad plates has no way to lay it out: print it from its own object' })),
     ...printedBolts(s).map((b) => ({
       part: b.id,
@@ -164,7 +171,7 @@ function leftOff(s, parts, big, bed) {
 function pack(parts, { bed, gap }) {
   const sorted = [...parts].sort((a, b) => b.size[1] - a.size[1] || b.size[0] - a.size[0] || a.id.localeCompare(b.id)),
     beds = [];
-  const room = bed - 2 * gap;
+  const room = roomOf({ bed, gap });
   for (const p of sorted) {
     let done = false;
     for (const b of beds) {
@@ -229,7 +236,7 @@ function existing(s, { write = false } = {}) {
   return { had: had.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), taken };
 }
 
-const originOf = ({ bed, gap }) => (bed - 2 * gap) / 2;
+const originOf = (laid) => roomOf(laid) / 2;
 const itemsOf = (items, on) =>
   items.map(({ p, x, y }) => ({
     id: p.id,
@@ -297,7 +304,7 @@ function changedOn(e, s, { by, big, shapes, own }) {
       noted = e.packed.parts[it.id],
       mine = noted !== OFF ? noted : null,
       known = (mine != null ? [mine] : (shapes.get(it.id) ?? [])).filter(isShape);
-    if (big.some((x) => x.id === it.id)) return `${it.id} is now bigger than the bed`;
+    if (big.some((x) => x.id === it.id)) return `${it.id} is now bigger than the bed takes`;
     if (!p) return `${it.id} is no longer a printed part of ${s.name}`;
     if (p.material !== (e.packed.material ?? own)) return `${it.id} is now in ${p.material}`;
     if (p.filament !== e.packed.filament) return `${it.id} is now in the filament ${p.filament}`;
@@ -446,12 +453,12 @@ function keptNames(s, taken) {
   };
 }
 
-const tooBig = (p, bed) => ({
+const tooBig = (p, laid) => ({
   level: 'fail',
-  text: `${p.from} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
+  text: `${p.from} (${p.object}) is ${mm(p.size[0])} × ${mm(p.size[1])} mm: ${biggerThan(laid)}, so it has no plate: split it or turn it`,
   code: 'plate.bed',
   refs: { item: p.from }, // (as cad list has it: it is on no plate to have a name there)
-  values: { size: p.size, bed },
+  values: { size: p.size, bed: laid.bed },
 });
 
 // The parts taken off a plate that stands by hand, and put on no other: [{ part, plate }]
@@ -489,6 +496,13 @@ function stoodPlate(e, name, material, by, laid) {
 
 // A part of an assembly inside this one, named on a plate by the way to it: its id as cad list has it
 const withFrom = (p) => (p.from !== p.id ? { from: p.from } : {});
+
+/**
+ * A part's name on a plate in words, a numbered one (a_b_c-3) with its id in cad list: nothing in the name says it.
+ * @param {{ id: string, from?: string }} p a plate's part, as platesOf gives it @returns {string}
+ */
+export const nameSaid = ({ id, from }) =>
+  from && from.replace(/\./g, '_') !== id ? `${id} (${from} in cad list)` : id;
 
 // The plates as platesOf answers them: each part's place on the bed, and what the plate weighs and takes to print
 function shownPlates(s, plates, gap) {
@@ -537,7 +551,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     kept = [],
     own = projectMaterial(s.project).name;
   if (!parts.length) {
-    const left = leftOff(s, parts, [], bed);
+    const left = leftOff(s, parts, [], { bed, gap });
     throw Object.assign(
       new CadError(
         'plates.empty',
@@ -546,8 +560,8 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       { left }, // (for cad kit, which goes on without a plate)
     );
   }
-  const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap),
-    findings = big.map((p) => tooBig(p, bed));
+  const big = parts.filter((p) => mm(Math.max(p.size[0], p.size[1])) > mm(roomOf({ bed, gap }))),
+    findings = big.map((p) => tooBig(p, { bed, gap }));
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
     { had, taken } = existing(s, { write }),
     shapes = readPlates(had, by);
@@ -642,7 +656,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     renamed,
     kept,
     off: off.map((x) => ({ ...x, ...withFrom(by.get(x.part)) })),
-    left: leftOff(s, parts, big, bed),
+    left: leftOff(s, parts, big, { bed, gap }),
     findings,
     plates: shownPlates(s, plates, gap),
   };

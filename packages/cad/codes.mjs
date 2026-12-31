@@ -835,7 +835,8 @@ export const codes = {
   },
   'plate.bed': {
     levels: ['fail'],
-    meaning: "A part is bigger than the printer's bed (printer.bed), so it has no plate.",
+    meaning:
+      "A part is bigger than the printer's bed (printer.bed) takes with the plate's gap left at each edge, so it has no plate.",
     fix: 'Split it or turn it.',
   },
   'plate.near': {

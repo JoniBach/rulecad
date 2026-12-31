@@ -12,7 +12,7 @@ import { paths, wsRoot } from './workspace.mjs';
 import { CadError } from './errors.mjs';
 import { buildAssembly } from './assembly.mjs';
 import { shoppingList, flowText } from './list.mjs';
-import { platesOf, checkPlate } from './plates.mjs';
+import { platesOf, checkPlate, nameSaid } from './plates.mjs';
 import { cutListOf, writeBeamSheets } from './beams.mjs';
 import { writeJigs } from './jigs.mjs';
 import { frameBuild, frameStepPictures } from './framebuild.mjs';
@@ -407,7 +407,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
           plates.map((p) => [
             p.file,
             p.material.toUpperCase(),
-            p.parts.map((x) => x.id).join(', '),
+            p.parts.map(nameSaid).join(', '),
             mm(p.grams),
             p.minutes,
             p.issues.length ? p.issues.join('; ') : 'clean',
@@ -418,7 +418,10 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     if (plates.length || left.length) {
       // (a part on no plate is in no file of the kit: said, or it is missed as the thing is built)
       for (const x of pl?.off ?? [])
-        out.push(`${x.part} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`, '');
+        out.push(
+          `${nameSaid({ ...x, id: x.part })} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`,
+          '',
+        );
       for (const x of left)
         out.push(`${x.part}${x.count > 1 ? ` (${x.count} of them)` : ''} is on no plate of this kit: ${x.why}.`, '');
       const companions = list.printed.filter((x) => x.with);

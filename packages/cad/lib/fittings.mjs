@@ -221,10 +221,12 @@ export function plastics() {
 /**
  * The printed parts that come with a fitting the assembly places one part of: a printed levelling foot's pad, where an
  * item places its body and none its pad at the same address (a generated frame's feet). The pad is printed and screwed
- * in by hand once the body is on, so it goes on a plate and on the list, and is not placed in the model.
+ * in by hand once the body is on, so it goes on a plate and on the list, and is not placed in the model. A plate brings
+ * none: its items are all it prints, a pad among them under whatever name it has there.
  * @param {object} s a built assembly @returns {{ id: string, of: string, fitting: object, grams: number }[]}
  */
 export function companions(s) {
+  if (s.a?.kind === 'plate') return [];
   const items = s.items ?? [],
     out = [];
   for (const o of s.objects) {
