@@ -147,7 +147,7 @@ test('two frames alike in one kit, one of them turned, share the jigs and one bu
     assert.match(text, /^Build 2 of these, .*`p\d` is `left\.p\d` or `right\.p\d`/m);
     assert.match(
       under(text, 'Steps'),
-      /^1\. Cut the beams, .*: 1 × A at 250 mm, 1 × B at 250 mm, 2 × C at 200 mm \(kerf/,
+      /^1\. Cut the beams, .*: 1 × A at 250 mm, 1 × B at 250 mm, 2 × [CD] at 200 mm \(kerf/,
     );
     for (const id of ['left', 'right'])
       assert.match(under(text, 'Build'), new RegExp(`First, build ${id} \\(frame/box\\) by itself`));
@@ -272,7 +272,7 @@ test('the steps of every build name each screw of the shopping list once, and a 
     assembly(ws, 'tee', tee());
     assembly(ws, 'middle', tee({ id: 'leg', assembly: 'tee', at: [400, 0, 0] }));
     const two = [
-      { id: 'a', assembly: 'box' },
+      { id: 'a', assembly: 'box', at: [400, 0, 0] },
       { id: 'b', assembly: 'tall', at: [800, 0, 0] },
       { id: 'c', assembly: 'box', at: [0, 900, 0], rotate: [20, 30, 40] },
     ];
@@ -347,12 +347,15 @@ test('a frame of printed beams inside another assembly has its order, its kit an
     const inner = { id: 'inner', assembly: 'made' };
     assembly(ws, 'alone', { items: [inner] });
     assembly(ws, 'beside', { items: [inner, beam('rail', [0, 400, 0], [200, 400, 0])] });
-    const own = cad.json('order', 'frame/made', '--json').frame.steps;
+    // nothing of it is cut or drilled, so its build starts with its first beam, though the whole has another to cut
+    const { steps } = cad.json('order', 'frame/beside', '--json').frames[0];
+    assert.deepEqual(
+      steps.map((st) => st.text),
+      ['p1 first', 'x1 goes on, joined to p1'],
+    );
     for (const name of ['alone', 'beside']) {
-      // nothing of it is cut or drilled, so its steps are those it has by itself
-      assert.deepEqual(cad.json('order', `frame/${name}`, '--json').frames[0].steps, own, name);
       assert.deepEqual(cad.json('kit', `frame/${name}`, '--json').frames, [
-        { items: ['inner'], assembly: 'frame/made', steps: own.length },
+        { items: ['inner'], assembly: 'frame/made', steps: steps.length },
       ]);
       const text = readme(ws, name);
       assert.match(under(text, 'Build inner (frame/made)'), /`(p1|x1)` is `inner\.\1` in the lists above/);

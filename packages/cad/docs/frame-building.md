@@ -309,10 +309,13 @@ and take its marks and sheets.
 
 - `cad order` gives its steps first, by its own beams' names, then the whole's. The step it goes on in names it
   (`First, build inner (frame/box) by itself, ...`), and so does the build page, with the command for its steps.
+  In a frame in a frame, the deepest comes first, and each is named in the build it goes on in.
 
   Items that are one assembly with the same values share one build (`left and right (frame/box)`). `--json` gives each
   in `frames`: its `items` (the way to each, `cell.box`), its `assembly` and what `frame` has. A frame inside that no
   order builds is refused, by its name, as it is by itself.
+- Its screws are told in its own steps alone: it goes on with them in. Its beams are in the whole's cut list too, and
+  the whole's cut and drill steps say so, as each beam is cut once.
 - `cad beams --jigs`, `cad plates` and `cad kit` make the squaring corners it takes by itself, each use named by the way
   to it (`inner: blind join of ...`). Two frames alike share them.
 - `cad kit` gives it a section of its own in `README.md`, with all that its own kit has: where its uprights stand, its
