@@ -8,6 +8,7 @@
 //    tscircuit puts the pad at its copper, the hole moved by hole_offset. The converter writes the copper's place, so
 //    the hole lands off by the offset: patchKicadPcb() moves each such pad to its hole
 //  - pads with no solder paste written as KiCad's own kind for them (connect), off its paste layer
+//  - a courtyard on a turned part written by its corners: the converter leaves its rectangle unturned
 //  - castellated pads (a half hole on the edge) marked as KiCad's castellated pads, which may cross the board's edge
 //  - a via laid twice at one place (a kept via and the track that names it) written once
 //  - text on a back layer mirrored (KiCad plots back text as written: unmirrored, it reads backwards from below)
@@ -113,7 +114,36 @@ export function kicadNets(json) {
   // A pad with no solder paste (bare copper: an edge connector's contact): the converter gives a pad KiCad's paste layer
   // unless it is said to be covered by the mask, and lays it on the mask's layer, open, either way
   for (const e of out) if (e.rulecad_paste === false) e.is_covered_with_solder_mask = true;
-  return out;
+  return courtyardCorners(out);
+}
+
+// A turned part's courtyard by its corners. The converter writes the part as a turned footprint, whose own points KiCad
+// turns with it, and turns the points of a courtyard's outline back for that, but not a courtyard's rectangle: that
+// came out turned about the part, its sides swapped or off to the wrong side
+function courtyardCorners(json) {
+  const turned = new Set(
+    json.filter((e) => e.type === 'pcb_component' && (e.rotation ?? 0) % 360 !== 0).map((e) => e.pcb_component_id),
+  );
+  return json.map((e) => {
+    if (e.type !== 'pcb_courtyard_rect' || !(turned.has(e.pcb_component_id) || e.ccw_rotation)) return e;
+    const { pcb_courtyard_rect_id: id, center, width, height, ccw_rotation = 0, ...rest } = e,
+      t = (ccw_rotation * Math.PI) / 180;
+    const corner = ([kx, ky]) => {
+      const [x, y] = [(kx * width) / 2, (ky * height) / 2];
+      return { x: center.x + x * Math.cos(t) - y * Math.sin(t), y: center.y + x * Math.sin(t) + y * Math.cos(t) };
+    };
+    return {
+      ...rest,
+      type: 'pcb_courtyard_outline',
+      pcb_courtyard_outline_id: id,
+      outline: [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(corner),
+    };
+  });
 }
 
 // Where the S-expression opened at text[start] closes (strings in quotes skipped, as a text may hold a bracket)
