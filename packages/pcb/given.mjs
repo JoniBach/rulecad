@@ -301,7 +301,12 @@ export const POUR = object(
 const PLACED_MODEL = { ...MODEL, fields: { ...MODEL.fields, x: SIZE, y: SIZE, rotation: SIZE } };
 const ELEMENTS = {
   pcb_board: { center: at, width: real, height: real, outline: maybe(listOf(at, 'a list of points', 3)) },
-  pcb_component: { center: at, width: real, height: real },
+  pcb_component: {
+    center: at,
+    width: real,
+    height: real,
+    rulecad_body: maybe(object({ center: at, width: real, height: real })),
+  },
   pcb_hole: DRILLED,
   pcb_via: DRILLED,
   pcb_plated_hole: { ...DRILLED, port_hints: HINTS },

@@ -6,11 +6,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { render, boardContext, BOARD_CHECKS } from '@rulecad/pcb';
+import {
+  render,
+  boardContext,
+  checks,
+  BOARD_CHECKS,
+  footprint,
+  fromKicad,
+  hybridSwitch,
+  keyboard,
+  keyGrid,
+  mx,
+  part,
+  pico,
+  shape,
+  xiao,
+} from '@rulecad/pcb';
 
-const jlcpcb = Object.fromEntries(
-  Object.entries(createRequire(import.meta.url)('@rulecad/rules/jlcpcb.json').rules).map(([k, r]) => [k, r.value]),
-);
+const ruleSet = (name) =>
+  Object.fromEntries(
+    Object.entries(createRequire(import.meta.url)(`@rulecad/rules/${name}.json`).rules).map(([k, r]) => [k, r.value]),
+  );
+const jlcpcb = ruleSet('jlcpcb');
 const named = Object.fromEntries(BOARD_CHECKS.map((f) => [f.name, f]));
 const empty = await render({
   center: { x: 0, y: 0 },
@@ -89,6 +106,123 @@ test("designRules: an error on the board fails; tscircuit's checks unable to rea
   assert.deepEqual(said(named.designRules({ json: [], drc: { found: [], unread: new Error('a hole has no size') } })), [
     "fail: tscircuit's design checks couldn't read the board (a hole has no size): see below",
   ]);
+});
+
+// ---------- a part at the board's edge ----------
+
+// An edge connector as KiCad draws one (BUS_PCIexpress_x1's contacts, 0.7 by 4.3 mm and 1 mm apart, six of its places):
+// its courtyard, the room for the socket, reaches 1.8 mm past the ends of its contacts
+const CONNECTOR = fromKicad(`(footprint "Edge" (layer "F.Cu")
+  (fp_rect (start -3.35 -3.95) (end 3.35 3.95) (layer "F.CrtYd"))
+${[0, 1, 2, 3, 4, 5]
+  .flatMap((i) =>
+    ['F', 'B'].map(
+      (s) => `  (pad "${s}${i}" connect rect (at ${i - 2.5} 0) (size 0.7 4.3) (layers "${s}.Cu" "${s}.Mask"))`,
+    ),
+  )
+  .join('\n')})`);
+// A 30 mm board, its edges at 15, with these parts
+const by = (parts, more = {}) =>
+  render({ center: { x: 0, y: 0 }, width: 30, height: 30, thickness: 1.6, track: 0.25, parts, nets: {}, ...more });
+const coded = (found) => found.map((f) => `${f.level} ${f.code}`);
+const drcOn = (json) => boardContext(json, { jlcpcb }, undefined, undefined, noKicad);
+const drc = async (json) => named.designRules(await drcOn(json));
+// The parts said to pass the edge, each with how far (mm): the board fails for them, and nothing is said of a body
+const outside = async (parts, more) => {
+  const ctx = await drcOn(await by([parts].flat(), more)),
+    found = named.designRules(ctx),
+    past = ctx.drc.found
+      .map((e) => e.message?.match(/^Component (\S+) extends outside board boundaries by (\S+)mm/))
+      .filter(Boolean);
+  assert.deepEqual(coded(found), ['fail pcb.drc']);
+  return Object.fromEntries(past.map(([, name, far]) => [name, Number(far)]));
+};
+const NOT_JUDGED = (name) => ['info', 'pcb.drc.body', { parts: [name] }];
+const CLEAN = ['pass', 'pcb.drc', { errors: 0 }];
+const two = (name, x, y, o) =>
+  footprint(name, { pads: [-1, 1].map((x, i) => ({ pin: `${i + 1}`, smd: true, x, y: 0, w: 0.8, h: 0.9 })), ...o }, x, y); // prettier-ignore
+
+test("an edge connector whose courtyard alone reaches past the board's edge has no failed check, and what is not judged is said", async () => {
+  // (its contacts end 0.5 mm inside the edge; KiCad's check is asked too, where it is installed)
+  const J1 = footprint('J1', CONNECTOR, 0, -12.35);
+  assert.deepEqual(CONNECTOR.courtyard, { w: 6.7, h: 7.9 });
+  for (const parts of [[J1], [J1, part('R1', '0603', 0, 0)]]) {
+    const json = await by(parts),
+      found = await checks(json, { jlcpcb });
+    assert.deepEqual(said(found.filter((f) => f.level === 'fail')), []);
+    assert.deepEqual(verdict(await drc(json)), [CLEAN, NOT_JUDGED('J1')]);
+  }
+  // each way round, and on the back
+  const ways = [{ rotation: 90, x: 12.35, y: 0 }, { rotation: 180, y: 12.35 }, { layer: 'bottom' }]; // prettier-ignore
+  for (const more of ways)
+    assert.deepEqual(verdict(await drc(await by([{ ...J1, ...more }]))), [CLEAN, NOT_JUDGED('J1')]);
+  // and well inside the board there is nothing to say
+  assert.deepEqual(verdict(await drc(await by([{ ...J1, y: 0 }]))), [CLEAN]);
+});
+
+test('a part whose pads pass the edge fails for its pads, by how far they pass, whatever its courtyard', async () => {
+  // (the contacts end 0.4 mm past the edge, the courtyard 2.2 mm)
+  for (const courtyard of [CONNECTOR.courtyard, null])
+    assert.deepEqual(await outside(footprint('J1', { ...CONNECTOR, courtyard }, 0, -13.25)), { J1: 0.4 });
+  // a locating peg's hole past the edge, and pads and a courtyard inside it
+  const peg = { ...two('J2', 0, -12), holes: [{ x: 0, y: -2.5, d: 1.2 }] };
+  assert.deepEqual(await outside({ ...peg, courtyard: { w: 4, h: 5 } }), { J2: 0.1 });
+});
+
+test('a second fault on a board with an edge connector is still said', async () => {
+  const J1 = footprint('J1', CONNECTOR, 0, -12.35);
+  // another part past the edge, and nothing said of J1's courtyard but that its body isn't judged
+  const [fault, body, ...rest] = await drc(await by([J1, two('R1', 14.5, 0)]));
+  assert.match(
+    fault.text,
+    /^2 design-rule errors: SMT pad R1\.pin2 violates .*; Component R1 extends outside .* by 0\.9mm/,
+  );
+  assert.deepEqual([fault.level, ...verdict([body]), rest], ['fail', NOT_JUDGED('J1'), []]);
+  // one courtyard over another: the room each part keeps, which is what a courtyard is for
+  const [near] = await drc(await by([J1, two('R1', 0, -8.2, { courtyard: { w: 3, h: 2 } })]));
+  assert.equal(near.text, '1 design-rule errors: Courtyard of J1 overlaps with courtyard of R1');
+});
+
+test('a part whose body passes the edge fails, its pads inside or not', async () => {
+  const [m, c, p, x] = ['mx', 'choc', 'pico', 'xiao'].map(ruleSet);
+  // the kit's own parts, whose body it knows: the pins inside, the body 1 mm past the edge
+  assert.deepEqual(await outside(mx('K1', 16 - m.pcb_body / 2, 0, m)), { K1: 1 });
+  assert.deepEqual(await outside(hybridSwitch('K1', 16 - Math.max(m.pcb_body, c.pcb_body) / 2, 0, m, c)), { K1: 1 });
+  assert.deepEqual(await outside(xiao('U1', 16 - x.width / 2, 0, x)), { U1: 1 });
+  assert.deepEqual(await outside(pico('U1', 21 - p.width / 2, 0, p), { width: 40, height: 60 }), { U1: 1 });
+  // a body given: beside a courtyard or without one, in the middle of the part or off it, turned with it and mirrored
+  const chip = (o) => ({ ...two('U1', 0, -13), ...o });
+  assert.deepEqual(await outside(chip({ body: { w: 4, h: 5 }, courtyard: { w: 6, h: 9 } })), { U1: 0.5 });
+  assert.deepEqual(await outside(chip({ body: { w: 4, h: 5 } })), { U1: 0.5 });
+  assert.deepEqual(await outside(chip({ body: { w: 4, h: 2, y: -1.3 } })), { U1: 0.3 });
+  assert.deepEqual(await outside(chip({ x: 13, y: 0, rotation: 90, body: { w: 4, h: 2, y: -1.3 } })), { U1: 0.3 });
+  assert.deepEqual(await outside(chip({ x: -12, y: 0, layer: 'bottom', body: { w: 2, h: 2, x: 2.2 } })), { U1: 0.2 });
+  const inside = { w: 4, h: 3 };
+  assert.deepEqual(verdict(await drc(await by([chip({ body: inside })]))), [CLEAN]);
+  assert.deepEqual(verdict(await drc(await by([chip({ body: inside, courtyard: { w: 6, h: 9 } })]))), [CLEAN]);
+  // the body in a footprint's data, and in part()'s options
+  const data = { pads: CONNECTOR.pads, courtyard: CONNECTOR.courtyard, body: { w: 6, h: 6 } };
+  assert.deepEqual(await outside(footprint('J1', data, 0, -12.35)), { J1: 0.35 });
+  assert.deepEqual(await outside(part('J1', 'soic8', 0, -12, { body: { w: 5, h: 7 } })), { J1: 0.5 });
+  await assert.rejects(by([chip({ body: { w: 4 } })]), { code: 'pcb.input', field: 'board.parts[0].body.h' });
+});
+
+test("a part's 3D model is its body where its courtyard passes the edge and no body is given", async () => {
+  const chip = (y0, o) => ({
+    ...two('U1', 0, -13, { courtyard: { w: 6, h: 9 } }),
+    model: { boxes: [{ min: [-2, y0, 0], max: [2, 1, 1.5] }] },
+    ...o,
+  });
+  assert.deepEqual(await outside(chip(-2.5)), { U1: 0.5 });
+  assert.deepEqual(await outside(chip(-2.5, { x: 13, y: 0, rotation: 90 })), { U1: 0.5 });
+  assert.deepEqual(verdict(await drc(await by([chip(-1.5)]))), [CLEAN]);
+});
+
+test('a board with an outline is judged by its pads and holes, and a courtyard past its edge is said there too', async () => {
+  const outline = shape.rounded(30, 30, 3),
+    on = async (part) => verdict(await drc(await by([part], { outline })));
+  assert.deepEqual(await on(footprint('J1', CONNECTOR, 0, -12.35)), [CLEAN, NOT_JUDGED('J1')]);
+  assert.deepEqual(await outside(footprint('J1', CONNECTOR, 0, -17.4), { outline }), { J1: 4.55 });
 });
 
 test('routed: a connection with no track fails', async () => {

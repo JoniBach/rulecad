@@ -160,6 +160,9 @@ export function mountHole(thread, x, y, o = {}) {
  */
 export const mount = mountHole;
 
+// A part whose courtyard is its body and no more: the size both are
+export const bodied = (w, h) => ({ courtyard: { w, h }, body: { w, h } });
+
 // The figures of a switch's rule set (mx, choc) that its footprint is drawn from
 export const SWITCH =
   'pcb_pin1_x pcb_pin1_y pcb_pin2_x pcb_pin2_y pcb_pin_drill pcb_pin_pad pcb_centre_hole pcb_peg_x pcb_peg_hole pcb_body';
@@ -180,8 +183,8 @@ export function mx(name, x, y, m, sch = {}) {
       pad('pin2', m.pcb_pin2_x, m.pcb_pin2_y, m.pcb_pin_drill, m.pcb_pin_pad),
     ],
     holes: [hole(0, 0, m.pcb_centre_hole), hole(-m.pcb_peg_x, 0, m.pcb_peg_hole), hole(m.pcb_peg_x, 0, m.pcb_peg_hole)],
-    courtyard: { w: m.pcb_body, h: m.pcb_body },
-  }; // the housing's footprint on the board
+    ...bodied(m.pcb_body, m.pcb_body), // the housing's footprint on the board
+  };
 }
 
 // The figures of the pico rule set its pins are placed by
@@ -207,7 +210,7 @@ export function pico(name, x, y, p, sch = {}) {
     layer: 'top',
     sch,
     pads: pins,
-    courtyard: { w: p.width, h: p.length },
+    ...bodied(p.width, p.length),
   };
 }
 // Where a Pico pin is, from its centre
@@ -236,7 +239,7 @@ export const picoGpio = (side) => {
 // Parts for any board, not only keyboards. Each returns a part as circuit.mjs describes it: put them in board.parts, join
 // their pins with board.nets, and set board.autoroute. o (all optional): { rotation: 0 | 90 | 180 | 270, layer,
 // mpn, labels: { pin1: 'GND', ... }, sch: { x, y }, model: { boxes: [{ min, max }] } (its 3D body in its own frame, z up
-// from the board's face, mm) }. Pin labels name the pins in nets ('U1.GND') and on the schematic.
+// from the board's face, mm), body: { w, h, x, y } (its body on the board: it may not pass the edge) }. Pin labels name the pins in nets ('U1.GND') and on the schematic.
 const halved = (n) => (isNum(n) ? n / 2 : NaN); // (a place that is no number is refused by name when the board is built)
 export const chip = (name, x, y, o, more) => ({
   name,
@@ -248,6 +251,7 @@ export const chip = (name, x, y, o, more) => ({
   mpn: o.mpn,
   ...(o.package ? { package: o.package } : {}),
   courtyard: o.courtyard ?? null,
+  ...(o.body ? { body: o.body } : {}),
   sch: { x: o.sch?.x ?? halved(x), y: o.sch?.y ?? halved(y), pinLabels: o.labels ?? {} },
   ...(o.model ? { model: o.model } : {}),
   ...more,
@@ -296,7 +300,7 @@ export function hybridSwitch(name, x, y, m, c, sch = {}) {
       pad('pin2', c.pcb_pin2_x, c.pcb_pin2_y, c.pcb_pin_drill, c.pcb_pin_pad),
     ],
     holes: [hole(0, 0, Math.max(m.pcb_centre_hole, c.pcb_centre_hole)), hole(-pegX, 0, pegD), hole(pegX, 0, pegD)],
-    courtyard: { w: Math.max(m.pcb_body, c.pcb_body), h: Math.max(m.pcb_body, c.pcb_body) },
+    ...bodied(Math.max(m.pcb_body, c.pcb_body), Math.max(m.pcb_body, c.pcb_body)),
   };
 }
 /**
@@ -424,7 +428,7 @@ export const xiao = (name, x, y, r, o = {}) => {
     rows: 2,
     mpn: 'Seeed Studio XIAO',
     package: 'Seeed Studio XIAO, 0.1 in header pins',
-    courtyard: { w: r.width, h: r.length },
+    ...bodied(r.width, r.length),
     labels: labelsFrom('xiao', 'pins'),
     ...o,
   });

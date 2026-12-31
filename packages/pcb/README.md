@@ -73,7 +73,7 @@ export function main(v) {
   insert's boss under each (`v.fixings.insertBoss('M2', ...)`); an assembly then screws the board down with `fasten`
   and `"holes": "<item>.board"` (cad's EXAMPLES, chapter 6).
 - **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`, KiCad 6 or later; open a KiCad 5
-  one in KiCad and save it first) into pad data (y up) and its courtyard. Keep the result in a rule set's
+  one in KiCad and save it first) into pad data (y up) and its courtyard (but not its body: give that as `body`). Keep the result in a rule set's
   `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
   (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
@@ -226,6 +226,12 @@ export function main(v) {
   hole as a circle, a slot as its two end circles and the band between them): one that breaks through it fails, named,
   with how far it breaks out (`mounting hole 2 (3.4 mm) breaks through the board's edge by 1.2 mm at (14.5, 0)`, or
   `J1.1's hole (a 1 × 4 mm slot) ...`), so that the fab doesn't mill a notch where a screw goes.
+- **A part at the board's edge** is judged by its pads, its holes and its body. Its courtyard, the room kept round it,
+  may pass the edge: an edge connector's is the room for its socket. The switches, the Pico and the XIAO here know their
+  bodies. Give any other part its own as `body: { w, h }` (mm, on the board, in the middle of the part; `x` and `y` move
+  it), in its options or beside its footprint's data. A part with no `body` whose courtyard passes the edge is judged by
+  its 3D model's boxes, where it has them. Where it has neither, its body isn't judged, and an info finding names it
+  (`pcb.drc.body`). On a board with an `outline`, only pads and holes are held to the edge, not bodies.
 - **Copper of any shape:** a pad `{ pin, smd: true, x, y, points: [[x, y], ...] }` (x, y: where tracks join it), such
   as a ring from `shape.ring(r0, r1)` (a rotary contact, a touch pad). The router sees it as strips that follow its shape.
 - **Nets:** each net's pins are joined by the shortest set of links between them, at `board.track` (or the net's own
@@ -279,6 +285,7 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   | Check | Code | What it says |
   | --- | --- | --- |
   | `designRules` | `pcb.drc` | tscircuit's design-rule errors, or none (`errors`) |
+  | | `pcb.drc.body` | parts whose courtyard alone passes the edge, their bodies not known (`parts`): info |
   | | `pcb.drc.unread` | tscircuit's checks could not read the board |
   | `routed` | `pcb.routed` | connections with no track (`unrouted`), or every one routed |
   | `planeCopper` | `pcb.plane` | a plane net's vias and holes outside its copper (`net`, `outside`), or all inside |

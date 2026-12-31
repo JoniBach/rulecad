@@ -8,8 +8,9 @@ import { leastCopper, ringOf, within } from './board-shape.mjs';
 import { holeGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
-// place, and those the source has too: drc.found)
-export function designRules({ json, drc: { found, unread } }) {
+// place, and those the source has too: drc.found). A part whose courtyard alone passes the board's edge is no error; where
+// its body isn't known either, that is said
+export function designRules({ json, drc: { found, unread, unjudged = [] } }) {
   const problems = [...json, ...found].filter((e) => /_error$/.test(e.type));
   const seen = new Set(),
     errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
@@ -21,6 +22,16 @@ export function designRules({ json, drc: { found, unread } }) {
         `tscircuit's design checks couldn't read the board (${unread.message}): see below`,
       ),
     ];
+  const body = unjudged.length
+    ? [
+        finding(
+          'info',
+          'pcb.drc.body',
+          `${unjudged.join(', ')}: the courtyard (the room kept round a part) reaches past the board's edge, as an edge connector's does, and the pads and holes don't. The body isn't known, so it isn't judged: give the part body: { w, h } to have it checked`,
+          { parts: unjudged },
+        ),
+      ]
+    : [];
   if (errors.length)
     return [
       finding(
@@ -32,11 +43,13 @@ export function designRules({ json, drc: { found, unread } }) {
           .join('; ')}`,
         { errors: errors.length },
       ),
+      ...body,
     ];
   return [
     finding('pass', 'pcb.drc', "tscircuit's design checks: no errors (traces, clearances, holes, board edge)", {
       errors: 0,
     }),
+    ...body,
   ];
 }
 
