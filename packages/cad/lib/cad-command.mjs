@@ -2314,10 +2314,11 @@ function needsAssembly(what, ref) {
 }
 
 // cad order --preview: the steps of each frame inside an assembly, each picture named by the way to the frame
+// (after a dot, which no assembly's own name has: box-inner is another assembly's name, whose pictures these are not)
 async function insidePictures(s, inside, picturesOf) {
   for (const { items, build: own, s: sub } of inside)
     for (const { n, parts } of picturesOf(sub, own)) {
-      const out = paths.preview(s.project, `${s.name}-${items[0]}-step-${String(n).padStart(2, '0')}.png`);
+      const out = paths.preview(s.project, `${s.name}.${items[0]}-step-${String(n).padStart(2, '0')}.png`);
       await preview(parts, {
         title: `${items.join(', ')}: step ${n} of ${own.steps.length}`,
         meta: own.steps[n - 1].text,
@@ -2337,9 +2338,9 @@ async function platesCommand(what, ref) {
     // a frame (beams with joins): from bars to a square frame, its sides built flat, nuts loaded before the join that would shut them in
     // and each frame inside it, built the same way by itself before the item it is in goes on
     const frame = await import('./framebuild.mjs'),
-      inside = frame.buildsInside(s),
-      told = (x) =>
-        frame.withInside(x, inside, () => (opt('json') ? 'its steps are in frames' : 'its steps are above')),
+      where = () => (opt('json') ? 'its steps are in frames' : 'its steps are above'),
+      inside = frame.toldInside(frame.buildsInside(s), where),
+      told = (x) => frame.withInside(x, inside, where),
       fb = s.joins?.length ? told(frame.frameBuild(s)) : null,
       stuck = r.stuck || fb?.stuck || inside.some((g) => g.build.stuck);
     if (stuck) process.exitCode = 1;

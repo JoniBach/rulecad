@@ -15,7 +15,15 @@ import { shoppingList, flowText } from './list.mjs';
 import { platesOf, checkPlate, nameSaid } from './plates.mjs';
 import { cutListOf, writeBeamSheets, marksInside } from './beams.mjs';
 import { writeJigs } from './jigs.mjs';
-import { frameBuild, frameStepPictures, buildsInside, insideSaid, withInside } from './framebuild.mjs';
+import {
+  frameBuild,
+  frameStepPictures,
+  buildsInside,
+  insideSaid,
+  withInside,
+  toldInside,
+  directlyInside,
+} from './framebuild.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { withPreload } from './slotnuts.mjs';
 import { threemf, slotOf } from './threemf.mjs';
@@ -144,21 +152,21 @@ const insideHeading = (g) => `Build ${insideSaid(g)}`;
 
 // The build of a frame inside this assembly, all that its own kit has: its uprights, its steps, the tightening and the
 // diagonals, by its own beams' names, with the marks of this kit's one cut list
-function insideSection(g, { ref, marks, local, pics }) {
+function insideSection(g, { ref, holder, marks, local, pics, pads }) {
   const [first] = g.items,
     own = marksInside(marks, first),
-    beam = own[0].items[0],
+    beam = own[0]?.items[0] ?? g.s.joins[0].items[0], // (its beams are on no cut list where they are printed)
     each = g.items.map((id) => `\`${id}.${beam}\``).join(' or ');
   return [
     `## ${insideHeading(g)}`,
     '',
-    `${g.items.length > 1 ? `Build ${g.items.length} of these, each by itself and each the same way: they go` : 'Build this frame by itself: it goes'} on whole in the build of \`${ref}\`, further down. Its parts have their own names here: \`${beam}\` is ${each} in the lists above. Snug joins are tightened to their torque once their bay is square.`,
+    `${g.items.length > 1 ? `Build ${g.items.length} of these, each by itself and each the same way: they go` : 'Build this frame by itself: it goes'} on whole in the build of ${holder}, further down. Its parts have their own names here: \`${beam}\` is ${each} in the lists above. Snug joins are tightened to their torque once their bay is square.`,
     '',
     ...uprightLines(g.s, own, '###'),
     '### Steps',
     '',
     ...frameLines(g.build, {
-      pads: companions(g.s),
+      pads,
       local: (t) => local(t).replace(`(cad list ${ref})`, '(under "Cut", above)'), // (the kit is read without cad)
       pics,
     }),
@@ -263,8 +271,9 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     : [];
   // What to buy, and how it goes together
   const list = shoppingList(s),
-    inside = buildsInside(s).map((g) => ({ ...g, pics: new Map() })),
-    told = (r) => withInside(r, inside, (g) => `under "${insideHeading(g)}"`),
+    under = (g) => `under "${insideHeading(g)}"`,
+    inside = toldInside(buildsInside(s), under).map((g) => ({ ...g, pics: new Map() })),
+    told = (r) => withInside(r, inside, under),
     frame = s.joins?.length ? told(frameBuild(s)) : null,
     order = !frame && isBuilt(s) ? told(withPreload(s, orderOf(s))) : null;
   if (
@@ -603,18 +612,36 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   }
 
   // the build: each frame inside this assembly by itself first, then the assembly's own
-  for (const g of inside) out.push(...insideSection(g, { ref, marks: cut.marks, local, pics: g.pics }));
+  // (a pad of a frame inside another is screwed in as that frame is built, and is not said again as it goes on)
+  const padsOf = (of, at) => {
+    const apart = directlyInside(inside, at).flatMap((x) => x.items.map((id) => `${id}.`));
+    return companions(of).filter((x) => !apart.some((id) => x.of.startsWith(id)));
+  };
+  // (whose build it goes on in: that of the frame it is directly inside, else the assembly's own)
+  const holderOf = (g) => {
+    const by = inside.filter((x) => directlyInside(inside, `${x.items[0]}.`).some((q) => q.g === g)).map(insideSaid),
+      own = directlyInside(inside).some((q) => q.g === g) ? [`\`${ref}\``] : [];
+    return [...by, ...own].join(' and of ');
+  };
+  for (const g of inside)
+    out.push(
+      ...insideSection(g, {
+        ref,
+        holder: holderOf(g),
+        marks: cut?.marks ?? [],
+        local,
+        pics: g.pics,
+        pads: padsOf(g.s, `${g.items[0]}.`),
+      }),
+    );
   if (frame) {
-    // (a pad of a frame inside is screwed in as that frame is built)
-    const apart = inside.flatMap((g) => g.items.map((id) => `${id}.`)),
-      pads = companions(s).filter((x) => !apart.some((id) => x.of.startsWith(id)));
     out.push(
       ...uprightLines(s, cut?.marks ?? [], '##'),
       '## Build',
       '',
       'From bars to a square frame, then the rest mounted on it. Snug joins are tightened to their torque once their bay is square.',
       '',
-      ...frameLines(frame, { pads, local, pics }),
+      ...frameLines(frame, { pads: padsOf(s, ''), local, pics }),
     );
   } else if (order) {
     out.push('## Build', '');

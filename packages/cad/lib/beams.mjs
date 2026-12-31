@@ -360,13 +360,10 @@ export function marksOf(objects) {
  * order they are built in). Joins are between beams of one assembly, so each is built by itself and goes on whole.
  * @param {object} s a built assembly @param {(s: object) => boolean} [isOne] which assemblies count (those with joins)
  * @returns {{ id: string, ref: string, set: boolean, s: object, places: number[][] }[]} id: the way to it (cell.box); ref:
- *   its assembly; set: whether an assembly it is in sets values in it; places: where each assembly on that way stands in
+ *   its assembly; set: whether a layout gives values to it or to an assembly it is in; places: where each assembly on that way stands in
  *   the one it is in, the outermost first, as 12 numbers by rows
  */
 export function framesInside(s, isOne = (sub) => !!sub.joins?.length) {
-  // (what sets a value in an assembly used as an item: its repeat's layout, by key)
-  const sets = (r) =>
-    !!r?.layout && (r.width != null || [r.each, r.per, r.rows].some((x) => Object.keys(x ?? {}).length));
   const out = [],
     walk = (at, way, set, places) => {
       const placed = at.items?.some((it) => it.sub) ? placeItems(at.motion, at.jointValues) : [];
@@ -375,7 +372,7 @@ export function framesInside(s, isOne = (sub) => !!sub.joins?.length) {
         const x = {
           id: way + it.id,
           ref: `${it.sub.project}/${it.sub.name}`,
-          set: set || sets(it.repeat),
+          set: set || !!it.setInside,
           s: it.sub,
           places: [...places, placed[at.motion.items.findIndex((m) => m[0] === it.id)]],
         };
