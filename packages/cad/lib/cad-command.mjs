@@ -2357,7 +2357,7 @@ async function platesCommand(what, ref) {
     }
     return;
   }
-  const { platesOf, checkPlate } = await import('./plates.mjs'),
+  const { platesOf, checkPlate, nameSaid } = await import('./plates.mjs'),
     gap = opt('gap') != null ? Number(opt('gap')) : undefined;
   if (gap != null && !(gap > 0)) throw new Error(`--gap is a distance in mm, above 0 (got ${opt('gap')})`);
   // a frame's jigs (its beams' drill and tap guides, length stops and squaring corners) on beds of their own, in the
@@ -2370,6 +2370,7 @@ async function platesCommand(what, ref) {
   } catch (e) {
     if (e.code !== 'plates.empty' || !jigs?.jigs.length) throw e;
     r = { bed: null, gap: null, plates: [], touched: [], removed: [], renamed: [], kept: [], off: [], findings: [] };
+    r.left = e.left ?? [];
   } // (bought fittings only: the jigs are what it prints)
   const results = [];
   // (one that stood though the printer changed is checked again, for the printer there is now)
@@ -2400,6 +2401,7 @@ async function platesCommand(what, ref) {
           renamed: r.renamed,
           kept: keptFiles(r),
           off: r.off,
+          left: r.left,
           findings: r.findings,
           checks: results,
           ...(jigRows ? { jigs: jigRows } : {}),
@@ -2419,11 +2421,12 @@ async function platesCommand(what, ref) {
     );
   for (const p of r.plates)
     say(
-      `  ${p.name}${p.edited ? ` (as edited by hand${p.gap != null ? `, laid out ${p.gap} mm apart` : ''})` : p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map((x) => x.id).join(', ')}`,
+      `  ${p.name}${p.edited ? ` (as edited by hand${p.gap != null ? `, laid out ${p.gap} mm apart` : ''})` : p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map(nameSaid).join(', ')}`,
     );
   const gone = r.removed.filter((n) => !r.renamed.some((x) => x.from === n));
   if (gone.length) say(`  removed ${gone.join(', ')} (nothing is on them now)`);
-  sayEdits(r);
+  const failed = new Set(r.findings.map((x) => x.refs?.item)); // (said above already: too big for the bed)
+  sayEdits({ ...r, left: r.left.filter((x) => !failed.has(x.part)) }, nameSaid);
   for (const x of results) {
     const bad = x.findings.filter((y) => (y.level === 'fail' || y.level === 'warn') && y.code !== 'rules.estimate');
     say(`  ${x.name}: ${bad.length ? `${bad.length} to look at` : 'prints clean'}`);
@@ -2441,15 +2444,17 @@ async function platesCommand(what, ref) {
 }
 
 // What a run did with the plates edited by hand (plates.mjs, issue #1106), for cad plates and cad kit: each it had to
-// pack again, with the file the edited one is kept in; each it moved to another name; each part that is on none
+// pack again, with the file the edited one is kept in; each it moved to another name; each part that is on none, and why
+// (nameSaid is plates.mjs's, which is read only when it is needed)
 const keptFiles = (r) => r.kept.map((k) => ({ ...k, file: path.relative(wsRoot(), k.file) }));
-function sayEdits(r) {
+function sayEdits(r, nameSaid) {
   for (const k of keptFiles(r))
     say(
       `  ${k.plate} ${k.edited ? 'was edited by hand' : 'is from an earlier cad, which did not note whether it was edited by hand'}, and could not stand: ${k.why}. It is kept as it was in ${k.file}`,
     );
   for (const x of r.renamed) say(`  ${x.from} is now ${x.to}, as it was edited: an object of the project has its name`);
-  for (const x of r.off) say(`  ${x.part} is on no plate: it was taken off ${x.plate} by hand`);
+  for (const x of r.off) say(`  ${nameSaid({ ...x, id: x.part })} is on no plate: it was taken off ${x.plate} by hand`);
+  for (const x of r.left) say(`  ${x.part}${x.count > 1 ? ` (${x.count} of them)` : ''} is on no plate: ${x.why}`);
 }
 
 // cad match --tol <mm>: how far the model may stand off the design, a distance above 0; undefined when not given (the
@@ -2510,6 +2515,7 @@ async function kitCommand(ref) {
     kept: keptFiles(r),
     renamed: r.renamed,
     off: r.off,
+    left: r.left,
     warnings: r.findings.map((f) => f.text),
   };
   if (opt('json')) return console.log(JSON.stringify(shown, null, 2));
@@ -2522,7 +2528,7 @@ async function kitCommand(ref) {
     say(
       `  ${p.file}: ${p.material}, ${p.parts} part${p.parts === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min${p.issues.length ? ` (${p.issues.length} to look at)` : ''}`,
     );
-  sayEdits(r);
+  sayEdits(r, (await import('./plates.mjs')).nameSaid);
   for (const p of r.jigs?.plates ?? []) say(`  ${p.file}: ${r.jigs.count} jigs for the beams, ${p.parts} parts`);
   for (const x of r.sheets) say(`  ${x.file}: mark ${x.mark} (${x.items.join(', ')})`);
   const pics = r.files.filter((f) => f.startsWith('pictures/'));

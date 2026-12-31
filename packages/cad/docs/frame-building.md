@@ -142,6 +142,15 @@ it.
   file and why. What is in that folder is no assembly of the project, so nothing on it is checked or counted. To use
   one again, move it up into `assemblies/`: under that name it is yours, and `cad plates` leaves it alone.
 
+  The printed parts of an assembly inside this one go on too, at any depth, each copy with its own. A plate names one
+  by the way to it: `clip-1` of the item `kit` is `kit_clip-1`, and `--json` gives its id in `cad list` beside that
+  (`from`: `kit.clip-1`). Where two names would be one, the assembly's own item keeps it and the other gets a number,
+  and is written with its id in `cad list`: `a_b_c-3 (a_b.c in cad list)`.
+
+  Every part `cad list` counts as printed is on a plate, or is named with the reason it is not (in the text, in `--json`
+  and in a kit's README): `left` has one bigger than the bed takes and a printed bolt, which a plate has no item for,
+  and `off` one you took off a plate by hand.
+
   A frame's printed fittings (a join's bracket, a guide's holders and plate, a foot or an end cap) go on as their
   item's `fitting` with `"pose": "print"`, laid as each prints, and a levelling foot's pad beside its body. A frame's
   jigs (`cad beams --jigs`, below) are written beside them on plates of their own, in the project's plastic
