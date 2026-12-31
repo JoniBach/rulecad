@@ -237,11 +237,6 @@ test("cad plates, cad check of the plate and cad kit take fittings two assemblie
       plate.filter((x) => x.level === 'fail'),
       [],
     );
-    // cad check weighs the pad with the rest (beside a bought beam: it weighs a machine, not a plate)
-    assembly(ws, 'rail', { items: [x1, { id: 'foot', fitting: items[0].fitting, at: 'x1.a' }] });
-    assembly(ws, 'stand', { items: [{ id: 'in', assembly: 'rail' }] });
-    const mass = cad.run('check', 'home/stand', '--json').json.findings.find((x) => x.code === 'mass.parts');
-    assert.deepEqual(Object.keys(mass.values.parts).sort(), ['in.foot', 'in.foot-pad']);
     // the kit: its plate, with every part named, and the pad said to go with its foot
     const kit = cad.json('kit', 'home/deep', '--json');
     assert.deepEqual([kit.plates.map((p) => p.parts), kit.left], [[5], []]);
@@ -252,6 +247,11 @@ test("cad plates, cad check of the plate and cad kit take fittings two assemblie
     // run again, the plate stands
     const again = cad.json('plates', 'home/deep', '--json');
     assert.deepEqual([again.repacked, again.plates[0].stood], [[], true]);
+    // cad check weighs the pad with the rest (beside a bought beam: it weighs a machine, not a plate)
+    assembly(ws, 'rail', { items: [x1, { id: 'foot', fitting: items[0].fitting, at: 'x1.a' }] });
+    assembly(ws, 'stand', { items: [{ id: 'in', assembly: 'rail' }] });
+    const mass = cad.run('check', 'home/stand', '--json').json.findings.find((x) => x.code === 'mass.parts');
+    assert.deepEqual(Object.keys(mass.values.parts).sort(), ['in.foot', 'in.foot-pad']);
   } finally {
     done();
   }

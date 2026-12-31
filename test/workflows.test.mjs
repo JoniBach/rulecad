@@ -606,6 +606,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
       'packages/cad/test/coupons.test.mjs',
       'packages/cad/test/docs-guides.test.mjs',
       'packages/cad/test/examples.test.mjs',
+      'packages/cad/test/plates-nested.test.mjs',
       'packages/cad/test/shipped-results.test.mjs',
       'packages/cad/test/sourced-figures.test.mjs',
       'packages/create-rulecad/test.mjs',
