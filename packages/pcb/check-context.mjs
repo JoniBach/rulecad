@@ -93,9 +93,9 @@ export async function sourceErrors(json, source) {
  * @property {object[]} edgeHoles the holes (and round plated pads' copper) through the board's edge
  * @property {(via: object) => boolean} asSourceVia whether a via or plated hole is sized as the source's vias are
  * @property {{ unsized: object[], sized: object[] }} drilled the holes, vias and plated holes, without and with sizes
- * @property {{ found: object[], inherited: object[], unread: Error | null, unjudged?: string[] }} drc tscircuit's
+ * @property {{ found: object[], inherited: object[], unread: Error | null, unjudged?: { part: string, past: number }[] }} drc tscircuit's
  *   design-rule findings: those to judge (found), those the source has too (inherited), why its checks could not read
- *   the board, and the parts whose courtyard passes the edge and whose body isn't known (unjudged)
+ *   the board, and the parts past the edge by their courtyard whose body was not held to it, with how far (unjudged)
  * @property {() => Promise<null | { failed: any } | { version: string, errors: object[], warnings: object[], inherited: object[] }>} kicad
  *   KiCad's design-rule check, run once when first asked: null when KiCad isn't installed, { failed } when it did not
  *   run; its errors the source has too are taken out into inherited
@@ -199,7 +199,7 @@ async function designRuleErrors(json, source, board, halves, same) {
         !halves.has(e.pcb_plated_hole_id),
     );
   const fits = (id) =>
-    board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => within(board.outline, q.x, q.y)));
+    !!board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => within(board.outline, q.x, q.y)));
   const onEdge = (e) => {
     const t = JSON.stringify(e);
     return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t));
@@ -210,7 +210,7 @@ async function designRuleErrors(json, source, board, halves, same) {
     unjudged = [];
   const all = await runAllChecks(json)
     .then((said) => {
-      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard);
+      const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits);
       unjudged = edge.unjudged;
       return edge.errors;
     })
@@ -232,35 +232,38 @@ async function designRuleErrors(json, source, board, halves, same) {
 // tscircuit's errors with its parts past the edge judged afresh. It takes a part's courtyard for the part, and a
 // courtyard is the room kept round it: an edge connector's is the socket's, and passes the edge by design. So the
 // parts are asked for again (outOfBoard: tscircuit's own check), each by its pads, its holes and its body in place of
-// its courtyard. The body is the one the part gives (rulecad_body), or, where its courtyard passes the edge and it
-// gives none, its 3D model's. -> { errors, unjudged: the parts whose courtyard passes the edge and whose body isn't
-// known, by name }
-function partsPastEdge(json, said, outOfBoard) {
+// its courtyard. The body is the one the part gives (rulecad_body), or, where it gives none and its courtyard passes
+// the edge, its 3D model: that can fail a part but never clear it, as a model may be of a piece of it (its pins).
+// On a board with an outline (shaped) no body fails a part, as before: its pads are held to the outline one by one,
+// and fits says which parts' are inside.
+// -> { errors, unjudged: [{ part, past }] }: the parts left with no error whose courtyard passes the edge (or, on a
+// board with an outline, whose body does) and whose body was not held to it, with how far they pass it in mm, the
+// farthest first
+function partsPastEdge(json, said, outOfBoard, shaped, fits) {
   const isPast = (e) => e.type === 'pcb_component_outside_board_error',
-    before = new Map(said.filter(isPast).map((e) => [e.pcb_component_id, e])),
+    byPart = (list) => new Map(list.map((e) => [e.pcb_component_id, e])),
+    before = byPart(said.filter(isPast)),
     parts = json.filter((e) => e.type === 'pcb_component'),
     kept = new Set(json.filter((e) => COURTYARD.test(e.type)).map((e) => e.pcb_component_id));
-  const bodies = new Map(
-    parts.map((c) => {
-      const id = c.pcb_component_id;
-      return [id, c.rulecad_body ?? (before.has(id) && kept.has(id) ? modelBody(json, c) : null)];
-    }),
-  );
+  const model = (c) => {
+    const id = c.pcb_component_id;
+    return !shaped && before.has(id) && kept.has(id) ? modelBody(json, c) : null;
+  };
+  // (each body as a courtyard, which the check takes for the part)
+  const bodies = parts.flatMap((c) => {
+    const body = c.rulecad_body ?? model(c),
+      id = c.pcb_component_id;
+    if (!body) return [];
+    return { type: 'pcb_courtyard_rect', pcb_courtyard_rect_id: `body_${id}`, pcb_component_id: id, layer: 'top', ...body }; // prettier-ignore
+  });
   const bare = json.filter((e) => !COURTYARD.test(e.type)),
-    asCourtyards = [...bodies]
-      .filter(([, body]) => body)
-      .map(([id, body]) => ({
-        type: 'pcb_courtyard_rect',
-        pcb_courtyard_rect_id: `body_${id}`,
-        pcb_component_id: id,
-        layer: 'top',
-        ...body,
-      }));
-  const now = outOfBoard([...bare, ...asCourtyards]),
-    after = new Map(now.map((e) => [e.pcb_component_id, e]));
+    now = outOfBoard(shaped ? bare : [...bare, ...bodies]),
+    after = byPart(now),
+    whole = shaped && bodies.length ? byPart(outOfBoard([...json, ...bodies])) : before; // the courtyards, and the bodies not held
   const nameOf = (c) =>
     json.find((e) => e.type === 'source_component' && e.source_component_id === c.source_component_id)?.name ??
     c.pcb_component_id;
+  const far = (e) => Number(e?.message.match(/ by ([\d.]+)mm/)?.[1] ?? 0);
   return {
     // (each in the place it had, and any only its body puts past the edge after them)
     errors: [
@@ -268,23 +271,38 @@ function partsPastEdge(json, said, outOfBoard) {
       ...now.filter((e) => !before.has(e.pcb_component_id)),
     ],
     unjudged: parts
-      .filter(({ pcb_component_id: id }) => before.has(id) && !after.has(id) && !bodies.get(id))
-      .map(nameOf),
+      .filter((c) => {
+        const id = c.pcb_component_id;
+        if (after.has(id) && !fits(id)) return false; // (it fails)
+        // (or the box round its pads passes a curved edge, and its courtyard or body no farther)
+        if (after.has(id) && far(whole.get(id)) <= far(after.get(id))) return false;
+        return whole.has(id) && (shaped || !c.rulecad_body);
+      })
+      .map((c) => ({ part: nameOf(c), past: far(whole.get(c.pcb_component_id)) }))
+      .sort((a, b) => b.past - a.past),
   };
 }
 const COURTYARD = /^pcb_courtyard_/;
-// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here
+// The box round a part's 3D model on the board, or null: it has none, or one in a file, which isn't read here. A part on
+// the back has its model placed as on the front and mirrored in x here, as its pads are
 function modelBody(json, component) {
-  const model = json.find(
+  const cad = json.find(
     (e) => e.type === 'cad_component' && e.rulecad_model && e.source_component_id === component.source_component_id,
   );
-  const points = model ? partModels([model], { thickness: 0 }).flat() : [];
+  if (!cad) return null;
+  const m = cad.rulecad_model,
+    points = partModels([{ ...cad, rulecad_model: { ...m, layer: 'top' } }], { thickness: 0 }).flat();
   if (!points.length) return null;
   const [x0, x1, y0, y1] = points.reduce(
-    ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
-    [Infinity, -Infinity, Infinity, -Infinity],
-  );
-  return { center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0, height: y1 - y0 };
+      ([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)],
+      [Infinity, -Infinity, Infinity, -Infinity],
+    ),
+    x = (x0 + x1) / 2;
+  return {
+    center: { x: m.layer === 'bottom' ? 2 * m.x - x : x, y: (y0 + y1) / 2 },
+    width: x1 - x0,
+    height: y1 - y0,
+  };
 }
 
 // A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's

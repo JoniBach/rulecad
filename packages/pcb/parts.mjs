@@ -243,7 +243,8 @@ export const picoGpio = (side) => {
 // Parts for any board, not only keyboards. Each returns a part as circuit.mjs describes it: put them in board.parts, join
 // their pins with board.nets, and set board.autoroute. o (all optional): { rotation: 0 | 90 | 180 | 270, layer,
 // mpn, labels: { pin1: 'GND', ... }, sch: { x, y }, model: { boxes: [{ min, max }] } (its 3D body in its own frame, z up
-// from the board's face, mm), body: { w, h, x, y } (its body on the board: it may not pass the edge) }. Pin labels name the pins in nets ('U1.GND') and on the schematic.
+// from the board's face, mm), body: { w, h, x, y } (its body on the board: it may not pass the edge) }. Pin labels name
+// the pins in nets ('U1.GND') and on the schematic.
 const halved = (n) => (isNum(n) ? n / 2 : NaN); // (a place that is no number is refused by name when the board is built)
 export const chip = (name, x, y, o, more) => ({
   name,

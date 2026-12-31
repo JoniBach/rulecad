@@ -17,6 +17,7 @@ import {
   mx,
   part,
   pico,
+  pinHeaders,
   shape,
   xiao,
 } from '@rulecad/pcb';
@@ -135,7 +136,8 @@ const outside = async (parts, more) => {
   assert.deepEqual(coded(found), ['fail pcb.drc']);
   return Object.fromEntries(past.map(([, name, far]) => [name, Number(far)]));
 };
-const NOT_JUDGED = (name) => ['info', 'pcb.drc.body', { parts: [name] }];
+// (and the part named as not judged, with how far its courtyard passes the edge)
+const NOT_JUDGED = (name, past) => ['info', 'pcb.drc.body', { parts: [{ part: name, past }] }];
 const CLEAN = ['pass', 'pcb.drc', { errors: 0 }];
 const two = (name, x, y, o) =>
   footprint(name, { pads: [-1, 1].map((at, i) => ({ pin: `${i + 1}`, smd: true, x: at, y: 0, w: 0.8, h: 0.9 })), ...o }, x, y); // prettier-ignore
@@ -148,12 +150,12 @@ test("an edge connector whose courtyard alone reaches past the board's edge has 
     const json = await by(parts),
       found = await checks(json, { jlcpcb });
     assert.deepEqual(said(found.filter((f) => f.level === 'fail')), []);
-    assert.deepEqual(verdict(await drc(json)), [CLEAN, NOT_JUDGED('J1')]);
+    assert.deepEqual(verdict(await drc(json)), [CLEAN, NOT_JUDGED('J1', 1.3)]);
   }
   // each way round, and on the back
   const ways = [{ rotation: 90, x: 12.35, y: 0 }, { rotation: 180, y: 12.35 }, { layer: 'bottom' }]; // prettier-ignore
   for (const more of ways)
-    assert.deepEqual(verdict(await drc(await by([{ ...J1, ...more }]))), [CLEAN, NOT_JUDGED('J1')]);
+    assert.deepEqual(verdict(await drc(await by([{ ...J1, ...more }]))), [CLEAN, NOT_JUDGED('J1', 1.3)]);
   // and well inside the board there is nothing to say
   assert.deepEqual(verdict(await drc(await by([{ ...J1, y: 0 }]))), [CLEAN]);
 });
@@ -175,7 +177,7 @@ test('a second fault on a board with an edge connector is still said', async () 
     fault.text,
     /^2 design-rule errors: SMT pad R1\.pin2 violates .*; Component R1 extends outside .* by 0\.9mm/,
   );
-  assert.deepEqual([fault.level, ...verdict([body]), rest], ['fail', NOT_JUDGED('J1'), []]);
+  assert.deepEqual([fault.level, ...verdict([body]), rest], ['fail', NOT_JUDGED('J1', 1.3), []]);
   // one courtyard over another: the room each part keeps, which is what a courtyard is for
   const [near] = await drc(await by([J1, two('R1', 0, -8.2, { courtyard: { w: 3, h: 2 } })]));
   assert.equal(near.text, '1 design-rule errors: Courtyard of J1 overlaps with courtyard of R1');
@@ -205,22 +207,75 @@ test('a part whose body passes the edge fails, its pads inside or not', async ()
   await assert.rejects(by([chip({ body: { w: 4 } })]), { code: 'pcb.input', field: 'board.parts[0].body.h' });
 });
 
-test("a part's 3D model is its body where its courtyard passes the edge and no body is given", async () => {
-  const chip = (y0, o) => ({
-    ...two('U1', 0, -13, { courtyard: { w: 6, h: 9 } }),
-    model: { boxes: [{ min: [-2, y0, 0], max: [2, 1, 1.5] }] },
-    ...o,
-  });
-  assert.deepEqual(await outside(chip(-2.5)), { U1: 0.5 });
-  assert.deepEqual(await outside(chip(-2.5, { x: 13, y: 0, rotation: 90 })), { U1: 0.5 });
-  assert.deepEqual(verdict(await drc(await by([chip(-1.5)]))), [CLEAN]);
+// A two-pad part whose 3D model reaches 4 mm to one side of its pads and 0.5 mm to the other
+const modelled = (o) => ({
+  ...two('U1', 0, -12, { courtyard: { w: 5, h: 9 } }),
+  model: { boxes: [{ min: [-2, -4, 0], max: [2, 0.5, 1.5] }] },
+  ...o,
 });
 
-test('a board with an outline is judged by its pads and holes, and a courtyard past its edge is said there too', async () => {
+test("a part's 3D model fails it where the model passes the edge, on either side of the board and turned with it", async () => {
+  // (toward the edge the model is 1 mm past it; the other way round it is inside, and the courtyard 1.5 mm past)
+  const ways = ['top', 'bottom'].flatMap((layer) => {
+    const m = layer === 'bottom' ? -1 : 1,
+      at = [{}, { y: 12, rotation: 180 }, { x: m * 12, y: 0, rotation: 90 }, { x: m * -12, y: 0, rotation: 270 }];
+    return at.map((o) => ({ layer, rotation: 0, ...o }));
+  });
+  for (const o of ways) assert.deepEqual(await outside(modelled(o)), { U1: 1 }, JSON.stringify(o));
+  for (const o of ways) {
+    const found = await drc(await by([modelled({ ...o, rotation: (o.rotation + 180) % 360 })]));
+    assert.deepEqual(verdict(found), [CLEAN, NOT_JUDGED('U1', 1.5)], `${JSON.stringify(o)}, the other way round`);
+  }
+});
+
+test('a 3D model inside the edge does not clear a part: a module drawn by its pins alone is still named', async () => {
+  const pins = [-1, 0, 1].flatMap((i) => [-7.62, 7.62].map((x) => ({ x, y: i * 2.54 }))),
+    pads = pins.map((p, i) => ({ pin: `${i + 1}`, ...p, hole: 1, outer: 1.7 })),
+    module = { ...footprint('U1', { pads, courtyard: { w: 20, h: 25 } }, 0, -6), model: pinHeaders(pins) };
+  assert.deepEqual(verdict(await drc(await by([module]))), [CLEAN, NOT_JUDGED('U1', 3.5)]);
+  // its size given as its body, it fails as it did
+  assert.deepEqual(await outside({ ...module, body: { w: 20, h: 25 } }), { U1: 3.5 });
+});
+
+test('on a board with an outline a body is not held to the edge, and a part past it is named, its body given or not', async () => {
   const outline = shape.rounded(30, 30, 3),
-    json = await by([footprint('J1', CONNECTOR, 0, -12.35)], { outline });
-  assert.deepEqual(verdict(await drc(json)), [CLEAN, NOT_JUDGED('J1')]);
+    found = async (...parts) => drc(await by(parts, { outline })),
+    chip = (o) => two('U1', 0, -13, o),
+    room = { courtyard: { w: 6, h: 9 } };
+  assert.deepEqual(verdict(await found(chip({ ...room, body: { w: 6, h: 10 } }))), [CLEAN, NOT_JUDGED('U1', 3)]);
+  assert.deepEqual(verdict(await found(footprint('J1', CONNECTOR, 0, -12.35))), [CLEAN, NOT_JUDGED('J1', 1.3)]);
+  assert.deepEqual(verdict(await found(chip(room))), [CLEAN, NOT_JUDGED('U1', 2.5)]);
+  assert.deepEqual(verdict(await found(chip({ body: { w: 6, h: 10 } }))), [CLEAN, NOT_JUDGED('U1', 3)]);
+  assert.deepEqual(verdict(await found(chip({ ...room, body: { w: 2, h: 2 } }))), [CLEAN, NOT_JUDGED('U1', 2.5)]);
+  assert.deepEqual(verdict(await found(mx('K1', 9, 0, ruleSet('mx')))), [CLEAN, NOT_JUDGED('K1', 1)]);
+  assert.deepEqual(verdict(await found(chip({ body: { w: 4, h: 3 } }))), [CLEAN]);
+  // it is not told to give a body there, and on a board without an outline it is
+  const words = async (list) => (await list)[1].text;
+  assert.doesNotMatch(await words(found(chip(room))), /body: \{ w, h \}/);
+  assert.match(await words(drc(await by([chip(room)]))), /body: \{ w, h \}/);
+  // a copper ring on a round board: the box round it passes the edge, it doesn't, and nothing is said
+  const ring = footprint('R1', { pads: [{ pin: '1', smd: true, x: 0, y: 14, points: shape.ring(13, 14.5) }] }, 0, 0),
+    json = await render({ outline: shape.circle(30), thickness: 1.6, track: 0.25, parts: [ring], nets: {} });
+  assert.deepEqual(verdict(await drc(json)), [CLEAN]);
+  // and a part whose pads pass the edge fails
   assert.deepEqual(await outside(footprint('J1', CONNECTOR, 0, -17.4), { outline }), { J1: 4.55 });
+});
+
+test('the parts not judged are said with how far each passes the edge, the farthest first, and eight at most by name', async () => {
+  const parts = Array.from(
+      { length: 10 },
+      (_, i) =>
+      footprint(`U${i}`, { pads: [{ pin: '1', smd: true, x: 0, y: 0, w: 0.8, h: 0.8 }], courtyard: { w: 2, h: 6 + i } }, i * 2.3 - 11, -13), // prettier-ignore
+    ),
+    [, some] = await drc(await by(parts.slice(0, 2))),
+    [, many] = await drc(await by(parts));
+  assert.match(some.text, /^U1 by 1\.5 mm, U0 by 1 mm: /);
+  assert.deepEqual(some.values, { parts: [{ part: 'U1', past: 1.5 }, { part: 'U0', past: 1 }] }); // prettier-ignore
+  assert.match(many.text, /^U9 by 5\.5 mm, .*, U2 by 2 mm, and 2 more: /);
+  assert.equal(many.values.parts.length, 10);
+  // the least there is: tscircuit gives how far to 0.01 mm
+  const [, least] = await drc(await by([two('U1', 0, -13, { courtyard: { w: 6, h: 4.006 } })]));
+  assert.match(least.text, /^U1 by under 0\.01 mm: /);
 });
 
 test('routed: a connection with no track fails', async () => {

@@ -50,8 +50,8 @@ export const codes = {
   'pcb.drc.body': {
     levels: ['info'],
     meaning:
-      "A part's courtyard reaches past the board's edge and its pads and holes don't: no fault, but its body isn't known, so it isn't judged.",
-    fix: "Nothing to do for an edge connector; for another part, give its body ({ w, h }) or look at the maker's drawing.",
+      "A part's courtyard reaches past the board's edge and its pads and holes don't. That is no fault by itself, but its body was not judged: none is given, or the board has an outline, where bodies are not held to the edge.",
+    fix: "Nothing to do for an edge connector. For another part, see how far it passes, and give its body ({ w, h }) or look at the maker's drawing.",
   },
   'pcb.drc.unread': {
     levels: ['fail'],

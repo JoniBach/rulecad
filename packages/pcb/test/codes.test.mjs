@@ -97,7 +97,7 @@ test("designRules: pcb.drc.body for a part whose courtyard alone passes the boar
   const ctx = async (part) => boardContext(await render({ ...size, parts: [part], nets: {} }), { jlcpcb }, undefined, undefined, noKicad); // prettier-ignore
   const found = record(named.designRules(await ctx(J1)));
   await is(found, ['pass pcb.drc', 'info pcb.drc.body']);
-  assert.deepEqual(found[1].values, { parts: ['J1'] });
+  assert.deepEqual(found[1].values, { parts: [{ part: 'J1', past: 1 }] });
   await is(named.designRules(await ctx({ ...J1, body: { w: 3, h: 3 } })), ['pass pcb.drc']);
 });
 
