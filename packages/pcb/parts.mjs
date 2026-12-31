@@ -160,7 +160,11 @@ export function mountHole(thread, x, y, o = {}) {
  */
 export const mount = mountHole;
 
-// A part whose courtyard is its body and no more: the size both are
+/**
+ * A part whose courtyard is its body and no more: the size of both, in mm.
+ * @param {number} w @param {number} h
+ * @returns {{ courtyard: { w: number, h: number }, body: { w: number, h: number } }}
+ */
 export const bodied = (w, h) => ({ courtyard: { w, h }, body: { w, h } });
 
 // The figures of a switch's rule set (mx, choc) that its footprint is drawn from

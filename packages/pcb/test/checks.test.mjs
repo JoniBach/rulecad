@@ -14,8 +14,6 @@ import {
   footprint,
   fromKicad,
   hybridSwitch,
-  keyboard,
-  keyGrid,
   mx,
   part,
   pico,
@@ -140,7 +138,7 @@ const outside = async (parts, more) => {
 const NOT_JUDGED = (name) => ['info', 'pcb.drc.body', { parts: [name] }];
 const CLEAN = ['pass', 'pcb.drc', { errors: 0 }];
 const two = (name, x, y, o) =>
-  footprint(name, { pads: [-1, 1].map((x, i) => ({ pin: `${i + 1}`, smd: true, x, y: 0, w: 0.8, h: 0.9 })), ...o }, x, y); // prettier-ignore
+  footprint(name, { pads: [-1, 1].map((at, i) => ({ pin: `${i + 1}`, smd: true, x: at, y: 0, w: 0.8, h: 0.9 })), ...o }, x, y); // prettier-ignore
 
 test("an edge connector whose courtyard alone reaches past the board's edge has no failed check, and what is not judged is said", async () => {
   // (its contacts end 0.5 mm inside the edge; KiCad's check is asked too, where it is installed)
@@ -220,8 +218,8 @@ test("a part's 3D model is its body where its courtyard passes the edge and no b
 
 test('a board with an outline is judged by its pads and holes, and a courtyard past its edge is said there too', async () => {
   const outline = shape.rounded(30, 30, 3),
-    on = async (part) => verdict(await drc(await by([part], { outline })));
-  assert.deepEqual(await on(footprint('J1', CONNECTOR, 0, -12.35)), [CLEAN, NOT_JUDGED('J1')]);
+    json = await by([footprint('J1', CONNECTOR, 0, -12.35)], { outline });
+  assert.deepEqual(verdict(await drc(json)), [CLEAN, NOT_JUDGED('J1')]);
   assert.deepEqual(await outside(footprint('J1', CONNECTOR, 0, -17.4), { outline }), { J1: 4.55 });
 });
 
