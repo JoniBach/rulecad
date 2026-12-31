@@ -76,6 +76,7 @@ export const MINUTES = {
   'packages/flexures/test/lamina-frame-sag.test.mjs': 1.8,
   'packages/flexures/test/lamina-body-stress.test.mjs': 1.7,
   'packages/cad/test/frame-inside.test.mjs': 1.6, // (an estimate, new with issue #1172: 174 s here beside other work)
+  'packages/cad/test/frame-inside-checks.test.mjs': 1.4, // (an estimate, new with issue #1181: 87 s here beside other work)
   'packages/cad/test/frame-size-write.test.mjs': 1.6,
   'packages/cad/test/output-writes-kit.test.mjs': 1.6,
   'packages/cad/test/frame-size-as-written.test.mjs': 2.1, // (225 s here on a busy machine, 64 s of it the panel of issue #1165)
