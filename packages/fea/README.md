@@ -221,7 +221,7 @@ result carries its `axes`, so nothing has to be guessed.
 **What each solve returns.**
 
 - `frame(model, { shear })` reads and checks the model, assembles and factorises it, and returns `{ statics,
-  buckling, modes, freedoms, nodes, loose, mechanisms }`. `shear: false` ignores the shear areas. `statics(model)`, `buckling(model)`
+  buckling, modes, combine, freedoms, nodes, loose, mechanisms }`. `shear: false` ignores the shear areas. `statics(model)`, `buckling(model)`
   and `modes(model)` do it in one call. A model with `loose: 'hold'` is solved even where part of it can move with
   nothing resisting (a frame in one plane on pinned feet sways out of that plane; a beam pinned at both ends spins on
   its axis): each such freedom is held, `loose` names it by node, `mechanisms` gives the way the frame moves there
@@ -248,6 +248,16 @@ result carries its `axes`, so nothing has to be guessed.
   factor is always quick; more of them cost more when slender members are in tension.
 - `modes({ count })`: `frequencies` in Hz, lowest first, and `modes`, each `{ frequency, shape }` (and `free: true`
   on a mode of 0 Hz where the frame moves with nothing resisting).
+- `combine(parts)`: many load cases that are sums of a few loads, for the price of the few. `parts` is
+  `{ name: { loads, gravity, masses } }`, each solved once (nothing is taken from the model where one is left out), and
+  a sum is how many times it takes each part, `{ weights: 1, push: -1 }`. `statics(sum, { samples })` gives what
+  `statics` gives for the sum's loads. `soonest(sums)` gives the sum that buckles the frame soonest: `at`, its place in
+  the list, its `factors` and `modes`, and how many `solves` and `tests` that took (`null` where no sum squeezes
+  anything). Where sums tip the frame over, `tipping` gives their places. Buckling is no sum of the parts, so it
+  solves the sums that could be worst, and rules the rest out many at a time (Buckling many load cases, below).
+  `under(sums, limit, { most })` gives every sum that buckles the frame at a factor under `limit`: `found`, each `{
+  at, factor }`, one for each way they squeeze it, and apart from them those that tip it over (`tipping`). It stops
+  after `most` solves, and `whole` is false where it did.
 - `sizing(model, o)`: each group of members given the lightest section from a list that meets limits on
   deflection, stress, buckling and frequency (below).
 - `subdivide(model, pieces)` cuts every element into equal pieces. One element cannot bow between its own ends, so
@@ -268,6 +278,21 @@ options or a solve's options do not have is refused too (`fea.frame.input`, with
 `statics` takes `loads`, `gravity`, `masses` and `samples`; `buckling` `count`, `loads`, `gravity` and `masses`;
 `modes` `count` and `masses`; and `statics(model, o)`, `buckling(model, o)` and `modes(model, o)` take `shear` as
 well as their solve's.
+
+**Buckling many load cases.** Eight loads that may each act either way are 256 cases. A frame's first factor is over λ
+exactly where `K + λ Kg` still has a Cholesky factor. Kg only falls as any element is squeezed more: its geometric
+stiffness is its axial force times a matrix that is never negative (a slope squared, added up along it). So take many
+sums at once, and for each element the most that any of them squeezes it. Where the frame holds λ under that, it holds λ
+under every one of them, and one test has ruled them all out. Where it does not, the list is cut in two at the element
+that tells most, and each half is tested. A sum left by itself is solved. The sum to solve next is the one that comes to
+the most in the shape of the worst so far (Rayleigh's quotient), so the worst is met within a few solves. Sums that
+squeeze every element alike (loads that only bend the frame) are judged once. Two factors within a billionth of each
+other count as the same, and the first in the list is given.
+
+With `loose: 'hold'` a test also reads each way the frame moves unresisted, under the loads it tests. A way the loads
+leave alone may stay held: no factor depends on it. A way they hold up (a frame that hangs from its pins) is not held
+in the test, as the frame can buckle by swinging that way. Loads that lean the frame over rule nothing out: the list is
+split.
 
 **Units.** mm, N, MPa, rad, N·mm; springs in N/mm and N·mm/rad; masses in kg, densities in g/cm³, gravity in N/kg;
 frequencies in Hz. In the modal solve stiffness is N/mm and mass kg. A newton is a kg·m/s² and lengths are mm, so
@@ -375,6 +400,7 @@ r.groups[0];  // { name: 'legs', choice: 'bar 10', lighter: null, governs: null 
 | `limits.buckling` | `{ factor, euler }` | The whole frame's first buckling factor at least `factor` (members cut into `pieces`, 4); with `euler` (the effective length factor K) each grouped member in compression also carries `factor` times its force under `π² E I / (K L)²`, I the lesser second moment |
 | `limits.frequency` | `{ Hz }` | The lowest mode at least this |
 | `cases` | `[{ label, loads, masses, inertia, gravity, limits }]` | Load cases: `loads` and `masses` as `statics` takes them; `inertia` masses whose weight is already in `loads` and which ring in the modes only; `gravity` the case's own (`[0, 0, 0]` for a side push alone); `limits` the limits it is held to by name (every one where left out) |
+| `parts` and a case's `sum` | `{ name: { loads, gravity } }` and `{ name: times }` | Loads each solved once a design, for cases that are sums of them: `{ label, sum: { weights: 1, push: -1 } }`, in place of the case's own `loads` and `gravity`. Loads that may each act either way make many cases of few parts. The result's `solves` counts what the designs took: `loads` solved, cases solved for their `buckling` factor, and `tests` that ruled out many at once |
 | a model list | `[frame, ...others]` | The others are the same frame joined other ways (its joins rigid), same elements in the same order: each is held to the stress limit too |
 
 **The search.** With few designs (`every`, 512, or `search: 'every'`), every design is ranked by mass and solved in

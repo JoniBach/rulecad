@@ -40,6 +40,8 @@ import { refuse, isVec3, said, onlyKeys } from './frame-refuse.mjs';
  * @property {string} label
  * @property {any[]} [loads] @property {Record<string, number>} [masses] @property {Record<string, number>} [inertia]
  * @property {Vec3} [gravity] @property {string[]} [limits] the limits it is held to, every one where left out
+ * @property {Record<string, number>} sum how many times it takes each part (a case that gives its own loads is one
+ *   part, taken once)
  */
 /**
  * @typedef {object} SizingRequest what readSizing makes of a request: everything the other stages read
@@ -52,6 +54,10 @@ import { refuse, isVec3, said, onlyKeys } from './frame-refuse.mjs';
  * @property {any[]} deflection each deflection limit, read: its direction (along), and a member's start, direction
  *   and stretch (from, to)
  * @property {SizingCase[]} cases
+ * @property {SizingCase[]} judged the cases but for those that say again what an earlier one said: the same loads, held
+ *   to the same limits
+ * @property {(m: FrameModel) => Record<string, { loads?: any[], gravity?: Vec3, masses?: Record<string, number> }>} parts
+ *   the loads the cases are sums of, each solved once in a design, as the frame's combine() takes them
  * @property {((design: Record<string, string>) => { where: string, why: string }[]) | undefined} fits
  * @property {((design: Record<string, string>) => Record<string, any>) | undefined} ends
  */
@@ -73,6 +79,8 @@ import { refuse, isVec3, said, onlyKeys } from './frame-refuse.mjs';
  * @property {(pick: number[]) => never} noneFits refuses: no design goes together
  * @property {(m: FrameModel, pick: number[]) => FrameModel} apply the frame with the design's choices in place
  * @property {() => number} tried how many designs have been solved
+ * @property {() => { loads: number, buckling: number, tests: number }} solves what they took: parts of the loads solved,
+ *   cases solved for their buckling factor, and tests that ruled out many cases at once
  */
 /**
  * @typedef {{ pick: number[], ok: boolean }} SizingFound a search's design: the lightest that meets the limits (ok),
@@ -82,8 +90,9 @@ import { refuse, isVec3, said, onlyKeys } from './frame-refuse.mjs';
 const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const named = (v, table) => (typeof v === 'string' ? table?.[v] : v);
 const SIZE_LIMITS = ['deflection', 'stress', 'buckling', 'frequency'];
-const SIZE_KEYS = ['groups', 'choices', 'only', 'fits', 'ends', 'limits', 'cases', 'by', 'pieces', 'search', 'every'];
-const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits'];
+const SIZE_KEYS = 'groups choices only fits ends limits parts cases by pieces search every'.split(' ');
+const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits', 'sum'],
+  PART_KEYS = ['loads', 'gravity'];
 // a choice's keys: the ones sizing reads, and two a caller may carry along for its own use (profileChoices gives both)
 const CHOICE_KEYS = ['name', 'section', 'material', 'mass', 'cost', 'roll', 'profile', 'title'];
 const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
@@ -107,8 +116,6 @@ const nodeAt = (base, n) => {
 };
 // which cases each limit is held in: a case's own list, then a deflection limit's
 const holds = (c, limit) => !c.limits || c.limits.includes(limit);
-// a case as statics takes it
-const stCase = (c) => ({ loads: c.loads, masses: c.masses, ...(c.gravity ? { gravity: c.gravity } : {}) });
 const memberOf = (e, i) => String(e.of ?? e.id ?? i);
 
 /**
@@ -314,7 +321,7 @@ function readDeflection(d, i, base, g0) {
     nodeAt(base, d.node);
     return { ...d, along };
   }
-  const mine = base.elements.filter((e, k) => String(e.of ?? e.id ?? k) === String(d.member));
+  const mine = base.elements.filter((e, k) => memberOf(e, k) === String(d.member));
   if (!mine.length)
     refuse('input', `limits.deflection ${i + 1} names member ${said(d.member)}, and no element is a piece of it`, {
       field: `limits.deflection[${i}].member`,
@@ -330,11 +337,27 @@ function readDeflection(d, i, base, g0) {
         `(got ${said(d.held)})`,
       { field: `limits.deflection[${i}].held`, got: d.held },
     );
+  const dir = end.map((v, k) => (v - start[k]) / len);
   return {
     ...d,
     along,
     start,
-    dir: end.map((v, k) => (v - start[k]) / len),
+    dir,
+    // (each of its elements, by its place in the list: where it starts along the member, and how far along the member a
+    // millimetre along it goes)
+    spans: mine.map((e) => {
+      const a = nodeAt(base, e.a),
+        b = nodeAt(base, e.b),
+        by = b.map((v, k) => v - a[k]);
+      return {
+        i: base.elements.indexOf(e),
+        z: dot(
+          a.map((v, k) => v - start[k]),
+          dir,
+        ),
+        by: dot(by, dir) / Math.hypot(...by),
+      };
+    }),
     from: d.from ?? 0,
     to: d.to ?? len,
     ...(d.held ? { held: [Math.min(...d.held), Math.max(...d.held)] } : {}),
@@ -375,6 +398,102 @@ function readLimits(L, base) {
   return deflection;
 }
 
+// the parts the cases may be sums of: loads and a gravity of their own
+function readParts(parts) {
+  if (parts === undefined) return;
+  if (!parts || typeof parts !== 'object' || Array.isArray(parts))
+    refuse('input', `parts is { name: { loads, gravity } }: the loads the cases are sums of (got ${said(parts)})`, {
+      field: 'parts',
+      got: parts,
+    });
+  for (const [name, p] of Object.entries(parts)) {
+    if (!p || typeof p !== 'object')
+      refuse('input', `parts.${name} is { loads, gravity } (got ${said(p)})`, { field: `parts.${name}`, got: p });
+    onlyKeys(p, PART_KEYS, `parts.${name}`);
+    if (p.gravity !== undefined && !isVec3(p.gravity))
+      refuse('input', `parts.${name}'s gravity is [x, y, z] in m/s² (got ${said(p.gravity)})`, {
+        field: `parts.${name}.gravity`,
+        got: p.gravity,
+      });
+  }
+}
+
+// a case that is a sum of parts: how many times it takes each, and no loads of its own
+function readSum(c, i, parts) {
+  const name = c.label != null ? said(c.label) : i + 1;
+  if (!c.sum || typeof c.sum !== 'object' || Array.isArray(c.sum))
+    refuse(
+      'input',
+      `case ${name}'s sum is how many times it takes each part, { weights: 1, push: -1 } (got ${said(c.sum)})`,
+      {
+        field: `cases[${i}].sum`,
+        got: c.sum,
+      },
+    );
+  for (const k of ['loads', 'masses', 'gravity'])
+    if (c[k] !== undefined)
+      refuse('input', `case ${name} gives a sum of parts and its own ${k}: a part carries them, or the case does`, {
+        field: `cases[${i}].${k}`,
+        got: c[k],
+      });
+  for (const [part, k] of Object.entries(c.sum)) {
+    if (!Object.hasOwn(parts ?? {}, part))
+      refuse(
+        'input',
+        `case ${name}'s sum takes ${said(part)}, which is not in parts (${Object.keys(parts ?? {}).join(', ') || 'none given'})`,
+        {
+          field: `cases[${i}].sum.${part}`,
+          got: k,
+        },
+      );
+    if (!Number.isFinite(k))
+      refuse('input', `case ${name}'s sum takes ${said(part)} ${said(k)} times: a number`, {
+        field: `cases[${i}].sum.${part}`,
+        got: k,
+      });
+  }
+}
+
+// Every case as a sum of parts: its own sum, or one part of its own loads, taken once. What a case leaves out is the
+// frame's own, and a part's gravity pulls the frame's own lumped masses
+function partsOfCases(given, cases) {
+  const own = new Map();
+  for (const c of cases) {
+    if (c.sum) continue;
+    const key = `own ${JSON.stringify([c.loads, c.masses, c.gravity])}`;
+    if (!own.has(key)) own.set(key, c);
+    c.sum = { [key]: 1 };
+  }
+  return (m) => ({
+    ...Object.fromEntries(
+      Object.entries(given ?? {}).map(([name, p]) => [
+        `part ${name}`,
+        { loads: p.loads, gravity: p.gravity, masses: m.masses },
+      ]),
+    ),
+    ...Object.fromEntries(
+      [...own].map(([key, c]) => [
+        key,
+        { loads: c.loads ?? m.loads, gravity: c.gravity ?? m.gravity, masses: c.masses ?? m.masses },
+      ]),
+    ),
+  });
+}
+
+// the cases to judge: one that puts the same loads on the frame as an earlier one, held to the same limits, gives the
+// same figures, and the earlier one is the one named
+function distinct(cases, deflection) {
+  const seen = new Set();
+  return cases.filter((c) => {
+    const held = deflection.map((d) => (d.cases ? +d.cases.has(c.label) : 1)).join(''),
+      taken = Object.entries(c.sum)
+        .filter(([, k]) => k)
+        .sort(([p], [q]) => (p < q ? -1 : 1)),
+      key = JSON.stringify([taken, c.limits ?? null, held]);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 // the load cases (the model's own, 'as given', if none), and the cases each deflection limit names
 function readCases(o, deflection) {
   if (o.cases != null && !Array.isArray(o.cases))
@@ -391,6 +510,7 @@ function readCases(o, deflection) {
         { field: `cases[${i}]`, got: c },
       );
     onlyKeys(c, CASE_KEYS, `case ${c.label != null ? said(c.label) : i + 1}`);
+    if (c.sum !== undefined) readSum(c, i, o.parts);
   }
   const cases = (o.cases ?? [{}]).map((c, i) => ({
     label: c.label ?? (o.cases ? `case ${i + 1}` : 'as given'),
@@ -399,6 +519,7 @@ function readCases(o, deflection) {
     inertia: c.inertia,
     gravity: c.gravity,
     limits: c.limits,
+    sum: c.sum,
   }));
   if (!cases.length) refuse('input', 'cases is a list of load cases, at least one', { field: 'cases', got: o.cases });
   for (const c of cases) {
@@ -418,15 +539,23 @@ function readCases(o, deflection) {
         { field: `cases.${c.label}.limits`, got: c.limits },
       );
   }
+  const labels = new Set(cases.map((q) => q.label));
   for (const [i, d] of deflection.entries())
     for (const c of d.cases ?? [])
-      if (!cases.some((q) => q.label === c))
+      if (!labels.has(c))
         refuse(
           'input',
           `limits.deflection ${i + 1} names case ${said(c)}, and there is no such case ` +
             `(cases: ${cases.map((q) => q.label).join(', ')})`,
           { field: `limits.deflection[${i}].cases`, got: c },
         );
+  // (read many times over: as sets, one for each list given)
+  const sets = new Map();
+  for (const d of deflection)
+    if (d.cases) {
+      if (!sets.has(d.cases)) sets.set(d.cases, new Set(d.cases));
+      d.cases = sets.get(d.cases);
+    }
   return cases;
 }
 
@@ -501,11 +630,15 @@ export function readSizing(model, o) {
   const groups = readGroups(o, base.elements, choiceMap);
   readHooks(o);
   const deflection = readLimits(o.limits, base);
+  readParts(o.parts);
   const cases = readCases(o, deflection);
   priceGroups(groups, base, by, choiceMap);
   if (o.limits.stress) checkStressable(groups, base);
   // every design is ranked where there are few enough of them; else steps
   const combos = groups.reduce((t, g) => t * g.list.length, 1);
+  for (const c of cases)
+    if (c.sum) c.sum = Object.fromEntries(Object.entries(c.sum).map(([name, k]) => [`part ${name}`, k]));
+  const parts = partsOfCases(o.parts, cases);
   return {
     models,
     base,
@@ -517,6 +650,8 @@ export function readSizing(model, o) {
     limits: o.limits,
     deflection,
     cases,
+    judged: distinct(cases, deflection),
+    parts,
     fits: o.fits,
     ends: o.ends,
   };
@@ -524,170 +659,209 @@ export function readSizing(model, o) {
 
 // ---- evaluating a design ----
 
-// a deflection limit's figure in one solved case: a node's movement, or the most of a member's along it
-function deflectionOf(d, m, s) {
-  const along = (u) => Math.abs(d.along ? dot(u, d.along) : Math.hypot(...u));
-  if (d.node != null) return along(s.displacements[d.node].slice(0, 3));
-  // each station along the member: where it is (mm from its start) and how it moves
-  const pts = [];
-  s.elements.forEach((r, i) => {
-    if (memberOf(m.elements[i], i) !== String(d.member)) return;
-    const a = m.nodes[m.elements[i].a];
-    r.along.x.forEach((x, k) => {
-      const p = a.map((c, j) => c + r.axes[0][j] * x);
-      pts.push({
-        z: dot(
-          p.map((c, j) => c - d.start[j]),
-          d.dir,
-        ),
-        u: r.along.d[k].slice(0, 3),
-      });
-    });
+// The worst a limit gets to at each place over the cases, kept until all are read: a design is judged under many cases,
+// and only the worst of them is a check. `tell` gives the checks, in the order their places were first read
+function worstEach() {
+  const at = new Map();
+  return {
+    take(key, ratio, value, c) {
+      const was = at.get(key);
+      if (!was) at.set(key, { ratio, value, case: c.label });
+      else if (ratio > was.ratio) {
+        was.ratio = ratio;
+        was.value = value;
+        was.case = c.label;
+      }
+    },
+    tell: (say) => at.forEach((w, key) => say(key, w)),
+  };
+}
+
+const sizeOf = (u) => Math.hypot(u[0], u[1], u[2]);
+// a deflection limit's figure in one solved case: a node's movement, or the most of a member's along it (each station
+// of its elements: where it is, mm from the member's start, and how it moves)
+function deflectionOf(d, s) {
+  const along = (u) => Math.abs(d.along ? dot(u, d.along) : sizeOf(u));
+  if (d.node != null) return along(s.displacements[d.node]);
+  const mine = d.spans.map(({ i, z, by }) => {
+    const { x, d: moved } = s.elements[i].along;
+    return { zs: x.map((v) => z + by * v), moved };
   });
   // held: from the line through its movement where it is held first and last (or the one place)
-  const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
-  const h0 = d.held && pts.length ? near(d.held[0]) : null,
-    h1 = h0 ? near(d.held[1]) : null;
-  const chord = (z) =>
-    !h0
-      ? [0, 0, 0]
-      : Math.abs(h1.z - h0.z) < 1e-9
-        ? h0.u
-        : h0.u.map((c, j) => c + ((h1.u[j] - c) * (z - h0.z)) / (h1.z - h0.z));
+  const near = (z) => {
+    let best = null;
+    for (const { zs, moved } of mine)
+      zs.forEach((q, k) => {
+        if (!best || Math.abs(q - z) < Math.abs(best.z - z)) best = { z: q, u: moved[k] };
+      });
+    return best;
+  };
+  const h0 = d.held ? near(d.held[0]) : null,
+    h1 = h0 ? near(d.held[1]) : null,
+    one = h0 && Math.abs(h1.z - h0.z) < 1e-9;
+  const off = [0, 0, 0];
+  const own = (u, z) => {
+    if (!h0) return u;
+    for (let j = 0; j < 3; j++)
+      off[j] = u[j] - (one ? h0.u[j] : h0.u[j] + ((h1.u[j] - h0.u[j]) * (z - h0.z)) / (h1.z - h0.z));
+    return off;
+  };
   let v = 0;
-  for (const q of pts)
-    if (q.z >= d.from - 1e-6 && q.z <= d.to + 1e-6) {
-      const b = chord(q.z);
-      v = Math.max(v, along(q.u.map((c, j) => c - b[j])));
-    }
+  for (const { zs, moved } of mine)
+    zs.forEach((z, k) => {
+      if (z >= d.from - 1e-6 && z <= d.to + 1e-6) v = Math.max(v, along(own(moved[k], z)));
+    });
   return v;
 }
 
-function deflectionChecks(req, m, stats, worse) {
-  stats.forEach((s, ci) => {
-    if (!holds(req.cases[ci], 'deflection')) return;
-    for (const d of req.deflection) {
-      if (d.cases && !d.cases.includes(req.cases[ci].label)) continue;
-      const v = deflectionOf(d, m, s);
-      worse({
-        limit: 'deflection',
-        where: d.node != null ? String(d.node) : String(d.member),
-        value: v,
-        allowed: d.limit,
-        ratio: v / d.limit,
-        case: req.cases[ci].label,
-      });
-    }
-  });
+// What the statics of a design are read for, each a reader: `read(c, s)` takes a case and its solve, and `tell()` gives
+// the checks once every case is read. (So no more than one case's solve is kept at a time.)
+function deflectionReader(req, worse) {
+  const worst = worstEach();
+  return {
+    read(c, s) {
+      if (!holds(c, 'deflection')) return;
+      for (const d of req.deflection) {
+        if (d.cases && !d.cases.has(c.label)) continue;
+        const v = deflectionOf(d, s);
+        worst.take(d, v / d.limit, v, c);
+      }
+    },
+    tell: () =>
+      worst.tell((d, { ratio, value, case: label }) =>
+        worse({
+          limit: 'deflection',
+          where: d.node != null ? String(d.node) : String(d.member),
+          value,
+          allowed: d.limit,
+          ratio,
+          case: label,
+        }),
+      ),
+  };
 }
 
-// each member's peak stress against its strength, in the frame and every other way of joining it; a member with no
-// strength or no section modulus is noted in unchecked
-function stressChecks(req, sets, worse, unchecked) {
-  const L = req.limits;
-  const strengthOf = (m, e) => {
-    const mat = named(e.material, m.materials);
-    return mat?.strength > 0 ? mat.strength : null;
-  };
-  for (const { m: mm, stats: ss } of sets)
-    ss.forEach(
-      (s, ci) =>
-        holds(req.cases[ci], 'stress') &&
-        s.elements.forEach((r, i) => {
-          const e = mm.elements[i],
-            st = strengthOf(mm, e);
-          if (!r.stress || !st) {
-            // passed over, and said so: a member outside every group (a join's link, a panel) with no strength
-            // or no section modulus (so no stress is read in it)
-            const u = unchecked.get(memberOf(e, i)) ?? { strength: false, modulus: false };
-            if (!st) u.strength = true;
-            if (!r.stress) u.modulus = true;
-            unchecked.set(memberOf(e, i), u);
-            return;
-          }
-          worse({
-            limit: 'stress',
-            where: memberOf(e, i),
-            value: r.stress.peak,
-            allowed: st / L.stress.margin,
-            ratio: (r.stress.peak * L.stress.margin) / st,
-            case: req.cases[ci].label,
-          });
+// each member's peak stress against its strength, in the frame or another way of joining it; a member with no strength
+// or no section modulus is noted in unchecked
+function stressReader(req, m, worse, unchecked) {
+  const L = req.limits,
+    worst = worstEach(),
+    strengths = m.elements.map((e) => {
+      const mat = named(e.material, m.materials);
+      return mat?.strength > 0 ? mat.strength : null;
+    });
+  return {
+    read(c, s) {
+      if (!holds(c, 'stress')) return;
+      s.elements.forEach((r, i) => {
+        const st = strengths[i],
+          stress = r.stress;
+        if (!stress || !st) {
+          // passed over, and said so: a member outside every group (a join's link, a panel) with no strength
+          // or no section modulus (so no stress is read in it)
+          const id = memberOf(m.elements[i], i),
+            u = unchecked.get(id) ?? { strength: false, modulus: false };
+          if (!st) u.strength = true;
+          if (!stress) u.modulus = true;
+          unchecked.set(id, u);
+          return;
+        }
+        worst.take(i, (stress.peak * L.stress.margin) / st, stress.peak, c);
+      });
+    },
+    tell: () =>
+      worst.tell((i, { ratio, value, case: label }) =>
+        worse({
+          limit: 'stress',
+          where: memberOf(m.elements[i], i),
+          value,
+          allowed: strengths[i] / L.stress.margin,
+          ratio,
+          case: label,
         }),
-    );
+      ),
+  };
 }
 
 // each grouped member in compression against Euler's load, π² E I / (K L)², over its whole length
-function eulerChecks(req, m, stats, worse) {
-  const L = req.limits;
-  const per = new Map();
-  const grouped = new Set(req.groups.flatMap((g) => g.idx)),
-    counted = new Set();
-  // a member's length is the sum of its elements' lengths, each counted once, whichever cases hold buckling
-  stats.forEach(
-    (s, ci) =>
-      holds(req.cases[ci], 'buckling') &&
-      s.elements.forEach((r, i) => {
-        if (!grouped.has(i)) return;
-        const id = memberOf(m.elements[i], i),
-          p = per.get(id) ?? { N: 0, L: 0, I: Infinity, E: 0, ci };
-        if (!counted.has(i)) {
-          counted.add(i);
-          p.L += r.length;
+function eulerReader(req, m, worse) {
+  const L = req.limits,
+    per = new Map(),
+    whose = new Map();
+  let read = false;
+  // a member's length is the sum of its elements' lengths, each counted once
+  for (const i of new Set(req.groups.flatMap((g) => g.idx))) whose.set(i, memberOf(m.elements[i], i));
+  const members = (s) =>
+    s.elements.forEach((r, i) => {
+      if (!whose.has(i)) return;
+      const p = per.get(whose.get(i)) ?? { N: 0, L: 0, I: Infinity, E: 0, case: null },
+        sec = named(m.elements[i].section, m.sections);
+      p.L += r.length;
+      p.I = Math.min(p.I, sec.Iy, sec.Iz);
+      p.E = asMaterial(named(m.elements[i].material, m.materials)).E;
+      per.set(whose.get(i), p);
+    });
+  return {
+    read(c, s) {
+      if (!holds(c, 'buckling')) return;
+      if (!read) members(s);
+      read = true;
+      for (const [i, id] of whose) {
+        const p = per.get(id),
+          N = -s.elements[i].axial;
+        if (N > p.N) Object.assign(p, { N, case: c.label });
+      }
+    },
+    tell() {
+      for (const [id, p] of per)
+        if (p.N > 0) {
+          const Pcr = (Math.PI ** 2 * p.E * p.I) / (L.buckling.euler * p.L) ** 2;
+          worse({
+            limit: 'buckling',
+            where: `${id} (Euler)`,
+            value: Pcr / p.N,
+            allowed: L.buckling.factor,
+            ratio: (L.buckling.factor * p.N) / Pcr,
+            case: p.case,
+          });
         }
-        const sec = named(m.elements[i].section, m.sections),
-          mat = asMaterial(named(m.elements[i].material, m.materials));
-        p.I = Math.min(p.I, sec.Iy, sec.Iz);
-        p.E = mat.E;
-        if (-r.axial > p.N) {
-          p.N = -r.axial;
-          p.ci = ci;
-        }
-        per.set(id, p);
-      }),
-  );
-  for (const [id, p] of per)
-    if (p.N > 0) {
-      const Pcr = (Math.PI ** 2 * p.E * p.I) / (L.buckling.euler * p.L) ** 2;
-      worse({
-        limit: 'buckling',
-        where: `${id} (Euler)`,
-        value: Pcr / p.N,
-        allowed: L.buckling.factor,
-        ratio: (L.buckling.factor * p.N) / Pcr,
-        case: req.cases[p.ci].label,
-      });
-    }
+    },
+  };
 }
 
-// the whole frame's first buckling factor in each case that holds it (a case with nothing in compression has none)
-function bucklingChecks(req, fine, worse) {
-  const L = req.limits;
-  req.cases.forEach((c) => {
-    if (!holds(c, 'buckling')) return;
-    try {
-      const f = fine.buckling({ ...stCase(c), count: 1 }).factors[0];
-      worse({
-        limit: 'buckling',
-        where: 'frame',
-        value: f,
-        allowed: L.buckling.factor,
-        ratio: L.buckling.factor / f,
-        case: c.label,
-      });
-    } catch (e) {
-      if (e.code !== 'fea.frame.compression') throw e;
-    }
+// the whole frame's first buckling factor, in the case that buckles it soonest (one with nothing in compression has
+// none). `from`: the case it was in the last design, a good one to try first. Gives that of this design
+function bucklingChecks(req, solved, worse, from) {
+  const L = req.limits,
+    held = req.judged.filter((c) => holds(c, 'buckling')),
+    w = solved.soonest(
+      held.map((c) => c.sum),
+      { from },
+    );
+  if (!w) return null;
+  worse({
+    limit: 'buckling',
+    where: 'frame',
+    value: w.factors[0],
+    allowed: L.buckling.factor,
+    ratio: L.buckling.factor / w.factors[0],
+    case: held[w.at].label,
   });
+  return w;
 }
 
 // the lowest mode in each case that holds it, its masses and the inertia that rings without weighing
 function frequencyChecks(req, fine, worse) {
-  const L = req.limits;
+  const L = req.limits,
+    seen = new Set();
   req.cases.forEach((c) => {
     if (!holds(c, 'frequency')) return;
     const masses = { ...(c.masses ?? req.base.masses ?? {}) };
     for (const [n, kg] of Object.entries(c.inertia ?? {})) masses[n] = (masses[n] ?? 0) + kg;
+    // (the loads do not change how the frame rings: cases with the same masses are solved once)
+    const key = JSON.stringify(masses);
+    if (seen.has(key)) return;
+    seen.add(key);
     const hz = fine.modes({ count: 1, masses }).frequencies[0];
     worse({
       limit: 'frequency',
@@ -778,7 +952,14 @@ export function sizingDesigns(req, { frame, subdivide }) {
   };
 
   const memo = new Map();
-  let tried = 0;
+  let tried = 0,
+    soonest = 0;
+  // what the designs tried took: parts of the loads solved, buckling solved in full, and tests of many cases at once
+  const solves = { loads: 0, buckling: 0, tests: 0 };
+  const inParts = (f, parts) => {
+    solves.loads += Object.keys(parts).length;
+    return f.combine(parts);
+  };
   // every limit's figures for a design; with quick, stop at the first stage that breaks one
   const evaluate = (pick, quick = false) => {
     const key = pick.join(',') + (quick ? '' : '!');
@@ -799,26 +980,41 @@ export function sizingDesigns(req, { frame, subdivide }) {
       memo.set(key, r);
       return r;
     };
-    // the first stage: statics, in each case (deflection, stress, Euler's load)
-    const solved = frame(m),
-      stats = req.cases.map((c) => solved.statics(stCase(c)));
-    deflectionChecks(req, m, stats, worse);
-    if (L.stress) {
-      const sets = [
-        { m, stats },
-        ...req.models.slice(1).map((b) => {
-          const mb = apply(b, pick),
-            fb = frame(mb);
-          return { m: mb, stats: req.cases.map((c) => (holds(c, 'stress') ? fb.statics(stCase(c)) : null)) };
-        }),
-      ];
-      stressChecks(req, sets, worse, unchecked);
-    }
-    if (L.buckling?.euler) eulerChecks(req, m, stats, worse);
+    // the first stage: statics, in each case (deflection, stress, Euler's load): each part of the loads solved once, and
+    // each case read from their sum
+    const readAll = (x, readers, limit) => {
+      const solved = inParts(frame(x), req.parts(x));
+      for (const c of req.judged) {
+        if (limit && !holds(c, limit)) continue;
+        const s = solved.statics(c.sum);
+        for (const r of readers) r.read(c, s);
+      }
+      return readers;
+    };
+    const euler = L.buckling?.euler ? eulerReader(req, m, worse) : null,
+      readers = readAll(m, [
+        deflectionReader(req, worse),
+        ...(L.stress ? [stressReader(req, m, worse, unchecked)] : []),
+        ...(euler ? [euler] : []),
+      ]).filter((r) => r !== euler);
+    if (L.stress)
+      for (const b of req.models.slice(1)) {
+        const mb = apply(b, pick);
+        readers.push(...readAll(mb, [stressReader(req, mb, worse, unchecked)], 'stress'));
+      }
+    for (const r of euler ? [...readers, euler] : readers) r.tell();
     if (quick && broke()) return stop();
     // the second, buckling; the third, the modes: both on the members cut into pieces
-    const fine = L.buckling || L.frequency ? frame(subdivide(m, req.pieces)) : null;
-    if (L.buckling) bucklingChecks(req, fine, worse);
+    const cut = L.buckling || L.frequency ? subdivide(m, req.pieces) : null,
+      fine = cut && frame(cut);
+    if (L.buckling) {
+      const w = bucklingChecks(req, inParts(fine, req.parts(cut)), worse, soonest);
+      if (w) {
+        soonest = w.at;
+        solves.buckling += w.solves;
+        solves.tests += w.tests;
+      }
+    }
     if (quick && broke()) return stop();
     if (L.frequency) frequencyChecks(req, fine, worse);
     const r = { checks, unchecked: uncheckedList(unchecked), ok: !broke(), complete: true, model: m };
@@ -855,7 +1051,7 @@ export function sizingDesigns(req, { frame, subdivide }) {
       { field: 'fits', got: undefined, misfits: misfits(pick) },
     );
   };
-  return { evaluate, measure, fitting, misfits, noneFits, apply, tried: () => tried };
+  return { evaluate, measure, fitting, misfits, noneFits, apply, tried: () => tried, solves: () => ({ ...solves }) };
 }
 
 // ---- the two searches ----
@@ -1085,6 +1281,7 @@ export function explainSizing(req, d, { pick, ok }) {
     by: req.by,
     search: req.search,
     tried: d.tried(),
+    solves: d.solves(),
     total: d.measure(pick),
     groups,
     checks: final.checks,

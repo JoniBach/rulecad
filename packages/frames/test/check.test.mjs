@@ -1079,14 +1079,47 @@ test("the cases a design is sized in have every mix of the joints' loads, one of
     'as drawn, joint loads a -',
     'as drawn, joint loads b -',
   ]);
-  // past 16 mixes a pose keeps its two cases; and what a case puts on the frame is its own mix
-  const five = Array.from({ length: 5 }, () => a);
-  assert.equal(cases(five).length, 2);
-  assert.match(structuralModel(arm([1, 1], five)).mixesLeftOut, /too many loads to try every mix/);
-  assert.equal(structuralModel(arm([1, 1], five.slice(1))).mixesLeftOut, '');
+  // past 256 mixes a pose keeps its two cases; and what a case puts on the frame is its own mix
+  const nine = Array.from({ length: 9 }, () => a);
+  assert.equal(cases(nine).length, 2);
+  assert.match(structuralModel(arm([1, 1], nine)).mixesLeftOut, /too many loads to try every mix/);
+  assert.equal(cases(nine.slice(1)).length, 256);
+  assert.equal(structuralModel(arm([1, 1], nine.slice(1))).mixesLeftOut, '');
   const fm = structuralModel(arm([1, 1], [a, b])),
     up = (c) => fm.nodeLoads(c.values, null, c.push).reduce((t, l) => t + l.force[2], 0);
   assert.deepEqual(fm.mixes.map(up), [150, 50, -50, -150]);
+});
+
+test("every mix of the joints' loads is a sum of a few parts: each pose's weights, and each load once", () => {
+  const eight = Array.from({ length: 8 }, (_, i) => jointLoad('ab'[i % 2], 'x1', 600, 10 * (i + 1))),
+    fm = structuralModel(arm([1, 1], eight)),
+    { parts, sums } = fm.summed(fm.mixes);
+  assert.deepEqual([sums.length, Object.keys(parts).length], [256, 9]);
+  // each sum puts on the frame what its case does, node by node
+  const total = (loads) => {
+    const at = {};
+    for (const l of loads)
+      for (const key of ['force', 'moment'])
+        (l[key] ?? []).forEach((v, k) => {
+          const id = `${l.node} ${key} ${k}`;
+          at[id] = (at[id] ?? 0) + v;
+        });
+    return at;
+  };
+  fm.mixes.forEach((c, i) => {
+    const want = total(fm.nodeLoads(c.values, null, c.push)),
+      got = total(
+        Object.entries(sums[i]).flatMap(([p, by]) =>
+          parts[p].loads.map((l) => ({
+            node: l.node,
+            ...(l.force ? { force: l.force.map((v) => v * by) } : {}),
+            ...(l.moment ? { moment: l.moment.map((v) => v * by) } : {}),
+          })),
+        ),
+      );
+    for (const id of new Set([...Object.keys(want), ...Object.keys(got)]))
+      absClose(got[id] ?? 0, want[id] ?? 0, 1e-9, `${c.label}: ${id}`);
+  });
 });
 
 test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {

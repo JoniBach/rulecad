@@ -625,10 +625,11 @@ function frameCases(poses, onJoints, stalls) {
 }
 
 // The cases with every mix of the joints' loads, each acting one way or the other, for what solves a frame anew for each
-// design it tries (cad's sizing, and its beams tried printed), where the parts of one solve cannot be summed: in place
-// of a pose's two cases, one for each mix, its push a map of each load's way. Of one motor's reactions one acts at a
-// time (oneAtATime). Where a pose would take more than MOST_MIXES, it keeps its two, all one way and all the other
-const MOST_MIXES = 16;
+// design it tries (cad's sizing, and its beams tried printed): in place of a pose's two cases, one for each mix, its push
+// a map of each load's way. Of one motor's reactions one acts at a time (oneAtATime). They are solved as sums (summed,
+// below), so a mix costs little: MOST_MIXES, those of eight loads, is what a design can be tried in within a few seconds.
+// Where a pose would take more, it keeps its two, all one way and all the other
+const MOST_MIXES = 256;
 const tooMany = (ons) => mixCount(oneAtATime(ons)) > MOST_MIXES;
 function mixCases(cases, ons) {
   const groups = oneAtATime(ons);
@@ -1223,12 +1224,57 @@ function jointPush(fr, at, values, push, x) {
     moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
   };
 }
-// every joint's load of a case (with lasting, only those not brief)
+// the loads on joints that act in a case (with lasting, only those not brief), and which way each acts
+const waysOf = (fr, push, lasting) =>
+  !push
+    ? []
+    : fr.onJoints
+        .filter(fr.keep)
+        .map((on) => ({ on, k: typeof push === 'number' ? push : (push.get(on) ?? 0) }))
+        .filter(({ on, k }) => k && !(lasting && on.brief));
 function jointPushes(fr, at, values, push, lasting, out) {
-  for (const x of fr.onJoints.filter(fr.keep)) {
-    const k = typeof push === 'number' ? push : push.get(x);
-    if (k && !(lasting && x.brief)) out.push(jointPush(fr, at, values, k, x));
-  }
+  for (const { on, k } of waysOf(fr, push, lasting)) out.push(jointPush(fr, at, values, k, on));
+}
+/**
+ * Cases as sums of loads that are each solved once: a pose's weights (with its stall's pushes), and each load on a joint
+ * by itself, taken as it is written (1) or turned round (-1). What several poses share is one part.
+ * @param {any} fr @param {ReturnType<typeof nodeLoadsOf>} nodeLoads @param {any} model the frame as solved
+ * @returns {(cases: any[]) => { parts: Record<string, { loads: any[], gravity?: number[] }>, sums: Record<string, number>[] }}
+ *   as @rulecad/fea/frame takes them (combine, and sizing's `parts`): each case's sum in turn
+ */
+function summedOf(fr, nodeLoads, model) {
+  return (cases) => {
+    const parts = {},
+      names = new Map(),
+      weights = new Map();
+    const part = (what, p) => {
+      const key = JSON.stringify([what, p]);
+      if (!names.has(key)) {
+        names.set(key, `${what} ${names.size + 1}`);
+        parts[names.get(key)] = p;
+      }
+      return names.get(key);
+    };
+    // (a pose's cases share its values: what it is under each stall, and each load on a joint, is worked out once)
+    const once = (c, of, make) => {
+      if (!weights.has(c.values)) weights.set(c.values, new Map());
+      const mine = weights.get(c.values);
+      if (!mine.has(of)) mine.set(of, make());
+      return mine.get(of);
+    };
+    const sums = cases.map((c) => {
+      const base = once(c, c.stall ?? null, () =>
+          part('weights', { loads: nodeLoads(c.values, null, 0, c.stall), gravity: model.gravity }),
+        ),
+        sum = { [base]: 1 };
+      for (const { on, k } of waysOf(fr, c.push, c.lasting)) {
+        const name = once(c, on, () => part('push', { loads: [jointPush(fr, fr.placed(c.values), c.values, 1, on)] }));
+        sum[name] = (sum[name] ?? 0) + k;
+      }
+      return sum;
+    });
+    return { parts, sums };
+  };
 }
 // each joint's load of a load case, alone: the load and what it puts on its node. frame.tip takes them off the case, to
 // put each back the way that tips the frame. A stall is not among them: it pushes on its stop and back on its motor's
@@ -1394,6 +1440,8 @@ export function structuralModel(input) {
         .map((c) => [c.id ?? `load ${c.index + 1} at ${c.where}`, (c.mount?.beam ?? c.beam).id]),
     ),
   ].map(([id, on]) => ({ id, on }));
+  const model = solveModel(mesh, supportMap, down, false),
+    nodeLoads = nodeLoadsOf(fr);
   return {
     beams,
     left,
@@ -1434,10 +1482,11 @@ export function structuralModel(input) {
     nodes: mesh.nodes,
     nodeAt: mesh.nodeAt,
     guess,
-    model: solveModel(mesh, supportMap, down, false),
+    model,
     rigid: solveModel(mesh, supportMap, down, true),
     springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; cad's frame sizing rebuilds them)
-    nodeLoads: nodeLoadsOf(fr),
+    nodeLoads,
+    summed: summedOf(fr, nodeLoads, model), // (cases, as sums of the loads solved once each: what solves many mixes takes)
     jointPushes: pushesOf, // (c) => each joint's load of case c alone, as { on, load }: frame.tip reads them, each either way
     briefPushes: (c) => pushesOf(c).filter((x) => x.on.brief), // (those of them that last a moment)
     nodeMasses: nodeMassesOf(fr),
