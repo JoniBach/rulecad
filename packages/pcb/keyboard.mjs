@@ -7,7 +7,7 @@
 //   rows     on the back copper: cathode to cathode under each row of switches, then right and up or down a lane
 //            beside the Pico to its pin
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
-import { PICO, SWITCH, loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
+import { PICO, SWITCH, bodied, loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
 import { figures, given, listOf, maybe, named, num, object, refuse } from './given.mjs';
 
 /**
@@ -243,7 +243,7 @@ export function keyboard(v, keys) {
       const q = pinAt(i + 1);
       return pad(`pin${i + 1}`, q.x - pico0.x, q.y - pico0.y, p.pin_hole, p.pin_pad);
     }),
-    courtyard: under ? null : { w: p.width, h: p.length },
+    ...(under ? { courtyard: null } : bodied(p.width, p.length)),
   };
 
   const parts = [picoPart],

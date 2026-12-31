@@ -156,6 +156,7 @@ const PART = object({
   layer: maybe(oneOf('top', 'bottom')),
   footprint: maybe({ is: "a standard footprint's name ('0603', 'soic8')", ok: (v) => typeof v === 'string' }),
   courtyard: maybe(object({ w: above0, h: above0 })),
+  body: maybe(object({ w: above0, h: above0, x: maybe(num), y: maybe(num) })),
   sch: maybe(object({ pinLabels: maybe(mapOf(maybe(text), 'the labels by pin, { pin1: label }')) })),
   model: maybe(MODEL),
 });

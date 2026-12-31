@@ -148,12 +148,14 @@ const FOOTPRINT = object(
     ),
     holes: maybe(listOf(object({ x: num, y: num, d: num }, 'a hole, { x, y, d }'))),
     courtyard: maybe(object({ w: num, h: num }, 'a size, { w, h }')),
+    body: maybe(object({ w: num, h: num }, 'a size, { w, h }')),
   },
   "a footprint's data, as fromKicad gives it",
 );
 /**
  * A part from footprint data (fromKicad's, kept in a rule set): pads as given, pins named by pad name (GND pads
- * alike are joined in the part); data.labels ({ pin1: 'GND' }) and data.mpn name them. o: as part() (rotation,
+ * alike are joined in the part); data.labels ({ pin1: 'GND' }) and data.mpn name them. data.body ({ w, h }), where you
+ * add it, is held inside the board's edge. o: as part() (rotation,
  * layer, mpn, labels, sch). A plated pad's rect (oval copper, its hole's offset and slot) is kept; data from before
  * the slot moved into rect (slot beside it, no offset) is read the same.
  */
@@ -178,7 +180,7 @@ export function footprint(name, data, x, y, o = {}) {
     name,
     x,
     y,
-    { courtyard: data.courtyard, mpn: data.mpn, labels: data.labels, ...o },
+    { courtyard: data.courtyard, body: data.body, mpn: data.mpn, labels: data.labels, ...o },
     { pads, ...(data.holes?.length ? { holes: data.holes.map((h) => hole(h.x, h.y, h.d)) } : {}) },
   );
 }

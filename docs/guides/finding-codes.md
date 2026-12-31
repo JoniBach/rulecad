@@ -848,6 +848,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pcb.circuit.shorted` | fail | Nets the source keeps apart are joined on the board: a short. | Find the copper that joins them (a track, a pour or a via) and move or cut it. |
 | `pcb.circuit.split` | fail | A net is in two or more pieces on the board: a connection is missing. | Route the missing connection, or reach the plane the net should be on. |
 | `pcb.drc` | pass, fail | tscircuit's design-rule check: traces, clearances, holes and the board's edge. | Fix the errors the finding lists: move the parts or tracks they name. |
+| `pcb.drc.body` | info | A part's courtyard reaches past the board's edge and its pads and holes don't. That is no fault by itself, but its body was not judged: none is given, or the board has an outline, where bodies are not held to the edge. | Nothing to do for an edge connector. For another part, see how far it passes, and give its body ({ w, h }) or look at the maker's drawing. |
 | `pcb.drc.unread` | fail | tscircuit's design-rule check could not read the board, so it was not checked. | Read the error it gives; it usually names a part or a footprint that is drawn wrong. |
 | `pcb.drill` | pass, fail | The smallest hole on the board against the fab's least drill. | Make the hole at least the least drill the finding names. |
 | `pcb.drill.unplated` | fail | An unplated hole under the fab's least for unplated holes. | Make the unplated hole larger, to the figure the finding names. |
