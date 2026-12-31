@@ -68,6 +68,8 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
  * @property {Vec3} [up] the direction local z leans towards (global +Z, or +X for an element along Z)
  * @property {{ a?: EndJoin, b?: EndJoin }} [ends] how each end is joined to its node ('rigid' if left out)
  * @property {string | number} [of] the member this is a piece of (set by `subdivide`, handed back in the results)
+ * @property {(string | number)[]} [cutFrom] the elements it was cut from, by name (set by `subdivide`): a spread load
+ *   that names one of them lies on every piece of it
  */
 /**
  * @typedef {boolean | number | 'fixed' | 'free'} Hold one freedom of a support: held (true), free, or a spring to
@@ -82,6 +84,7 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
  *   {{ node: string | number, force?: Vec3, moment?: Vec3 } |
  *   { element: string | number, spread: Vec3, axes?: 'global' | 'local' }} FrameLoad a force (N) and moment (N·mm) at a
  *   node, in global axes; or a load spread evenly along an element, N per mm of its length, in global axes or its own
+ *   (an element `subdivide` cut may still be named: the load lies on all its pieces)
  */
 /**
  * @typedef {object} FrameModel
@@ -140,7 +143,7 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
 
 const FREEDOMS = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
 const MODEL_KEYS = ['nodes', 'elements', 'sections', 'materials', 'supports', 'loads', 'gravity', 'masses', 'loose'];
-const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of'];
+const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of', 'cutFrom'];
 const NODE_LOAD_KEYS = ['node', 'force', 'moment'],
   SPREAD_LOAD_KEYS = ['element', 'spread', 'axes'];
 const FRAME_OPTIONS = ['shear'];
@@ -684,7 +687,8 @@ function read(model, { shear = true } = {}) {
         ))
       : v;
   const N = ids.length,
-    elementIds = new Map();
+    elementIds = new Map(),
+    piecesOf = new Map(); // (an element subdivide cut, by its name: its pieces' places in the list)
   const els = elements.map((e, i) => {
     const id = e?.id ?? i,
       whose = `element ${said(id)}`;
@@ -700,6 +704,15 @@ function read(model, { shear = true } = {}) {
         got: id,
       });
     elementIds.set(String(id), i);
+    if (e.cutFrom !== undefined && !Array.isArray(e.cutFrom))
+      refuse('input', `${whose}'s cutFrom is ${said(e.cutFrom)}: a list of the elements it was cut from, by name`, {
+        field: `elements[${i}].cutFrom`,
+        got: e.cutFrom,
+      });
+    for (const from of e.cutFrom ?? []) {
+      if (!piecesOf.has(String(from))) piecesOf.set(String(from), []);
+      piecesOf.get(String(from)).push(i);
+    }
     const a = nodeOf(e.a, whose),
       b = nodeOf(e.b, whose),
       pa = at[a],
@@ -946,12 +959,14 @@ function read(model, { shear = true } = {}) {
       { field: 'supports', got: model.supports },
     );
   const span = Math.max(...[0, 1, 2].map((c) => Math.max(...at.map((p) => p[c])) - Math.min(...at.map((p) => p[c]))));
-  return { ids, at, index, N, els, elementIds, held, ground, supported, nodeOf, span };
+  // the elements a name stands for: the one of that name, or every piece of the one that was cut
+  const elementsOf = (id) => (elementIds.has(id) ? [elementIds.get(id)] : piecesOf.get(id));
+  return { ids, at, index, N, els, elementsOf, held, ground, supported, nodeOf, span };
 }
 
 // The loads of one case: forces on every freedom, and each element's spread load in its own axes
 function loadCase(f, { loads = [], gravity, masses = {} }) {
-  const { N, els, elementIds, nodeOf } = f,
+  const { N, els, elementsOf, nodeOf } = f,
     nodal = new Float64Array(6 * N),
     spread = new Float64Array(3 * els.length),
     lumped = new Float64Array(N);
@@ -1014,8 +1029,8 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
           got: l,
         });
     } else if (l && l.element !== undefined) {
-      const e =
-        elementIds.get(String(l.element)) ??
+      const named =
+        elementsOf(String(l.element)) ??
         refuse('load', `load ${i + 1} names element ${said(l.element)}, which is not in elements`, {
           field: `loads[${i}].element`,
           got: l.element,
@@ -1030,8 +1045,10 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
           field: `loads[${i}].axes`,
           got: l.axes,
         });
-      const w = l.axes === 'local' ? l.spread : toLocal3(els[e].R, l.spread);
-      for (let c = 0; c < 3; c++) spread[3 * e + c] += w[c];
+      for (const e of named) {
+        const w = l.axes === 'local' ? l.spread : toLocal3(els[e].R, l.spread);
+        for (let c = 0; c < 3; c++) spread[3 * e + c] += w[c];
+      }
     } else
       refuse('load', `load ${i + 1} is ${said(l)}: { node, force, moment } or { element, spread }`, {
         field: `loads[${i}]`,
@@ -2113,7 +2130,8 @@ export const modes = (model, o = {}) => {
  * The same frame with every element cut into `pieces` equal lengths, for buckling and modes: one element cannot bow
  * between its own ends, so a column's Euler load is 22% out with one element, 0.8% with two and 0.05% with four. New
  * nodes are named "<element>/<k>" (or added to the end of a list of nodes), new elements "<element>/<k>" with `of`
- * naming the element they came from; end joints stay at the member's own ends, and spread loads follow their pieces.
+ * naming the element they came from; end joints stay at the member's own ends, and spread loads follow their pieces:
+ * the model's own, and any given to a solve of it by the name of an element as it was before (`cutFrom`).
  * @param {FrameModel} model @param {number} [pieces] 4
  * @returns {FrameModel}
  */
@@ -2153,6 +2171,7 @@ export function subdivide(model, pieces = 4) {
       ...e,
       id: pieces === 1 ? id : `${id}/${k + 1}`,
       of: e.of ?? id,
+      ...(pieces === 1 ? {} : { cutFrom: [...(e.cutFrom ?? []), id] }),
       a: k ? mid[k - 1] : e.a,
       b: k < pieces - 1 ? mid[k] : e.b,
       ends: { a: k ? 'rigid' : (e.ends?.a ?? 'rigid'), b: k < pieces - 1 ? 'rigid' : (e.ends?.b ?? 'rigid') },

@@ -11,7 +11,7 @@ import * as checks from '@rulecad/frames/check';
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { joinStiffness } from '@rulecad/frames';
 import { load as loadFrames } from '@rulecad/frames';
-import { absClose, byCode } from '../../../test/assert.mjs';
+import { absClose, byCode, relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 const { checkFrame, structuralModel, worstOf, FRAME_CHECK } = checks;
@@ -1120,6 +1120,46 @@ test("every mix of the joints' loads is a sum of a few parts: each pose's weight
     for (const id of new Set([...Object.keys(want), ...Object.keys(got)]))
       absClose(got[id] ?? 0, want[id] ?? 0, 1e-9, `${c.label}: ${id}`);
   });
+});
+
+test('a panel laid on two rails that make no bay sags and buckles the frame as its weight put on them by hand', () => {
+  // The box with its two top side rails left out: x1 and x2 stand apart, and a 40 kg panel lies on them, 20 kg along
+  // each. By hand: the same frame with each rail's 20 kg as 38 loads, each on the middle of its own 10 mm
+  const { beams, joins } = box(),
+    apart = (x) => x !== 'y1' && x !== 'y2',
+    frame = {
+      beams: beams.filter((b) => apart(b.id)),
+      joins: joins.filter((j) => apart(j.beams[0])),
+      supports: ['z1', 'z2', 'z3', 'z4'].map((id) => ({ beam: id, z: 0, how: 'pinned' })),
+      points: ['x1', 'x2'].map((id) => ({ beam: id, z: 190, where: `the middle of ${id}` })),
+    },
+    lid = { id: 'lid', bay: ['x1', 'y2', 'x2', 'y1'], sheet: 'acrylic', thickness: 3, clips: 0, kg: 40 },
+    byHand = ['x1', 'x2'].flatMap((id) =>
+      Array.from({ length: 38 }, (_, i) => ({ kg: 20 / 38, beam: id, z: 10 * i + 5 })),
+    ),
+    laid = checkFrame({ ...frame, panels: [lid] }),
+    hand = checkFrame({ ...frame, loads: byHand }),
+    bare = checkFrame(frame);
+  assert.deepEqual(
+    laid.model.laid.map((p) => [p.id, p.beams]),
+    [['lid', ['x1', 'x2']]],
+  );
+  const sagOf = ({ results, model }, id) => -results[0].spring.displacements[model.nodeAt(model.beams.get(id), 190)][2];
+  for (const id of ['x1', 'x2']) {
+    relClose(sagOf(laid, id), sagOf(hand, id), 1e-3, `the sag of ${id}`);
+    assert.ok(sagOf(laid, id) > 20 * sagOf(bare, id), `${id} carries the panel`);
+  }
+  // the whole frame's own factor (frame.buckling's second finding): found, and that of the loads by hand
+  const factorOf = ({ findings }) =>
+    byCode(findings, 'frame.buckling').find((x) => x.values?.factor !== undefined)?.values.factor;
+  assert.ok(
+    factorOf(laid) > 0,
+    byCode(laid.findings, 'frame.buckling')
+      .map((x) => x.text)
+      .join('\n'),
+  );
+  relClose(factorOf(laid), factorOf(hand), 1e-3, "the frame's buckling factor");
+  assert.ok(factorOf(laid) < factorOf(bare) / 10, 'the panel is in it');
 });
 
 test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {

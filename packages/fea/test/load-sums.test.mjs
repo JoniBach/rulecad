@@ -418,3 +418,64 @@ test('a frame sized under its own loads, one spread along a beam, buckles as the
     'its factor',
   );
 });
+
+test('a load spread along an element still lies on it once subdivide has cut it, given to a solve by its first name', () => {
+  // A post fixed at its foot buckles under a weight spread along it at 7.8373 E I / L² (Greenhill), which no load at its
+  // top gives: here q L = 7.8373 × 70 000 × 13 333 / 2000² = 1829 N
+  const { section, material } = bar(20),
+    L = 2000,
+    want = 7.8373 * ((material.E * section.Iy) / L ** 2),
+    post = {
+      nodes: { a: [0, 0, 0], b: [0, 0, L] },
+      elements: [{ id: 'z1', a: 'a', b: 'b', section, material }],
+      supports: { a: 'fixed' },
+      gravity: [0, 0, 0],
+    },
+    // (each piece takes the mean of its own push, so the figure nears 1 as the pieces grow: 0.6% under in 8, 0.04% in 32.
+    // Its local x runs up it, so the same weight in its own axes)
+    named = [
+      { loads: [{ element: 'z1', spread: [0, 0, -want / L] }] },
+      { loads: [{ element: 'z1', spread: [-want / L, 0, 0], axes: 'local' }] },
+    ];
+  for (const { loads } of named)
+    for (const cut of [subdivide(post, 32), subdivide(subdivide(post, 4), 8)]) {
+      const f = frame(cut);
+      relClose(f.buckling({ loads }).factors[0], 1, 1e-3, "Greenhill's load");
+      relClose(f.combine({ all: { loads } }).soonest([{ all: 1 }]).factors[0], 1, 1e-3, 'as a part of a sum');
+      relClose(f.statics({ loads }).reactions.a[2], want, 1e-9, 'the whole load, and once');
+    }
+  // the frame's own load, which subdivide cuts with it, is the same one
+  const own = { ...post, ...named[0] };
+  relClose(
+    frame(subdivide(own, 4)).buckling().factors[0],
+    frame(subdivide(post, 4)).buckling(named[0]).factors[0],
+    1e-12,
+    "the frame's own load",
+  );
+  // a name no element has or had is refused as before, and so is a cutFrom that is no list
+  const refusal = (code, field) => (e) => e.code === code && e.field === field;
+  assert.throws(
+    () => frame(subdivide(post, 4)).statics({ loads: [{ element: 'z2', spread: [0, 0, -1] }] }),
+    refusal('fea.frame.load', 'loads[0].element'),
+  );
+  assert.throws(
+    () => frame({ ...post, elements: [{ ...post.elements[0], cutFrom: 'z1' }] }),
+    refusal('fea.frame.input', 'elements[0].cutFrom'),
+  );
+});
+
+test('a frame is sized on buckling under cases and parts that spread a load along an element', () => {
+  const { model } = loaded(2, 0),
+    spread = [{ element: 'x1a', spread: [0, 0, -0.5] }],
+    others = [{ node: 'n', force: [0, 0, -200] }],
+    o = { groups, choices, limits: { buckling: { factor: 2 } } },
+    asCase = sizing(model, { ...o, cases: [{ label: 'all', loads: [...spread, ...others] }] }),
+    asParts = sizing(model, {
+      ...o,
+      parts: { spread: { loads: spread }, others: { loads: others, gravity: model.gravity } },
+      cases: [{ label: 'all', sum: { spread: 1, others: 1 } }],
+    }),
+    factor = frame(subdivide({ ...asCase.model, loads: [...spread, ...others] }, 4)).buckling().factors[0];
+  relClose(asCase.checks[0].value, factor, 1e-9, 'its factor');
+  relClose(asParts.checks[0].value, factor, 1e-9, 'its factor, the loads in parts');
+});
