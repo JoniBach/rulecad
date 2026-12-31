@@ -600,6 +600,9 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
         role: src.role,
         ...carried(src, OBJECT_CARRIES),
         ...(it.have === true ? { have: true } : {}),
+        // (a printed fitting's or beam's item as this assembly has it, and what its numbers read: cad plates lays it by
+        // them, a repeat's copy and a part of an assembly inside another too, whose own items the outer one does not hold)
+        ...(src.role === 'part' && (it.fitting || it.beam) ? { writtenAs: { item: it, num } } : {}),
       }); // ("have" on the object: a repeat's copies and a component's parts keep it)
       items.push({
         ...it,

@@ -12,7 +12,7 @@ import { paths, wsRoot } from './workspace.mjs';
 import { CadError } from './errors.mjs';
 import { buildAssembly } from './assembly.mjs';
 import { shoppingList, flowText } from './list.mjs';
-import { platesOf, checkPlate } from './plates.mjs';
+import { platesOf, checkPlate, nameSaid } from './plates.mjs';
 import { cutListOf, writeBeamSheets } from './beams.mjs';
 import { writeJigs } from './jigs.mjs';
 import { frameBuild, frameStepPictures } from './framebuild.mjs';
@@ -118,7 +118,7 @@ async function plate3mf(ref, file) {
  * build from: no beams, nothing printed and nothing bought.
  * @param {object} s a built assembly @param {object[]} findings checkAssembly's
  * @param {{ pictures?: boolean, preview?: Function }} [o] pictures: draw the whole and each step (needs Chrome; preview is lib/preview.mjs's)
- * @returns {Promise<{ dir: string, files: string[], plates: object[], kept: object[], renamed: object[], off: object[], jigs: object | null, sheets: object[], steps: number, findings: object[] }>}
+ * @returns {Promise<{ dir: string, files: string[], plates: object[], kept: object[], renamed: object[], off: object[], left: object[], jigs: object | null, sheets: object[], steps: number, findings: object[] }>}
  */
 export async function writeKit(s, findings, { pictures = false, preview = null } = {}) {
   const ref = `${s.project}/${s.name}`,
@@ -144,11 +144,14 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   removeOutputFolder(dir);
 
   // What to print: the plates (cad plates' own, each written as its 3MF) and the beams' jigs
-  let pl = null;
+  let pl = null,
+    left = [];
   try {
     pl = await platesOf(s, { write: true });
+    left = pl.left;
   } catch (e) {
     if (e.code !== 'plates.empty') throw e;
+    left = e.left ?? [];
   }
   const plates = [];
   for (const p of pl?.plates ?? []) {
@@ -182,7 +185,14 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   const list = shoppingList(s),
     frame = s.joins?.length ? frameBuild(s) : null,
     order = !frame && isBuilt(s) ? withPreload(s, orderOf(s)) : null;
-  if (!cut && !plates.length && !list.bought.length && !list.fasteners.length && !list.unprinted?.length)
+  if (
+    !cut &&
+    !plates.length &&
+    !left.length &&
+    !list.bought.length &&
+    !list.fasteners.length &&
+    !list.unprinted?.length
+  )
     throw new CadError(
       'kit.empty',
       `${ref} has nothing to build a kit from: no beams, nothing printed and nothing bought`,
@@ -388,16 +398,16 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     );
 
   // what to print
-  if (plates.length || jigs?.jigs.length) {
+  if (plates.length || left.length || jigs?.jigs.length) {
     out.push('## What to print', '');
-    if (plates.length) {
+    if (plates.length)
       out.push(
         ...table(
           ['Plate', 'Material', 'Parts', 'Grams', 'Minutes', 'Prints'],
           plates.map((p) => [
             p.file,
             p.material.toUpperCase(),
-            p.parts.map((x) => x.id).join(', '),
+            p.parts.map(nameSaid).join(', '),
             mm(p.grams),
             p.minutes,
             p.issues.length ? p.issues.join('; ') : 'clean',
@@ -405,9 +415,15 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
         ),
         '',
       );
-      // (a part a person took off a plate by hand is in no file of the kit: said, or it is missed as the thing is built)
+    if (plates.length || left.length) {
+      // (a part on no plate is in no file of the kit: said, or it is missed as the thing is built)
       for (const x of pl?.off ?? [])
-        out.push(`${x.part} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`, '');
+        out.push(
+          `${nameSaid({ ...x, id: x.part })} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`,
+          '',
+        );
+      for (const x of left)
+        out.push(`${x.part}${x.count > 1 ? ` (${x.count} of them)` : ''} is on no plate of this kit: ${x.why}.`, '');
       const companions = list.printed.filter((x) => x.with);
       if (companions.length)
         out.push(
@@ -518,7 +534,8 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     for (const st of frame.steps) {
       out.push(`${st.n}. ${local(st.text)}`);
       for (const l of st.lines ?? []) out.push(`   - ${local(l)}`);
-      for (const c of pads.filter((x) => st.items?.includes(x.of)))
+      // (a pad of an assembly inside this one goes on with that assembly's item)
+      for (const c of pads.filter((x) => st.items?.some((i) => x.of === i || x.of.startsWith(`${i}.`))))
         out.push(`   - Then screw ${c.id} (printed beside it) into ${c.of} by hand, as far as levels the frame`);
       if (pics.has(st.n)) out.push('', `   ![Step ${st.n}](${pics.get(st.n)})`, '');
     }
@@ -575,6 +592,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     kept: pl?.kept ?? [],
     renamed: pl?.renamed ?? [],
     off: pl?.off ?? [],
+    left,
     jigs: jigs
       ? {
           count: jigs.jigs.length,
