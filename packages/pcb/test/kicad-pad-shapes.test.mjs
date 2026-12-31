@@ -638,7 +638,7 @@ test('a contact is joined to the one behind it clear of the corners of a square 
   for (const [what, x, y, pad] of [
     ['square', 1.6, -3.6, { hole: 1, outer: 3, rect: { w: 3, h: 3 } }],
     ['turned 45 degrees', 1, -3.3, { hole: 1, rect: { w: 4, h: 2, turn: 45 } }],
-    ['long', 1.4, -4, { hole: 0.8, outer: 4, rect: { w: 1.2, h: 4, slot: [0.8, 3.6] } }],
+    ['long', 1.4, -4, { hole: 0.8, outer: 4, rect: { w: 1.4, h: 4, slot: [0.8, 3.4] } }],
   ]) {
     const J1 = footprint('J1', { pads: ['F', 'B'].map((pin) => ({ pin, smd: true, x: 0, y: 0, w: 1, h: 4, paste: false, other_side: pin === 'B' })) }, 0, -7.6), // prettier-ignore
       H1 = footprint('H1', { pads: [{ pin: '1', x: 0, y: 0, ...pad }] }, x, y),
