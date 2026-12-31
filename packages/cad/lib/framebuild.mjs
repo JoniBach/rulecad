@@ -232,28 +232,58 @@ function buildInside(s) {
 export const insideSaid = (g) => `${list(g.items)} (${g.assembly})`;
 
 /**
- * An assembly's steps with each frame inside named at the step its item goes on in, as built by itself before it.
- * @param {object} r orderOf's or frameBuild's @param {object[]} inside buildsInside's
- * @param {(g: object) => string} where where its steps are, said after a colon
+ * The frames directly inside an assembly: those with no other frame round them there. One further in goes on in the
+ * build of the frame it is in, and is said there. @param {object[]} inside buildsInside's, of the whole
+ * @param {string} [at] the way to the assembly, with its dot (`cell.`): the whole itself where left out
+ * @returns {{ g: object, items: string[] }[]} g: one of inside; items: those of its items directly in there, named from there
+ */
+export function directlyInside(inside, at = '') {
+  const ways = inside.flatMap((g) => g.items);
+  return inside
+    .map((g) => ({
+      g,
+      items: g.items
+        .filter((id) => id.startsWith(at) && !ways.some((w) => w.startsWith(at) && id.startsWith(`${w}.`)))
+        .map((id) => id.slice(at.length)),
+    }))
+    .filter((x) => x.items.length);
+}
+
+/**
+ * An assembly's steps with each frame directly inside it named at the step its item goes on in, as built by itself
+ * before it. @param {object} r orderOf's or frameBuild's @param {object[]} inside buildsInside's, of the whole
+ * @param {(g: object) => string} where where its steps are, said after a colon @param {string} [at] directlyInside's
  * @returns {object} r, its steps copied: said in load (orderOf's) or first in lines (frameBuild's, which has torques)
  */
-export function withInside(r, inside, where) {
-  if (!inside.length || !r?.steps?.length) return r;
-  const steps = r.steps.map((st) => ({ ...st }));
-  for (const g of inside) {
-    const at = new Map();
-    for (const id of g.items) {
+export function withInside(r, inside, where, at = '') {
+  const near = directlyInside(inside, at);
+  if (!near.length || !r?.steps?.length) return r;
+  const steps = r.steps.map((st) => ({ ...st })),
+    said = new Map();
+  for (const { g, items } of near) {
+    const by = new Map();
+    for (const id of items) {
       const st = steps.find((x) => x.items?.includes(id.split('.')[0]));
-      if (st) at.set(st, [...(at.get(st) ?? []), id]);
+      if (st) by.set(st, [...(by.get(st) ?? []), id]);
     }
-    for (const [st, items] of at) {
-      const text = `build ${insideSaid({ ...g, items })} by ${items.length > 1 ? 'themselves' : 'itself'}, from bars to a square frame: ${where(g)}`;
-      if (r.torques) st.lines = [`First, ${text}`, ...(st.lines ?? [])];
-      else st.load = [text, ...(st.load ?? [])];
+    for (const [st, ids] of by) {
+      const text = `build ${insideSaid({ ...g, items: ids })} by ${ids.length > 1 ? 'themselves' : 'itself'}, from bars to a square frame: ${where(g)}`;
+      said.set(st, [...(said.get(st) ?? []), text]);
     }
+  }
+  for (const [st, texts] of said) {
+    if (r.torques) st.lines = [...texts.map((t) => `First, ${t}`), ...(st.lines ?? [])];
+    else st.load = [...texts, ...(st.load ?? [])];
   }
   return { ...r, steps };
 }
+
+/**
+ * The frames inside an assembly, the build of each with the frames directly inside it named in the same way.
+ * @param {object[]} inside buildsInside's @param {(g: object) => string} where withInside's @returns {object[]} inside, copied
+ */
+export const toldInside = (inside, where) =>
+  inside.map((g) => ({ ...g, build: withInside(g.build, inside, where, `${g.items[0]}.`) }));
 
 /**
  * Where each item goes on in a frame's build: its step's number, as cad order prints it. @param {object} b frameBuild's
@@ -389,10 +419,19 @@ function buildFrame(s, within = null) {
     };
     // cut and drill
     const c = cutListOf(within?.s ?? s),
-      marks = c && within ? marksInside(c.marks, within.id) : c?.marks,
+      marks = within ? marksInside(c?.marks ?? [], within.id) : (c?.marks ?? []),
       whole = within?.s ?? s,
       wholeRef = `${whole.project}/${whole.name}`;
-    if (c) {
+    // (none where every beam of this frame is printed, though the whole may have others to cut)
+    if (marks.length) {
+      // the one cut list has the beams of the frames inside too, and those frames are built first
+      const done = framesInside(s).filter((x) => marks.some((m) => m.items.some((id) => id.startsWith(`${x.id}.`)))),
+        already = (what) =>
+          within || !done.length
+            ? []
+            : [
+                `the beams of ${list(done.map((x) => x.id))} are among these: each is ${what} once, so leave out those ${what} already to build ${done.length > 1 ? 'those frames' : 'that frame'}`,
+              ];
       step({
         kind: 'cut',
         text:
@@ -404,23 +443,29 @@ function buildFrame(s, within = null) {
           ? [
               `the bars to buy and the cuts on each are in ${wholeRef}'s cut list (cad list ${wholeRef}), where each beam is named by the way to it: ${marks[0].items[0]} here is ${within.id}.${marks[0].items[0]} there`,
             ]
-          : c.stock.flatMap((st) => [
-              `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mm(x.length)} mm`).join(', ')}`,
-              ...st.bars.map(
-                (b, i) =>
-                  `bar ${i + 1}, ${mm(b.length)} mm: ${b.cuts.map((q) => `${q.mark} ${mm(q.length)} (${q.item})`).join(', ')}; offcut ${mm(b.offcut)}`,
-              ),
-            ]),
+          : [
+              ...already('cut'),
+              ...c.stock.flatMap((st) => [
+                `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mm(x.length)} mm`).join(', ')}`,
+                ...st.bars.map(
+                  (b, i) =>
+                    `bar ${i + 1}, ${mm(b.length)} mm: ${b.cuts.map((q) => `${q.mark} ${mm(q.length)} (${q.item})`).join(', ')}; offcut ${mm(b.offcut)}`,
+                ),
+              ]),
+            ],
       });
       const work = marks.filter((m) => m.ops.length);
       if (work.length)
         step({
           kind: 'drill',
           text: `Drill and tap each mark as its sheet shows, and write the item on each beam`,
-          lines: work.map(
-            (m) =>
-              `${m.mark} (${m.items.join(', ')}): ${m.ops.join('; ')}: ${['exports', whole.project, path.basename(sheetFile(whole, m.mark))].join('/')}`,
-          ),
+          lines: [
+            ...already('drilled and tapped'),
+            ...work.map(
+              (m) =>
+                `${m.mark} (${m.items.join(', ')}): ${m.ops.join('; ')}: ${['exports', whole.project, path.basename(sheetFile(whole, m.mark))].join('/')}`,
+            ),
+          ],
         });
     }
     // a beam going on: the joins it makes with what is there, each of its screws

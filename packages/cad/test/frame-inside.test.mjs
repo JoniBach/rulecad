@@ -13,17 +13,31 @@ const profile = '2020-misumi-hfs5';
 const beam = (id, from, to) => ({ id, beam: { profile }, from, to });
 const assembly = (ws, name, a) =>
   write(ws, `projects/frame/assemblies/${name}.json`, { title: name, kind: 'fit', ...a });
-// a box of four posts and eight rails: seven jigs, two of them squaring corners
-const box = { frame: { kind: 'box', inside: [200, 160, 250], profile, join: 'blind' }, items: [] };
-// one on levelling feet that passes its own checks, so that it has a kit of its own: the weight on it holds it down
-const standing = {
-  frame: { kind: 'box', inside: [300, 300, 350], profile, join: 'blind', feet: 'levelling' },
-  loads: ['x3', 'x4'].map((id) => ({ mass: 2.5, at: `${id}.top@50%`, note: 'Half of what the box carries' })),
-  items: [],
-};
+const foot = { id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' };
+// a bay: two posts, held at their feet, and two rails between them, as a side built flat, with one squaring corner
+const bay = (height, ...more) => ({
+  frame: { supports: { 'p1.a': 'fixed', 'p2.a': 'fixed' } },
+  items: [
+    beam('p1', [-10, 0, 0], [-10, 0, height]),
+    beam('p2', [210, 0, 0], [210, 0, height]),
+    beam('x1', [0, 0, 60], [200, 0, 60]),
+    beam('x2', [0, 0, height - 30], [200, 0, height - 30]),
+    ...more,
+  ],
+  joins: [60, height - 30].flatMap((z, i) => [
+    { kind: 'blind', a: `x${i + 1}.a`, b: `p1.back@${z}` },
+    { kind: 'blind', a: `x${i + 1}.b`, b: `p2.front@${z}` },
+  ]),
+});
+// a post, held at its foot, and an arm on it by one screw
+const tee = (...more) => ({
+  frame: { supports: { 'p1.a': 'fixed' } },
+  items: [beam('p1', [0, 0, 0], [0, 0, 300]), beam('y1', [0, 10, 150], [0, 210, 150]), ...more],
+  joins: [{ kind: 'blind', a: 'y1.a', b: 'p1.top@150' }],
+});
 const project = (ws) => {
   write(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
-  assembly(ws, 'box', box);
+  assembly(ws, 'box', bay(250));
 };
 const readme = (ws, name) => fs.readFileSync(path.join(ws, `exports/frame/${name}-kit/README.md`), 'utf8');
 // What stands under a heading of a README, whatever its level, to the next heading
@@ -37,6 +51,17 @@ const under = (text, heading) => {
     .join('\n')
     .trim();
 };
+// What a script of the library's own gives, run in the workspace
+const run = (ws, what, code) =>
+  JSON.parse(
+    runNode(what, ['--input-type=module', '-e', code], {
+      cwd: ws,
+      env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+    })
+      .trim()
+      .split('\n')
+      .at(-1),
+  );
 const jigsOf = (cad, name) => cad.json('beams', `frame/${name}`, '--jigs', '--json');
 const names = (r) => r.jigs.map((x) => x.name).sort();
 
@@ -44,7 +69,7 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
   const { ws, cad, done } = workspace();
   try {
     project(ws);
-    assembly(ws, 'box', standing);
+    assembly(ws, 'box', bay(250, foot));
     assembly(ws, 'outer', { items: [{ id: 'inner', assembly: 'box' }] });
     const own = cad.json('kit', 'frame/box', '--json'),
       kit = cad.json('kit', 'frame/outer', '--json'),
@@ -54,7 +79,7 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
     assert.equal(kit.jigs.count, own.jigs.count);
     const printed = (text) => [...under(text, 'Jigs').matchAll(/^\| ([a-z][\w.-]+) \|/gm)].map((m) => m[1]);
     assert.equal(printed(alone).length, own.jigs.count);
-    assert.equal(printed(alone).filter((x) => x.startsWith('square-corner')).length, 2);
+    assert.equal(printed(alone).filter((x) => x.startsWith('square-corner')).length, 1);
     assert.deepEqual(printed(held), printed(alone));
     assert.equal(own.frames, undefined);
     assert.deepEqual(kit.frames, [{ items: ['inner'], assembly: 'frame/box', steps: own.steps }]);
@@ -67,7 +92,7 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
     const steps = (text, heading) => under(text, heading).replace(/^[^]*?\n2\. /, '2. ');
     assert.equal(steps(held, 'Steps'), steps(alone, 'Build').replace(/^From bars[^]*?2\. /, '2. '));
     assert.match(under(held, 'Steps'), /^1\. Cut the beams, with the rest of frame\/outer's: 1 × A at /);
-    assert.match(under(held, 'Steps'), /Then screw foot-z1-pad/);
+    assert.match(under(held, 'Steps'), /Then screw foot-pad/);
     // the step the box goes on in names its own build, and the checks say what they do not cover and what does
     assert.match(
       under(held, 'Build'),
@@ -96,16 +121,16 @@ test('two frames alike in one kit, one of them turned, share the jigs and one bu
     const kit = cad.json('kit', 'frame/two', '--json'),
       jigs = jigsOf(cad, 'two'),
       text = readme(ws, 'two');
-    // (the rail is as long as the box's front rails: no jig of its own)
+    // (the rail is as long as the box's: no jig of its own)
     assert.deepEqual(names(jigs), names(jigsOf(cad, 'box')));
     assert.deepEqual(jigs.findings, []);
     // each corner says the join of each box it is for, with the marks those beams have in this kit's cut list
     const mark = new Map(kit.sheets.flatMap((x) => x.items.map((id) => [id, x.mark])));
     const uses = jigs.jigs.filter((x) => x.kind === 'square-corner').flatMap((x) => x.for);
-    assert.equal(uses.length, 32);
+    assert.equal(uses.length, 8);
     for (const id of ['left', 'right']) {
       const its = uses.filter((w) => w.frame === id);
-      assert.equal(its.length, 16, id);
+      assert.equal(its.length, 4, id);
       assert.ok(its.every((w) => w.text.startsWith(`${id}: `) && w.items.every((x) => x.startsWith(`${id}.`))));
     }
     for (const w of uses)
@@ -119,16 +144,16 @@ test('two frames alike in one kit, one of them turned, share the jigs and one bu
       [[['left', 'right'], 'frame/box']],
     );
     assert.equal(text.match(/^## Build left and right \(frame\/box\)$/gm).length, 1);
-    assert.match(text, /^Build 2 of these, .*`z\d` is `left\.z\d` or `right\.z\d`/m);
+    assert.match(text, /^Build 2 of these, .*`p\d` is `left\.p\d` or `right\.p\d`/m);
     assert.match(
       under(text, 'Steps'),
-      /^1\. Cut the beams, .*, 1 × D at [\d.]+ mm, 4 × \w at 200 mm, 4 × \w at 160 mm \(kerf/,
+      /^1\. Cut the beams, .*: 1 × A at 250 mm, 1 × B at 250 mm, 2 × C at 200 mm \(kerf/,
     );
     for (const id of ['left', 'right'])
       assert.match(under(text, 'Build'), new RegExp(`First, build ${id} \\(frame/box\\) by itself`));
     // each upright's mark is the one its sheet has
-    const marks = [...under(text, 'Where the uprights stand').matchAll(/^\| (z\d) .* (\w) \|$/gm)];
-    assert.equal(marks.length, 4);
+    const marks = [...under(text, 'Where the uprights stand').matchAll(/^\| (p\d) .* (\w) \|$/gm)];
+    assert.equal(marks.length, 2);
     for (const [, id, m] of marks) assert.equal(m, mark.get(`right.${id}`), id);
   } finally {
     done();
@@ -140,15 +165,7 @@ test('a frame two assemblies deep, turned, beside a frame of the outer one: cad 
   try {
     project(ws);
     assembly(ws, 'cell', { items: [{ id: 'box', assembly: 'box', at: [0, 0, 100] }] });
-    assembly(ws, 'deep', {
-      frame: { supports: { 'p1.a': 'fixed' } },
-      items: [
-        beam('p1', [0, 0, 0], [0, 0, 300]),
-        beam('y1', [0, 10, 150], [0, 210, 150]),
-        { id: 'cell', assembly: 'cell', at: [700, 0, 0], rotate: [0, 0, 90] },
-      ],
-      joins: [{ kind: 'blind', a: 'y1.a', b: 'p1.top@150' }],
-    });
+    assembly(ws, 'deep', tee({ id: 'cell', assembly: 'cell', at: [700, 0, 0], rotate: [0, 0, 90] }));
     const r = cad.json('order', 'frame/deep', '--json');
     assert.deepEqual(
       r.frames.map((x) => [x.items, x.assembly, x.stuck]),
@@ -164,29 +181,20 @@ test('a frame two assemblies deep, turned, beside a frame of the outer one: cad 
       outer = text.indexOf('frame/deep: from bars to a square frame');
     assert.ok(inner >= 0 && outer > inner, 'the frame inside is built first');
     assert.match(text, /First, build cell\.box .*: its steps are above/);
-    const out = JSON.parse(
-      runNode(
-        'the frame inside',
-        [
-          '--input-type=module',
-          '-e',
-          `
-          const { buildAssembly } = await import(${lib('assembly.mjs')});
-          const { buildData } = await import(${lib('buildpage.mjs')});
-          const { jigsOf } = await import(${lib('jigs.mjs')});
-          const corners = (s) => jigsOf(s).jigs.filter((x) => x.kind === 'square-corner').flatMap((x) => x.for);
-          const s = await buildAssembly('frame/deep'), page = (await buildData(s)).build;
-          console.log(JSON.stringify({
-            deep: corners(s), box: corners(await buildAssembly('frame/box')),
-            page: page.frame.steps.filter((st) => st.items?.includes('cell')).map((st) => st.lines),
-          }));
-        `,
-        ],
-        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
-      )
-        .trim()
-        .split('\n')
-        .at(-1),
+    const out = run(
+      ws,
+      'the frame inside',
+      `
+        const { buildAssembly } = await import(${lib('assembly.mjs')});
+        const { buildData } = await import(${lib('buildpage.mjs')});
+        const { jigsOf } = await import(${lib('jigs.mjs')});
+        const corners = (s) => jigsOf(s).jigs.filter((x) => x.kind === 'square-corner').flatMap((x) => x.for);
+        const s = await buildAssembly('frame/deep'), page = (await buildData(s)).build;
+        console.log(JSON.stringify({
+          deep: corners(s), box: corners(await buildAssembly('frame/box')),
+          page: page.frame.steps.filter((st) => st.items?.includes('cell')).map((st) => st.lines),
+        }));
+      `,
     );
     assert.match(out.page[0][0], /^First, build cell\.box .*: cad order frame\/deep gives the steps$/);
     // each corner lies where it does on the box alone, taken up 100 mm, turned a quarter about z and moved 700 mm along x
@@ -206,25 +214,227 @@ test('a frame two assemblies deep, turned, beside a frame of the outer one: cad 
   }
 });
 
-test("a kit of a frame inside a frame: a levelling foot's pad is said once, as the one inside is built, and so is that its values are set from outside", () => {
+test('a frame in a frame in a frame reads in the order it is built: each names the one directly inside it, its pad and its screws once', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws);
+    assembly(ws, 'leg', tee(foot));
+    assembly(ws, 'middle', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0] }));
+    assembly(ws, 'whole', tee({ id: 'mid', assembly: 'middle', at: [0, 600, 0] }));
+    cad('kit', 'frame/whole');
+    const text = readme(ws, 'whole');
+    assert.deepEqual(text.match(/^## Build.*$/gm), [
+      '## Build mid.leg (frame/leg)',
+      '## Build mid (frame/middle)',
+      '## Build',
+    ]);
+    // each says whose build it goes on in, and that one the step it does in, by the name it has there
+    assert.deepEqual(text.match(/on whole in the build of .*?, further down/g), [
+      'on whole in the build of mid (frame/middle), further down',
+      'on whole in the build of `frame/whole`, further down',
+    ]);
+    assert.deepEqual(text.match(/First, build .*$/gm), [
+      'First, build leg (frame/leg) by itself, from bars to a square frame: under "Build mid.leg (frame/leg)"',
+      'First, build mid (frame/middle) by itself, from bars to a square frame: under "Build mid (frame/middle)"',
+    ]);
+    assert.deepEqual(text.match(/Then screw \S+/g), ['Then screw foot-pad']);
+    assert.equal(text.match(/blind join of y1\.a .*1 × M5x12 button/g).length, 3);
+    // the last build's cut list and sheets have the beams of the frames built before it: said, as they are cut by then
+    const last = text.slice(text.search(/^## Build$/m));
+    assert.match(
+      last,
+      /^1\. Cut the beams: 3 × A .*\n {3}- the beams of mid\.leg and mid are among these: each is cut once/m,
+    );
+    assert.match(
+      last,
+      /^2\. Drill .*\n {3}- the beams of mid\.leg and mid are among these: each is drilled and tapped once/m,
+    );
+    assert.equal(text.match(/are among these/g).length, 2);
+    // cad order says the same, in the same order
+    const r = cad.json('order', 'frame/whole', '--json'),
+      first = (b) =>
+        b.steps.flatMap((st) => (st.lines ?? []).filter((l) => /^First/.test(l)).map((l) => l.split(' by ')[0]));
+    assert.deepEqual([...r.frames, r.frame].map(first), [
+      [],
+      ['First, build leg (frame/leg)'],
+      ['First, build mid (frame/middle)'],
+    ]);
+  } finally {
+    done();
+  }
+});
+
+test('the steps of every build name each screw of the shopping list once, and a kind of join its own screws alone', () => {
+  const { ws, done } = workspace();
+  try {
+    project(ws);
+    assembly(ws, 'tall', bay(300));
+    assembly(ws, 'tee', tee());
+    assembly(ws, 'middle', tee({ id: 'leg', assembly: 'tee', at: [400, 0, 0] }));
+    const two = [
+      { id: 'a', assembly: 'box' },
+      { id: 'b', assembly: 'tall', at: [800, 0, 0] },
+      { id: 'c', assembly: 'box', at: [0, 900, 0], rotate: [20, 30, 40] },
+    ];
+    // a splice's plate takes two screws at each end, and a loose tee inside has a screw of its own
+    const splice = {
+      frame: { supports: { 'x1.a': 'fixed' } },
+      items: [
+        beam('x1', [0, 0, 0], [300, 0, 0]),
+        beam('x2', [300, 0, 0], [600, 0, 0]),
+        { id: 't', assembly: 'tee', at: [0, 500, 0] },
+      ],
+      joins: [{ kind: 'splice', a: 'x2.a', b: 'x1.b', fitting: 'printed' }],
+    };
+    const all = {
+      three: { items: two },
+      framed: tee(...two),
+      deep: tee({ id: 'mid', assembly: 'middle', at: [0, 600, 0] }),
+      splice,
+      held: { items: [{ id: 's', assembly: 'splice' }] },
+    };
+    for (const [name, a] of Object.entries(all)) assembly(ws, name, a);
+    const got = run(
+      ws,
+      'the screws',
+      `
+        const { buildAssembly } = await import(${lib('assembly.mjs')});
+        const { shoppingList } = await import(${lib('list.mjs')});
+        const { orderOf } = await import(${lib('order.mjs')});
+        const { frameBuild, buildsInside } = await import(${lib('framebuild.mjs')});
+        const out = {};
+        for (const name of ${JSON.stringify(Object.keys(all))}) {
+          const s = await buildAssembly('frame/' + name), told = {};
+          const tell = (text, n) => {
+            for (const [, k, what] of text.matchAll(/\\((\\d+) × ([^)]+)\\)/g)) told[what] = (told[what] ?? 0) + n * k;
+          };
+          const steps = (b, n) => b.steps.forEach((st) => (st.lines ?? []).forEach((l) => tell(l, n)));
+          for (const g of buildsInside(s)) steps(g.build, g.items.length);
+          if (s.joins?.length) steps(frameBuild(s), 1);
+          else for (const st of orderOf(s).steps) tell(st.text, 1);
+          out[name] = {
+            told, list: Object.fromEntries(shoppingList(s).fasteners.map((f) => [f.fastener, f.qty])),
+            torques: s.joins?.length ? frameBuild(s).torques.map((t) => [t.kind, t.fasteners, t.key]) : null,
+          };
+        }
+        console.log(JSON.stringify(out));
+      `,
+    );
+    for (const [name, x] of Object.entries(got)) assert.deepEqual(x.told, x.list, name);
+    assert.deepEqual(
+      Object.values(got).map((x) => x.list['M5x12 button']),
+      [12, 13, 3, 1, 1],
+    );
+    assert.deepEqual(got.splice.torques, [['splice', ['M5x12 cap'], '4 mm hex key']]);
+  } finally {
+    done();
+  }
+});
+
+test('a frame of printed beams inside another assembly has its order, its kit and its place on the build page, alone and beside a bought beam', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws);
+    const printed = (x, p, more = true) => ({ ...x, beam: { profile: p, printed: more } });
+    assembly(ws, 'made', {
+      frame: { supports: { 'p1.a': 'fixed' } },
+      items: [
+        printed(beam('p1', [10, 10, 0], [10, 10, 200]), profile, { pose: 'standing' }),
+        printed(beam('x1', [20, 10, 60], [160, 10, 60]), '2020-printed'),
+      ],
+      joins: [{ kind: 'bracket', a: 'x1.a', b: 'p1.back@60', fitting: 'printed', nut: 'drop-in' }],
+    });
+    const inner = { id: 'inner', assembly: 'made' };
+    assembly(ws, 'alone', { items: [inner] });
+    assembly(ws, 'beside', { items: [inner, beam('rail', [0, 400, 0], [200, 400, 0])] });
+    const own = cad.json('order', 'frame/made', '--json').frame.steps;
+    for (const name of ['alone', 'beside']) {
+      // nothing of it is cut or drilled, so its steps are those it has by itself
+      assert.deepEqual(cad.json('order', `frame/${name}`, '--json').frames[0].steps, own, name);
+      assert.deepEqual(cad.json('kit', `frame/${name}`, '--json').frames, [
+        { items: ['inner'], assembly: 'frame/made', steps: own.length },
+      ]);
+      const text = readme(ws, name);
+      assert.match(under(text, 'Build inner (frame/made)'), /`(p1|x1)` is `inner\.\1` in the lists above/);
+      assert.match(under(text, 'Steps'), /^1\. p1 first\n2\. x1 goes on, joined to p1\n/);
+    }
+    const page = run(
+      ws,
+      'the build page',
+      `
+        const { buildAssembly } = await import(${lib('assembly.mjs')});
+        const { buildData } = await import(${lib('buildpage.mjs')});
+        console.log(JSON.stringify((await buildData(await buildAssembly('frame/beside'))).build.order));
+      `,
+    );
+    assert.equal(page.error, undefined);
+    assert.match(page.steps[0].load[0], /^build inner \(frame\/made\) by itself/);
+  } finally {
+    done();
+  }
+});
+
+test('a kit says its assembly sets values in a frame inside only where a layout gives them, not where one only places it', () => {
   const { ws, cad, done } = workspace();
   try {
     project(ws);
     const w = { value: 20, unit: 'mm', rule: 'Width', tweak: { min: 1, max: 100 } };
     object(ws, 'frame/block', { variables: { w, d: w, h: w } }, BOX);
-    const tee = (...more) => ({
-      frame: { supports: { 'p1.a': 'fixed' } },
-      items: [beam('p1', [0, 0, 0], [0, 0, 300]), beam('y1', [0, 10, 150], [0, 210, 150]), ...more],
-      joins: [{ kind: 'blind', a: 'y1.a', b: 'p1.top@150' }],
-    });
-    const foot = { id: 'foot', fitting: { kind: 'levelling-foot', profile }, at: 'p1.a' };
-    assembly(ws, 'leg', tee(foot, { id: 'block', object: 'block', at: [0, 0, 300] }));
-    assembly(ws, 'pair', tee({ id: 'leg', assembly: 'leg', at: [400, 0, 0], set: { block: { w: 16 } } }));
-    cad('kit', 'frame/pair');
-    const text = readme(ws, 'pair');
-    assert.match(under(text, 'Build'), /First, build leg \(frame\/leg\) by itself/);
-    assert.deepEqual(text.match(/Then screw \S+/g), ['Then screw foot-pad']);
-    assert.match(text, /`cad check frame\/leg` gives them, with the values that file has: `frame\/pair` sets others\./);
+    write(ws, 'projects/frame/layouts/row.json', { rows: [['A', 'B']] });
+    assembly(ws, 'leg', tee({ id: 'block', object: 'block', at: [0, 0, 300] }));
+    const row = (more) => ({ items: [{ id: 'leg', assembly: 'leg', repeat: { layout: 'row', step: 400, ...more } }] });
+    assembly(ws, 'placed', row({}));
+    assembly(ws, 'given', row({ rows: { 'block.w': [16] } }));
+    const said = (name) => {
+      const kit = cad.json('kit', `frame/${name}`, '--json');
+      assert.deepEqual(
+        kit.frames.map((x) => x.items),
+        [['leg-0-0', 'leg-0-1']],
+      );
+      return readme(ws, name).match(/`cad check frame\/leg` gives them.*$/m)[0];
+    };
+    assert.equal(said('placed'), '`cad check frame/leg` gives them.');
+    assert.equal(
+      said('given'),
+      '`cad check frame/leg` gives them, with the values that file has: `frame/given` sets others.',
+    );
+    const wide = run(
+      ws,
+      'the block',
+      `
+        const { buildAssembly } = await import(${lib('assembly.mjs')});
+        const wide = async (name) => (await buildAssembly('frame/' + name)).objects.find((o) => o.objName === 'block').built.values.w;
+        console.log(JSON.stringify([await wide('placed'), await wide('given')]));
+      `,
+    );
+    assert.deepEqual(wide, [20, 16]);
+  } finally {
+    done();
+  }
+});
+
+test("the pictures of a frame inside are not another assembly's: two-left has its own beside those of left in two", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws);
+    assembly(ws, 'two', { items: [{ id: 'left', assembly: 'arm' }] });
+    assembly(ws, 'arm', tee());
+    assembly(ws, 'two-left', tee());
+    const drawn = (name) => {
+      const r = cad.run('order', `frame/${name}`, '--preview');
+      // (a machine whose Chrome is missing or too slow to draw the steps says so)
+      if (/no Chrome|Chrome took|Chrome made/.test(r.out)) return null;
+      assert.equal(r.status, 0, r.out);
+      return r.out.match(/\S+\.png/g);
+    };
+    const inside = drawn('two'),
+      other = inside && drawn('two-left');
+    if (!other) return;
+    assert.ok(inside.length > 1 && other.length > 1);
+    assert.deepEqual(
+      inside.filter((x) => other.includes(x)),
+      [],
+    );
   } finally {
     done();
   }
