@@ -3,6 +3,149 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.17.0: the autorouter joins a contact that has another behind it; an edge connector's courtyard may reach past the board's edge; one KiCad footprint reads as it does on a whole board; a part's courtyard and its 3D model are where its pads are; solder paste has the shape of its pad, and bare contacts from KiCad are read
+
+### Fixed
+
+- **A part is no longer failed for its courtyard alone passing the board's edge (#1164).** An edge connector's courtyard
+  is the room for its socket, and reaches past the edge. `pcb.drc` took it for the connector itself, so a board with one
+  always failed. A part is now judged by its pads, its holes and its body. One whose pads or holes pass the edge still
+  fails, and the finding now says how far they pass, not how far the courtyard does.
+
+Upgrading: read the new info finding `pcb.drc.body` on your boards. It names each part that failed for its courtyard and
+no longer does, with how far it passes the edge. If you gave a part a `courtyard` as the size of its body, give it as
+`body` too, to have it fail again. A standard footprint (`part('J1', 'pinrow4', ...)`) has a courtyard of its own and no
+body, so the same goes for it. The switches, the Pico and the XIAO need nothing: they fail as they did.
+
+- **`fromKicad` gives a footprint the pads and holes that `fromKicadPcb` and `clone` give it on a board.** Both now go
+  through the same code (#1124). A footprint read on its own came out wrong, without a word, in these ways:
+  - A surface pad whose copper KiCad sets off its place (`(drill (offset x y))`) was laid at the place, not at the
+    copper.
+  - An unplated slot was a round hole as wide as the slot's first size, so a longer peg did not go in. It is now a round
+    hole as wide as the slot is long, with the slot's own sizes in `slot`, as on a board.
+  - A round surface pad was made square, and an oval or rounded one had square corners, unless it was turned by other
+    than a quarter turn.
+  - KiCad's own corner radius (`roundrect_rratio`) was not read where KiCad writes it, after the pad's layers. A quarter
+    of the shorter side was taken.
+  - A footprint cut out of a board's file kept the turn it had there in each pad, and one on the back was mirrored. One
+    cut from the back now comes out turned half a turn from the library's, as `fromKicadPcb` gives it.
+- `clone` keeps the corners of a rounded or oval surface pad, and a round one round, where the pad or its part is turned
+  by other than a quarter turn. They were drawn with square corners. An oval surface pad as wide as it is long is round
+  too.
+
+Upgrading: a footprint kept in a rule set stays as it was read. If one came from `fromKicad` and has surface pads,
+rounded pads or an unplated slot, or was cut out of a board's file, whatever its pads, read its file again, and compare
+the board with the maker's drawing before you order it. A board from `clone` with pads or parts at 45° and the like can
+have rounder pads: build it again.
+
+- **A KiCad footprint's courtyard is drawn where the footprint has it (#1168).** `fromKicad` read its size and not its
+  middle, so it was drawn round the part's origin. Most connectors have their first pin there: KiCad's
+  `BUS_PCIexpress_x1` had its courtyard 9.5 mm to one side. Two parts that would collide could pass, and two clear of
+  each other could fail. The courtyard now has its middle too, `{ w, h, x, y }`, turned and mirrored with the part. How
+  far it passes the board's edge (`pcb.drc.body`) is right with it.
+- **An arc in a courtyard is read**, as its lines, rectangles and polygons are. A battery holder's, drawn half in arcs,
+  came out up to 28 mm short. A footprint written on one line has its courtyard read; it was lost without a word. A
+  courtyard drawn as one circle still isn't read, and is `null`. One with a corner that has no place is refused
+  (`pcb.file`), as a pad is.
+- **KiCad's files have a turned part's courtyard where it is.** On a part turned a quarter it was written with its sides
+  swapped, and KiCad's own check judged it there.
+- **The 3D model of a part on the back of a board is where its pads are (#1169).** It was half a turn round from
+  them, so a case that cleared the drawn part could hit the real one. A board cloned from KiCad had its models right,
+  and has them as before.
+
+Upgrading: a board that passed can now fail, where a courtyard's true place overlaps another part's. Read a footprint
+again with `fromKicad`, or run `cad clone` again, to get the middle: data kept in a rule set has none, and is drawn as
+before. After running `cad clone` again, return `clone: { circuit, arranged }` from the design, or overlaps the source
+has will fail. If you turned a back part's model by hand to put it on its pads, take that turn out.
+
+- **Solder paste has the shape of its pad and lies on it (#1150).** Each opening was a rectangle, 90% of the pad's size,
+  whatever the pad's shape. On a round, oval or rounded pad its corners passed the copper, so paste was laid on the
+  board beside the pad, where it can make solder balls or join two pads. A round pad now gets round paste, an oval one
+  an oval, and a rounded one a rounded outline, turned with the pad. The opening is still 90% of the pad each way. An
+  L, a U or another outline that turns back on itself keeps its paste inside its copper too.
+- **A KiCad board with bare contacts can be drawn (#1149).** KiCad's `connect` pads are copper that takes no solder
+  paste: an edge connector's contacts, and the bare land round a mounting hole. A board with one was read and cloned,
+  and `render` then refused it, asking for a hole. Each is now copper with a mask opening and no paste, on its own side
+  of the board, in the fab files and in KiCad's.
+
+Upgrading: compare the paste layer of a board with round, oval or rounded surface pads with the one you ordered. Order
+a new stencil only if the old one gave trouble. Rectangular pads, and pads turned by other than a quarter turn, have
+the paste they had, and so do pads of any other outline seen whole from their middle. A board whose fab files KiCad
+plots (one with slots, or with rounded plated pads beside a plane) has KiCad's paste, the pad's own shape at full size,
+and none of it moves. No copper or mask opening moves on any board.
+
+- **The autorouter joins either contact of an edge connector (#1157).** Most edge connectors have a contact on each side
+  of the board at one place. The end of a track there was taken to be on the smaller of the two, whatever side the track
+  was on and whatever net. The other was then counted as left without a track, and `render` refused the board
+  (`pcb.unrouted`). A track's end is now found by its own net and by the side of the board it is on.
+- A track that comes in on the other side of the board from its pad now changes side clear of a longer pad behind it. One
+  that changes side in a plated hole does it in its own net's hole, not in one close beside it.
+
+### Added
+
+- **One net can be on a contact and on the one behind it.** They are joined first, by a short track from one, through a
+  via, to the other. The via is clear of both contacts. It stands past their ends on the way in from the board's
+  edge. Where there is no room there, it stands beside them or between them and the board's edge, where a socket would
+  slide over it. This also joins one pin with bare copper on both sides of the board and no hole. Where there is no
+  room within 3 mm for the via and its track, `render` refuses the board (`pcb.unrouted`), names the two pads, and says
+  what to do.
+
+Upgrading: nothing to do. A board that was refused for this can be built again as it is. The tracks of the example
+boards are the same as before.
+
+- **A part can give its body, `body: { w, h }`**, in its options or beside its footprint's data. It is held inside the
+  board's edge. `x` and `y` move it off the middle of the part.
+- **A new info finding, `pcb.drc.body`.** It names the parts whose courtyard passes the edge and whose body isn't judged,
+  and says how far each passes. A part that gives no body still fails where its 3D model, made of boxes, passes the edge.
+- On a board with an `outline`, a part's body is not held to the edge, as before. The same finding now names the parts
+  whose courtyard or body passes it. They passed without a word.
+
+Upgrading: nothing to do.
+
+- **A cloned board keeps its parts' courtyards**, so a part you move too near another fails. Where two overlap as they
+  do on the source, that is said (`pcb.inherited`) and not failed, in KiCad's check too: the same two parts, on the same
+  sides, the same way round and of the same sizes. Two parts of one name can't be told apart, so their overlap fails. A
+  part's own `courtyard` can give its middle as `x` and `y`, and a `turn` in degrees.
+
+Upgrading: a circuit cloned before has no courtyards in it, and is checked as before. After running `cad clone` again,
+return `clone: { circuit, arranged }` from the design, or overlaps the source has will fail.
+
+- A pad of a part can say `paste: false` (copper with no solder paste) and `other_side: true` (on the side of the board
+  its part isn't on). Any other value than true or false is refused, naming the pad.
+
+### Printed sizes that moved
+
+- None. These are tracks on circuit boards.
+
+- None. These are checks on circuit boards.
+
+- None. These are pads and holes on circuit boards.
+
+- None of a board. In a design that takes the board's `components` part, the 3D model of a part on the back moves half a
+  turn round the part, on to its pads.
+
+- None. This is copper and paste on circuit boards.
+
+### Changed
+
+- `fromKicad` refuses, by name, what it left out before: a named pad or an unplated hole with no place, size or drill,
+  or one that is not a number, and a pad of a kind KiCad does not have.
+- It also refuses text with a bracket never closed, and text of more than 4 million bracketed lists, as `fromKicadPcb`
+  does.
+
+Upgrading: nothing to do for a file that KiCad saved.
+
+- **`fromKicad` gives KiCad's `connect` pads, which it left out.** Each has `paste: false`, and `other_side: true` where
+  it is on the other side of the board. We read 5,059 footprints of KiCad's own library. 78 that were read before now
+  have more pads: 72 mounting holes gain a bare land on one side or on both, and 6 edge connectors gain their contacts.
+  44 more, edge connectors and a card slot, were refused as having no pads, and are now read. The land of a mounting
+  hole is one pad with its plated hole, so nothing new has to be joined.
+- The KiCad files write a pad with `paste: false` as a `connect` pad, off the paste layer.
+
+Upgrading: a footprint kept in a rule set stays as it was read. If yours is a mounting hole with a bare land, or an edge
+connector, read its file again to get its copper. A board cloned before with a `connect` pad in it could not be drawn:
+clone it again.
+
 ## 0.16.0: every refusal carries a code, the field and the value; earcut 3.3
 
 ### Added

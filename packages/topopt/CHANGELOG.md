@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.13.1: follows @rulecad/fea 0.11.0
+
+### Changed
+
+- Takes @rulecad/fea 0.11.0.
+
 ## 0.13.0: a mechanism in pieces is never within its limit, and says which cells join it; the README follows the newest edition of PLA's data sheet
 
 ### Changed
