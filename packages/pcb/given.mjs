@@ -133,6 +133,8 @@ export const optionsGiven = (what, o, fields = {}) => given(what, 'o', o, object
 // ---------- the shapes the functions share ----------
 
 const BOX = object({ min: triple, max: triple }, 'a box, { min, max }');
+/** A box on a part, as a footprint's data gives one, its middle (x, y) the part's own where it isn't given. @type {Shape} */
+export const ROOM = object({ w: num, h: num, x: maybe(num), y: maybe(num) }, 'a size, { w, h }');
 /** A part's 3D model, as pinHeaders and stripModel give one. @type {Shape} */
 export const MODEL = object(
   {
@@ -212,6 +214,7 @@ export function circuitWith({ part = '', pad = '', all = '', kept, drills = fals
     pads: listOf(padShape, 'a list of pads'),
     holes: listOf(HOLE(drills)),
     model: object({}, 'a model'),
+    courtyard: ROOM,
   };
   const fields = {
     parts: listOf(object(needing(parts, `${part} pads`), "a circuit's part"), "a list of the circuit's parts"),

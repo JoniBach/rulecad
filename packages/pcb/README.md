@@ -73,8 +73,10 @@ export function main(v) {
   insert's boss under each (`v.fixings.insertBoss('M2', ...)`); an assembly then screws the board down with `fasten`
   and `"holes": "<item>.board"` (cad's EXAMPLES, chapter 6).
 - **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`, KiCad 6 or later; open a KiCad 5
-  one in KiCad and save it first) into pad data (y up) and its courtyard (but not its body: give that as `body`). Keep
-  the result in a rule set's `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
+  one in KiCad and save it first) into pad data (y up) and its courtyard (but not its body: give that as `body`). The
+  courtyard is `{ w, h, x, y }`, the box round its lines, rectangles, arcs and polygons: `x` and `y`, its middle, are left
+  out where that is the footprint's own place. One drawn as a circle isn't read, and is `null`. Keep the result in a
+  rule set's `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
   (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
   corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
@@ -109,7 +111,8 @@ export function main(v) {
   `clone(v.<set>.circuit)` gives a board's `parts` and `nets` from it, and `notes` on what boards here can't carry
   yet (castellated pads, oval pads, holes set off-centre in a pad, more than 2 layers: plane nets are left out of the
   routing). A part turned by any angle keeps its pads' shapes and turn: a through-hole pad on a connector at 45°
-  (oval, rectangular or square, its slot, a hole set off its centre) is made turned with it, as the source has it.
+  (oval, rectangular or square, its slot, a hole set off its centre) is made turned with it, as the source has it. Each
+  part keeps its courtyard, and its 3D model on its pads. `withFootprint` (below) leaves the old courtyard out.
   `sameCircuit(json, circuit)` checks that a board joins exactly the pins the source joins, and names any
   that differ: the layout can change, the circuit can't.
 - **Placement learnt from the source:** `learnPlacement(circuit)` keeps each small part (a capacitor, a resistor, an
@@ -130,8 +133,11 @@ export function main(v) {
   `addPins(circuit, 'J2', pads)` adds pins the source doesn't have, each on one of its nets (a second 3V3) or, with
   `joins`, a new net to a pin it leaves free (a spare GPIO); the circuit check expects them and names each one.
 - **As the source has it:** on a clone, a pad as close to the board's edge as the source has it (a mid-mount USB-C
-  socket in its notch), or a part that reaches past the outline there too, is said in the checks rather than failed.
-  The same thing new to your layout fails as usual.
+  socket in its notch), or a part that reaches past the outline there too, is said in the checks rather than failed. So
+  are two parts whose courtyards overlap, or a part's hole or a mounting hole in a courtyard, where the two stand to
+  each other as on the source: the same sides, the same way round, the same sizes. The same thing new to your layout
+  fails as usual. After running `cad clone` again, return `clone: { circuit, arranged }` from the design, or overlaps
+  the source has will fail.
 - **4 layers and planes:** `layers: 4` (or 6) puts tracks on the outer layers and `planes: { GND: { layer: 'inner1',
   pins } }` fills inner layers with plane nets. Before routing, each SMD pad of a plane net gets a via beside it (or
   a short track to one nearby; a pad with its pin's own plated hole in it, such as a chip's centre pad with thermal
@@ -201,8 +207,9 @@ export function main(v) {
 - **Parts in 3D:** `fromKicadPcb` keeps each part's 3D model (its path, offset, scale, turn), and `cad clone` fetches
   them into the workspace's `models/`: KiCad's library models as meshes (`wrlMesh` reads its VRML), and a model
   whose shape can't be shared (no licence), or comes only as STEP, as a box its size (`stepBounds`). The board's
-  build then has a `components` part beside `board`, each model where its part is (`partModels`), so fit checks
-  see the real parts. `--no-models` skips them.
+  build then has a `components` part beside `board`, each model on its part's pads, on either side (`partModels`), so
+  fit checks see the real parts. A model you write yourself is in its part's own frame, as the pads are.
+  `--no-models` skips them.
 - **Files too large to read:** the four readers of KiCad's files (`fromKicad`, `fromKicadPcb`, `wrlMesh`,
   `stepBounds`) take text of up to 64 MB. More is refused, with what it is and the limit said ("the KiCad board is more
   than 64 MB of text, the most @rulecad/pcb reads"): a large board is a few MB, and so are KiCad's largest models.
@@ -227,11 +234,13 @@ export function main(v) {
   with how far it breaks out (`mounting hole 2 (3.4 mm) breaks through the board's edge by 1.2 mm at (14.5, 0)`, or
   `J1.1's hole (a 1 × 4 mm slot) ...`), so that the fab doesn't mill a notch where a screw goes.
 - **A part at the board's edge** is judged by its pads, its holes and its body. Its courtyard, the room kept round it,
-  may pass the edge: an edge connector's is the room for its socket. The switches, the Pico and the XIAO here know their
-  bodies. Give any other part its own as `body: { w, h }` (mm, on the board, in the middle of the part; `x` and `y` move
-  it), in its options or beside its footprint's data. Where a part gives no `body` and its courtyard passes the edge, an
-  info finding names it and says how far it passes (`pcb.drc.body`): its body isn't judged. If it has a 3D model made of
-  boxes and that passes the edge, it fails. A model inside the edge doesn't clear it, as it may be of its pins alone.
+  may pass the edge: an edge connector's is the room for its socket. A part you write gives it as
+  `courtyard: { w, h, x, y }`. The switches, the Pico and the XIAO here know their bodies. Give any other part its own
+  as `body: { w, h }` (mm, on the board, in the middle of the part; `x` and `y` move it), in its options or beside its
+  footprint's data. Where a part gives no `body` and its courtyard passes the edge, an info finding names it and says
+  how far it passes (`pcb.drc.body`): its body isn't judged. If it has a 3D model made of boxes and that passes the
+  edge, it fails (but not a cloned part: its model may pass the edge as the source's does). A model inside the edge
+  doesn't clear it, as it may be of its pins alone.
 - **On a board with an `outline`** only pads and holes are held to the edge, not bodies, given or not. A part whose
   courtyard or body passes the edge is named in the same info finding.
 - **Copper of any shape:** a pad `{ pin, smd: true, x, y, points: [[x, y], ...] }` (x, y: where tracks join it), such

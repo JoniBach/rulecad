@@ -185,9 +185,9 @@ const MESHES = mapOf(
 );
 /**
  * Each part's 3D model on the board, as triangles in the board's frame (board bottom at z = 0, top at thickness): the
- * model's own scale, turn and offset as KiCad applies them, then the part's place; a part on the back hangs below,
- * turned over. meshes: { file: triangles } for models with a mesh; a model with only a box is drawn as that box, and
- * one with boxes (pinHeaders) as those.
+ * model's own scale, turn and offset as KiCad applies them, then its turn on the part (turn, where it has one) and the
+ * part's place, as its pads take it: on the back mirrored in x, and hanging below. meshes: { file: triangles }
+ * for models with a mesh; a model with only a box is drawn as that box, and one with boxes (pinHeaders) as those.
  * @param {object[]} json render's @param {{ thickness: number, meshes?: object }} o @returns {number[][][]}
  */
 export function partModels(json, o) {
@@ -224,11 +224,7 @@ function modelsPlaced(json, { thickness, meshes = {} }) {
       x += ox;
       y += oy;
       z += oz;
-      if (m.turn) [x, y] = [x * Math.cos(tt) - y * Math.sin(tt), x * Math.sin(tt) + y * Math.cos(tt)]; // a part at an angle that isn't a quarter turn
-      if (back) {
-        x = -x;
-        y = -y;
-      } // the part's own frame on the back is the footprint's turned half round (as its pads are)
+      if (m.turn) [x, y] = [x * Math.cos(tt) - y * Math.sin(tt), x * Math.sin(tt) + y * Math.cos(tt)]; // the model's own turn on its part (clone gives one)
       const m1 = back ? -1 : 1;
       return [r4(m.x + m1 * (ct * x - st * y)), r4(m.y + (st * x + ct * y)), r4(back ? -z : thickness + z)];
     };

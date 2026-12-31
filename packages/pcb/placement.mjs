@@ -80,7 +80,8 @@ const NEW_PADS = listOf(
 /**
  * The circuit with one part on a new footprint: the same pins, so the same nets, with pads where you put them (each
  * { pin, x, y, w, h, angle, smd, hole, ... } as fromKicadPcb gives them, in the part's frame). Every pin the part had must
- * have a pad, and no other: its circuit can't change, only its shape. Returns a new circuit.
+ * have a pad, and no other: its circuit can't change, only its shape. The old footprint's courtyard is left out. Returns
+ * a new circuit.
  * @param {object} circuit @param {string} ref @param {object[]} pads
  */
 export function withFootprint(circuit, ref, pads) {
@@ -98,15 +99,15 @@ export function withFootprint(circuit, ref, pads) {
     );
   return {
     ...circuit,
-    parts: circuit.parts.map((p) =>
-      p.ref === ref
-        ? {
-            ...p,
-            footprint: `${p.footprint} (reshaped)`,
-            pads: pads.map((q) => ({ angle: 0, smd: false, shape: 'circle', ...q, net: had.get(q.pin) })),
-          }
-        : p,
-    ),
+    parts: circuit.parts.map((p) => {
+      if (p.ref !== ref) return p;
+      const { courtyard, ...rest } = p; // (the old footprint's)
+      return {
+        ...rest,
+        footprint: `${p.footprint} (reshaped)`,
+        pads: pads.map((q) => ({ angle: 0, smd: false, shape: 'circle', ...q, net: had.get(q.pin) })),
+      };
+    }),
   };
 }
 
