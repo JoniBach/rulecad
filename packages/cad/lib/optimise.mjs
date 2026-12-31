@@ -240,25 +240,45 @@ async function readOne(project, ref, link) {
       );
     return (placing ||= (async () => {
       const { buildAssembly, assemblyPath } = await import('./assembly.mjs'),
-        { locateIn, readObject } = await import('./design.mjs');
-      const ref = `${project}/${p.in.assembly}`,
-        overrides = {};
+        { locateIn, readObject } = await import('./design.mjs'),
+        { byItem, insideValues, itemsIn } = await import('./inside.mjs');
+      const ref = `${project}/${p.in.assembly}`;
       if (!host.exists(assemblyPath(ref)))
         throw new Error(
           `${fileName}: no assembly "${p.in.assembly}" to place the problem in (projects/${project}/assemblies/${p.in.assembly}.json)`,
         );
-      for (const it of readJson(assemblyPath(ref)).items || [])
-        if (typeof it.object === 'string') {
+      // The variables that pick this problem, each by its whole name (plate.outline, or arm.plate.outline in an item that
+      // is itself an assembly), with what each item is given: values by whole name, from the assembly outside it
+      const picking = (items, given, within = []) =>
+        items.flatMap((it) => {
+          if (it.assembly) {
+            const inner = within.includes(it.assembly) ? null : itemsIn(project, String(it.assembly)), // (one that holds itself: the build says so)
+              its = Object.entries(given).filter(([k]) => k.startsWith(`${it.id}.`));
+            if (!inner) return [];
+            const sets = {
+              ...insideValues(it.set, `item ${it.id}: set`),
+              ...Object.fromEntries(its.map(([k, v]) => [k.slice(it.id.length + 1), v])),
+            };
+            return picking(inner, sets, [...within, it.assembly]).map((n) => `${it.id}.${n}`);
+          }
+          if (typeof it.object !== 'string') return [];
           let vars = {};
           try {
             vars = readObject(locateIn(project, it.object.split(/[:@]/)[0])).variables || {};
           } catch {
-            continue;
+            return [];
           }
-          for (const [k, v] of Object.entries(vars))
-            if (v.type === 'problem' && (it.id === p.in.item || String(it.set?.[k] ?? v.value).split(':')[0] === name))
-              (overrides[it.id] ||= {})[k] = 'none';
-        }
+          return Object.entries(vars)
+            .filter(
+              ([k, v]) =>
+                v.type === 'problem' &&
+                ((!within.length && it.id === p.in.item) ||
+                  String(given[`${it.id}.${k}`] ?? it.set?.[k] ?? v.value).split(':')[0] === name),
+            )
+            .map(([k]) => `${it.id}.${k}`);
+        });
+      const items = readJson(assemblyPath(ref)).items || [],
+        overrides = byItem(Object.fromEntries(picking(items, {}).map((n) => [n, 'none'])));
       const chain = reading.getStore();
       const s = await reading.run([...chain.slice(0, -1), { ...link, object: `the assembly ${p.in.assembly}` }], () =>
         buildAssembly(ref, [], overrides, { pose: p.in.pose, onePose: true }),

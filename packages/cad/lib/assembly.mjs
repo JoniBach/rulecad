@@ -32,6 +32,16 @@ import { estimatesFinding } from './estimates.mjs';
 import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { refuseMalformed } from './schema.mjs';
+import {
+  IN_FROM,
+  byItem,
+  insideValues,
+  kindSaid,
+  refusePoses,
+  refuseUnread,
+  refuseValue,
+  variableInside,
+} from './inside.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
 import { materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
@@ -69,7 +79,7 @@ import { powerChecks } from './power.mjs';
 import { loadChecks, beyond, plannedAccel } from './loads.mjs';
 import { gripChecks } from './grip.mjs';
 import { gaitOf, gaitChecks, gaitSequence } from './gait.mjs';
-import { boughtFindings } from './bought.mjs';
+import { boughtFindings, boughtSets } from './bought.mjs';
 import { orderChecks } from './order.mjs';
 import { beamPlace, beamAddress, beamContext, beamFindings, marksOf, framesContext } from './beams.mjs';
 import { fittingFindings, footFindings, plasticOf } from './fittings.mjs';
@@ -115,10 +125,10 @@ export const isAssembly = (ref) => {
 
 /**
  * The command line's --set on an assembly, { "hook.reach": "60" }, as the overrides buildAssembly takes,
- * { hook: { reach: "60" } }: each name is an item of the assembly's own and one of that item's object's variables.
- * Anything else is refused by name, never passed over: a component, a bought part, a beam or a motor takes no --set
- * (set the object inside it with its own "set" in the assembly file). The values stay as typed: the build reads each by
- * its variable's kind, and holds it to the variable's tweak range, as it does for an object's --set.
+ * { hook: { reach: "60" } }: each name is an item of the assembly's own and one of that item's object's variables, or,
+ * on through an item that is an assembly, a variable of an object inside it (arm.hook.reach). Anything else is refused by
+ * name, never passed over: a bought part, a beam or a motor takes no --set. The values stay as typed: the build reads
+ * each by its variable's kind, and holds it to the variable's tweak range, as it does for an object's --set.
  * @param {string} ref project/assembly @param {Record<string, string | undefined>} set @returns {Record<string, Record<string, string>>}
  */
 export function assemblyOverrides(ref, set) {
@@ -144,9 +154,18 @@ export function assemblyOverrides(ref, set) {
       it = items.find((x) => x.id === id);
     if (!it)
       throw new Error(`${said}: ${ref} has no item "${id}" (items: ${items.map((x) => x.id).join(', ') || 'none'})`);
+    if (it.assembly) {
+      if (!name.includes('.'))
+        throw new Error(
+          `${said}: item ${id} is the assembly ${it.assembly}: go on to an item of it, as ${id}.<item>.<variable>`,
+        );
+      variableInside(project, String(it.assembly), name, said);
+      (out[id] ||= {})[name] = v;
+      continue;
+    }
     if (!it.object)
       throw new Error(
-        `${said}: item ${id} is ${it.assembly ? `the assembly ${it.assembly}` : 'not an object'}, and --set reaches an object item's own variables only: set it in ${ref}'s file, in the item's "set"`,
+        `${said}: item ${id} is ${kindSaid(it)}, and --set reaches the variables of objects only: change it in ${ref}'s file`,
       );
     const objName = String(it.object).split(/[:@]/)[0],
       vars = readObject(locateIn(project, objName, `${assemblyPath(ref)}, item ${id}'s "object"`)).variables || {};
@@ -231,7 +250,14 @@ function facesWhenRead(o, make) {
 // "place": false builds an item only for its values (what other items' from and positions read): nothing of it is placed,
 // checked or printed.
 // An object item can be a variant: "object": "keycap:oem-r3" (or "variant": "oem-r3"), and pin a release: "keycap@0.4.0".
+// An item that is an assembly takes "set" and "from" too, each name the item inside and its variable ("foot.w", or
+// "knee.pin.d" two deep: lib/inside.mjs); a pose sets them as "leg.foot.w".
+// Where several give one variable, on an object and on an assembly alike, each wins over the ones before it: the object's
+// own value, the item's "set", its "from", the pose's setting, --set (or what an assembly outside gives), and the
+// values of the item's own layout.
 // overrides: { itemId: { variable: value } }, set on this assembly's items by the assembly that uses it.
+// opts.bent: { itemId: { variable: value } }, set on them by a pose of the assembly that uses it: drawn so, and printed
+// without (an object's `set`, which cad plates lays it by, leaves a pose's out).
 // opts: { mirror: true } builds each object with its mirror settings (cad show); { assembly } builds that assembly, as
 // read, in place of the file's (cad frame --size --write checks what it would write before writing it).
 // opts.workspace: the workspace to build in (workspace.mjs openWorkspace), else the one the call runs in.
@@ -262,6 +288,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
   const builtPose = opts.pose ?? a.pose ?? Object.keys(a.poses || {})[0];
   const ownSets = typeof builtPose === 'string' ? itemSets(builtPose) : {};
   overrides = { ...overrides };
+  const bentBy = opts.bent || {}; // (what a pose of the assembly outside sets on this one's items)
+  // Each item as the file has it, for a refusal to name its place
+  const places = new Map((a.items || []).map((it, i) => [it?.id, `items[${i}]`]));
+  const placeOf = (id, more = '') => ({ file, ...(places.has(id) ? { path: `${places.get(id)}${more}` } : {}) });
   const printer = printerOf(project),
     prints = projectPrinter(project); // (its figures, for the checks: every item is of this project, so one printer)
   if (a.kind === 'plate' && !(a.uses || []).includes(printer)) a.uses = [...(a.uses || []), printer]; // a plate is checked as a print
@@ -334,7 +364,30 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     requires = [];
   for (const [k, r] of Object.entries(a.requires || {})) requires.push({ object: k, range: r, from: ref });
   const built = new Map(); // each object or component is built once per set of values, however many copies are placed
-  const source = async (it, extra) => {
+  // The component an item is, built with the values its items are given (made: { "foot.w": 16 }) and the ones a pose
+  // sets on them (bent). A pose names the outer assembly's joints, and an assembly given in place of a file is this one:
+  // neither goes on to its items
+  const component = (it, made, bent, more = {}) =>
+    buildAssembly(`${project}/${it.assembly}`, [...stack, ref], byItem(made), {
+      ...opts,
+      pose: undefined,
+      assembly: undefined,
+      bent: byItem(bent),
+      ...more,
+    });
+  // The values an item that is an assembly is given, each held to the variable it names inside: values by whole name,
+  // and says(name) the field that gives it, with its place in the file
+  const insideOf = new Map();
+  const held = (it, given, says) => {
+    for (const [n, v] of Object.entries(given)) {
+      const [said, where, hint] = says(n),
+        k = `${it.assembly}/${n}`;
+      if (!insideOf.has(k)) insideOf.set(k, variableInside(project, String(it.assembly), n, said, where));
+      refuseValue(n, insideOf.get(k), v, said, where, hint);
+    }
+  };
+  refusePoses(a, project, file);
+  const source = async (it, extra, by = {}) => {
     // a motor, a bought part, a beam, a fitting, a panel or a guide's part: built as its kind says (lib/items.mjs)
     const kind = builderOf(it);
     if (kind?.key) {
@@ -349,26 +402,42 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     }
     // from: inputs worked out from items built before this one ({ "usb_y": "board.pcb.pico_y" }): numbers, in this
     // assembly's names, so a part can take a value only another part knows once it's built
-    const from = Object.fromEntries(
-      Object.entries(it.from || {}).map(([k, x]) => [k, num(x, `item ${it.id}: from.${k}`)]),
-    );
+    // (on an item that is an assembly, each value by its whole name, "foot.w": lib/inside.mjs)
+    const whole = (x, field) =>
+      it.assembly ? insideValues(x, `item ${it.id}: ${field}`, placeOf(it.id, `.${field}`)) : x || {};
+    const own = whole(it.set, 'set'),
+      from = Object.fromEntries(
+        Object.entries(whole(it.from, 'from')).map(([k, x]) => [k, num(x, `item ${it.id}: from.${k}`)]),
+      ),
+      over = whole(overrides[it.id], 'the values given it'),
+      last = it.assembly
+        ? Object.assign(
+            {},
+            ...Object.entries(extra).map(([n, v]) =>
+              insideValues({ [n]: v }, `item ${it.id}: repeat.${by[n]}`, placeOf(it.id, `.repeat.${by[n]}`)),
+            ),
+          )
+        : extra,
+      bentIn = whole(bentBy[it.id], 'the values given it');
     // The pose's settings for this item: expressions in the assembly's names (launcher.travel), which may name the item's
     // own variables (magazine.preload: the item is built once as drawn to read them), or a choice as it is
-    const base = { ...(it.set || {}), ...from, ...(overrides[it.id] || {}), ...(it.assembly ? {} : extra) };
-    let own = null;
+    const base = { ...own, ...from, ...over, ...last };
+    let drawn = null;
     const ownValue = async (x) => {
       if (typeof x !== 'string') return x;
-      try {
-        return num(x);
-      } catch {
-        // (not a plain number: read below as an address on another item)
-      }
-      if (!it.object || !new RegExp(`\\b${it.id}\\.`).test(x)) return x;
-      if (!own) {
+      // (its own variables are read as it is drawn at rest, for every copy: once built, its values are the pose's)
+      if (!new RegExp(`\\b${it.id}\\.`).test(x))
+        try {
+          return num(x);
+        } catch {
+          return x; // (not a number: a choice)
+        }
+      if (!drawn && it.assembly) drawn = (await component(it, base, {}, { onePose: true })).values;
+      if (!drawn) {
         const [r, named] = String(it.object).split(':'),
           [objName, pin] = r.split('@'),
           d = locateIn(project, objName, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`);
-        own = (
+        drawn = (
           await build(
             { ...(pin ? materialise(d, pin) : d), ...(named || it.variant ? { variant: named || it.variant } : {}) },
             base,
@@ -378,7 +447,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
       }
       const ownFirst = (n) => {
         if (n.startsWith(`${it.id}.`)) {
-          const v = own[n.slice(it.id.length + 1)];
+          const v = n
+            .split('.')
+            .slice(1)
+            .reduce((o, k) => o?.[k], drawn);
           if (typeof v === 'number') return v;
         }
         return lookup(n);
@@ -387,7 +459,39 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     };
     const posed = {};
     for (const [k, x] of Object.entries(ownSets[it.id] || {})) posed[k] = await ownValue(x);
-    const set = { ...(it.set || {}), ...from, ...posed, ...(overrides[it.id] || {}), ...(it.assembly ? {} : extra) };
+    if (it.assembly) {
+      // What a pose sets goes in apart from what the items are made with, so a part is printed as it is drawn at rest
+      const bent = Object.fromEntries(
+        Object.entries({ ...posed, ...over, ...bentIn, ...last }).filter(
+          ([k]) =>
+            !Object.hasOwn(last, k) &&
+            (Object.hasOwn(bentIn, k) || (!Object.hasOwn(over, k) && Object.hasOwn(posed, k))),
+        ),
+      );
+      const key = JSON.stringify([it.assembly, base, bent]);
+      if (!built.has(key)) {
+        // (a name written item by item, { foot: { w: 16 } }, has its place so)
+        const place = (field, holds, n) => [
+          `item ${it.id}: ${field} ${n}`,
+          placeOf(it.id, `.${field}${Object.hasOwn(holds || {}, n) ? `["${n}"]` : `.${n}`}`),
+        ];
+        held(it, base, (n) => {
+          if (Object.hasOwn(last, n)) {
+            const f = by[n] ?? by[n.split('.')[0]];
+            return place(`repeat.${f}`, f === 'width' ? {} : it.repeat[f], n);
+          }
+          if (Object.hasOwn(over, n)) return [`--set ${it.id}.${n}`, placeOf(it.id)];
+          return Object.hasOwn(from, n) ? place('from', it.from, n) : [...place('set', it.set, n), IN_FROM];
+        });
+        held(it, bent, (n) => [
+          `pose ${builtPose}: ${it.id}.${n}`,
+          { file, path: `poses.${builtPose}["${it.id}.${n}"]` },
+        ]);
+        built.set(key, { key, sub: await component(it, base, bent) });
+      }
+      return built.get(key);
+    }
+    const set = { ...own, ...from, ...posed, ...over, ...bentIn, ...last };
     // Built for the mirror, an object's mirror settings win (no legends), so copies that differ only there are one shape
     if (opts.mirror && it.object)
       for (const k of Object.keys(
@@ -400,35 +504,23 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
         ).mirror || {},
       ))
         delete set[k];
-    const given = it.assembly ? extra : {}; // a component's values go to its items: { cap: { units: 1.5 } }
-    const key = JSON.stringify([it.object, it.variant, it.assembly, set, given]);
+    const key = JSON.stringify([it.object, it.variant, set]);
     if (!built.has(key)) {
-      if (it.assembly)
-        built.set(key, {
-          key,
-          sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], given, {
-            ...opts,
-            pose: undefined,
-            assembly: undefined,
-          }),
-        }); // a pose names the outer assembly's joints; an assembly given in place of a file is this one, not its items'
-      else {
-        const [ref, named] = String(it.object).split(':'),
-          [objName, pin] = ref.split('@'),
-          variant = named || it.variant;
-        const d = locateIn(project, objName, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`),
-          at = { ...(pin ? materialise(d, pin) : d), ...(variant ? { variant } : {}) };
-        const b = await build(at, set, opts);
-        built.set(key, {
-          key,
-          objName,
-          b,
-          version: pin || b.object.version,
-          variant,
-          role: ['reference', 'board'].includes(b.object.role) ? 'reference' : 'part',
-          set: base,
-        }); // a board is made by a fab: checked, never printed. set: what it's made with, as printed (not bent by a pose)
-      }
+      const [ref, named] = String(it.object).split(':'),
+        [objName, pin] = ref.split('@'),
+        variant = named || it.variant;
+      const d = locateIn(project, objName, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`),
+        at = { ...(pin ? materialise(d, pin) : d), ...(variant ? { variant } : {}) };
+      const b = await build(at, set, opts);
+      built.set(key, {
+        key,
+        objName,
+        b,
+        version: pin || b.object.version,
+        variant,
+        role: ['reference', 'board'].includes(b.object.role) ? 'reference' : 'part',
+        set: base,
+      }); // a board is made by a fab: checked, never printed. set: what it's made with, as printed (not bent by a pose)
     }
     return built.get(key);
   };
@@ -438,6 +530,7 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     if (!/^[a-z][\w-]*$/.test(it.id || ''))
       throw new Error(`each item needs an id (letters, digits, - or _): got ${JSON.stringify(it.id)}`);
     if (kindsOf(it).length !== 1) throw new Error(oneKind(it.id));
+    refuseUnread(it, placeOf(it.id), (x) => boughtSets().get(x.bought) === 'motor');
     if (!it.beam && (it.to != null || it.roll != null))
       throw new Error(
         `item ${it.id}: to and roll place a beam by its ends: place ${it.object || it.assembly || it.motor?.model || it.bought} with at and rotate`,
@@ -481,23 +574,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
       });
       const rows = (l) => (l.rows || []).length;
       for (const k of keyCentres(data)) {
-        const extra = {};
-        for (const [n, val] of Object.entries(values(k))) {
-          if (!it.assembly) {
-            extra[n] = val;
-            continue;
-          }
-          const [item, name] = n.split('.'); // in a component: <item>.<variable>
-          if (!name)
-            throw new Error(
-              `item ${it.id}: name a component's variable as <item>.<variable>, e.g. cap.units (got ${n})`,
-            );
-          (extra[item] ||= {})[name] = val;
-        }
         copies.push({
           id: madeName(it.id, REPEAT_NAMES.items.grid, k.index, k.col),
           offset: [k.x * step, k.y * step],
-          extra,
+          extra: values(k), // (in a component each is <item>.<variable>)
           label: k.label,
         });
       }
@@ -528,10 +608,15 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
           });
         }
     }
-    const first = await source(it, copies[0].extra);
+    // (which of the layout's fields gives each value, the last that does)
+    const by = Object.fromEntries([
+      ...(it.repeat?.width ? [[it.repeat.width, 'width']] : []),
+      ...['each', 'per', 'rows'].flatMap((f) => Object.keys(it.repeat?.[f] || {}).map((n) => [n, f])),
+    ]);
+    const first = await source(it, copies[0].extra, by);
     values[it.id] = first.sub ? first.sub.values : first.b.values; // a repeated item's own name works too: cap.base, not only cap-0-0
     for (const c of copies) {
-      c.src = await source(it, c.extra);
+      c.src = await source(it, c.extra, by);
       values[c.id] = c.src.sub ? c.src.sub.values : c.src.b.values;
       opts.progress?.({ stage: 'build', assembly: ref, item: c.id, done: ++builtCount }); // progress: for a caller to show (cad --progress)
     }

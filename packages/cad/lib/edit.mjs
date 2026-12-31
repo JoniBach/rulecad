@@ -29,6 +29,7 @@ import { GUIDE_NAMES, expandGuides } from './guides.mjs';
 import { WIRE_NAMES, wireId } from './wires.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { nameClash, newNameClash } from './name-clash.mjs';
+import { IN_FROM, insideValues, refuseValue, variableInside } from './inside.mjs';
 import { top as rootOf } from './helpers.mjs';
 
 /**
@@ -241,10 +242,21 @@ function assemblyExprs(a) {
   ];
 }
 
-// The variables an item sets, each with the field that does: its set, and what a repeat over a layout gives each copy
-// (its width, each, per and rows; in an item that is an assembly, <item>.<variable>)
+// The names in an item's set or from: on an item that is an assembly, each whole, written as "cap.lift" or item by item
+// (lib/inside.mjs); one it cannot read is cad check's to refuse
+function namesSet(it, given) {
+  if (!it.assembly) return Object.keys(given || {});
+  try {
+    return Object.keys(insideValues(given, `item ${it.id}`));
+  } catch {
+    return [];
+  }
+}
+// The variables an item sets, each with the field that does: its set and its from, and what a repeat over a layout gives
+// each copy (its width, each, per and rows; in an item that is an assembly, <item>.<variable>)
 const setsOf = (it) => [
-  ...Object.keys(it.set || {}).map((k) => ({ k, by: '' })),
+  ...namesSet(it, it.set).map((k) => ({ k, by: '' })),
+  ...(it.object || it.assembly ? namesSet(it, it.from) : []).map((k) => ({ k, by: ' (from)' })), // (a beam's is its end a)
   ...(typeof it.repeat?.width === 'string' ? [{ k: it.repeat.width, by: ' (repeat.width)' }] : []),
   ...['each', 'per', 'rows'].flatMap((f) =>
     Object.keys(it.repeat?.[f] || {}).map((k) => ({ k, by: ` (repeat.${f})` })),
@@ -681,6 +693,15 @@ function sourceProblems(entry, { ref, file, at }) {
         `${item}: no assembly "${entry.assembly}" in ${project}${meant(entry.assembly, assemblies)} (assemblies: ${assemblies.join(', ') || 'none'})`,
         { file, path: where('assembly') },
       );
+    // and what it gives the items inside, as the build holds it (an object that is a release is left to cad check)
+    for (const field of ['set', 'from']) {
+      const said = `${item}: ${field}`;
+      for (const [k, v] of Object.entries(insideValues(entry[field], said, { file, path: where(field) }))) {
+        const place = { file, path: `${where(field)}${Object.hasOwn(entry[field], k) ? `["${k}"]` : `.${k}`}` },
+          d = variableInside(project, entry.assembly, k, `${said} ${k}`, place, { releases: false });
+        if (field === 'set') refuseValue(k, d, v, `${said} ${k}`, place, IN_FROM);
+      }
+    }
   }
 }
 

@@ -758,7 +758,8 @@ const FOOT = `  <project>/<object>:<variant>      any command works on a variant
   <project>/<object>@<version>      any command but release works on a release: cad export keyboard/keycap@0.1.0
   --set name=value,name=value       change variables that have a tweak range (check, preview, export, show, link, and
                                     the commands that read a design's values)
-  --set item.name=value             on an assembly: that item's variable (check, preview, export, show, link, list)
+  --set item.name=value             on an assembly: that item's variable (check, preview, export, show, link, list), or
+                                    item.item.name inside an item that is an assembly itself
   --part <name>                     only that part (check, preview, export, link): e.g. --part cap
   --explode                         preview: parts moved apart, so each can be seen
   --trailer "Co-Authored-By: …"     added to release commits (for agents)

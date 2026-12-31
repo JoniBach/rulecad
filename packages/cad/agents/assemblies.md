@@ -25,6 +25,7 @@ pins and magnets" (docs/fasten.md) say the rest.
   widen a range to make it pass without saying why.
 - A part is named in fits as `<item>.<part>`; an object that returns one unnamed shape has one part, `body`.
 - Build bigger things from checked assemblies used as items, rather than placing their objects again.
+  Change a size inside one with the item's `set`, by the item inside and its variable: `"set": { "foot.w": 16 }`.
 - A part built around another (a case around its board) reads it: `"uses": ["macropad/pcb"]`, then `pcb.board_w` and
   `v.pcb.board_holes`. Never copy another object's numbers by hand. The enclosures note has more
   (`npx cad agents enclosures`).

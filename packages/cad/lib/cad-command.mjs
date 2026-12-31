@@ -41,6 +41,7 @@ import { CadError, errorData } from './errors.mjs';
 import { FORMAT, oneShape } from './answer.mjs';
 import { parse, helpText, commandHelp, rowOf as commandRow } from './commands.mjs';
 import { nameClash } from './name-clash.mjs';
+import { variableInside } from './inside.mjs';
 import { schemaFindings, stopsBuild } from './schema.mjs';
 import { readJson } from './host.mjs';
 import { writeCacheFile, readCacheText } from './cache-file.mjs';
@@ -1302,7 +1303,18 @@ async function editVariables(ref) {
 
 // cad add item --object tray --set legend=007: each value read by the object's variable's kind, as cad set reads it
 // (text stays as typed); an object that can't be read yet leaves the values as parseValue reads them
+// (for an item that is an assembly, <item>.<variable>: by the variable of the object inside it)
 function itemSet(ref) {
+  if (typeof opt('assembly') === 'string')
+    return Object.fromEntries(
+      Object.entries(sets()).map(([k, v]) => {
+        const name = opt('assembly'),
+          d = k.includes('.')
+            ? variableInside(ref.split('/')[0], name, k, `--set ${k}`, {}, { releases: false })
+            : undefined; // (cad add says how such a name is written)
+        return [k, valueFor(d ?? undefined, v)];
+      }),
+    );
   let vars = {};
   try {
     if (typeof opt('object') === 'string')

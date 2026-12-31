@@ -137,6 +137,7 @@ export const MINUTES = {
   'packages/cad/test/flush-overlap.test.mjs': 0.4, // (an estimate, its seated hardware new with issue #1001: 20 s here beside other work)
   'packages/cad/test/frame-defects.test.mjs': 0.4,
   'packages/cad/test/gear-mesh-plane.test.mjs': 0.4,
+  'packages/cad/test/inside-values.test.mjs': 0.6, // (an estimate, new with issue #1183: 35 s here, beside other work)
   'packages/cad/test/jig-defects.test.mjs': 0.4,
   'packages/cad/test/join-drop.test.mjs': 0.4,
   'packages/cad/test/machine-accel.test.mjs': 0.4,
