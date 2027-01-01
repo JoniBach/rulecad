@@ -8,7 +8,7 @@ import { refuse } from './given.mjs';
  * What tells whether a via or a track fits. The lists may grow as copper is laid: each question reads them as they are.
  * @param {object} b the board (its pcb_board)
  * @param {object} o rects: surface pads ({ layer, x, y, w, h }, a turned one's box, with its own corners as points);
- *   circles: holes and vias ({ x, y, r }, or corners as points and r 0); segs: tracks ({ a, b, layer, w }, w left out:
+ *   circles: holes and vias ({ x, y, r }, or corners as points and the radius round them); segs: tracks ({ a, b, layer, w }, w left out:
  *   width); via: the new via's pad; width: the new track's; clear: the gap to keep
  * @returns {{ edge: (x: number, y: number) => number, viaFree: (x: number, y: number, own: (c: object) => boolean) => boolean, trackFree: (a: object, c: object, layer: string, own: (c: object) => boolean) => boolean }}
  *   edge: how far inside the board; own: which copper the new piece may touch (a via still keeps 0.1 mm off its own

@@ -1,12 +1,14 @@
 // A cloned board's through-hole pads on a part turned by other than a quarter turn (a connector at 45°) are made as
 // the source board has them. They used to be drawn square to the board, as if the part were not turned, and a square
 // one as a round ring; a hole set off its pad's centre stayed where the unturned part had it. The fab's copper then
-// stood crooked to its slot and to the pads beside it, and could come closer to them than the source allows.
+// stood crooked to its slot and to the pads beside it, and could come closer to them than the source allows. A ground
+// plane's vias keep clear of a plated pad's own corners too, turned or not (issue #1174).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import jscad from '@jscad/modeling';
 import { fromKicadPcb, clone, render, checks, fabFiles, kicadFiles, solids } from '@rulecad/pcb';
+import { copperShape, toEdge, within } from '../board-shape.mjs';
 import { kicadCli, kicadDrc } from '../kicad.mjs';
 
 const jlcpcb = Object.fromEntries(
@@ -237,4 +239,64 @@ test("a pad given rect.turn: its hole's offset turns with it, as its sides and s
   // the hole 0.5 mm along the pad's width, turned with the pad (30°) and the part (90°)
   near(e.hole_offset_x, 0.5 * Math.cos((120 * Math.PI) / 180), 'offset x');
   near(e.hole_offset_y, 0.5 * Math.sin((120 * Math.PI) / 180), 'offset y');
+});
+
+// A chip's pad on the ground plane, which gets a via 1 mm to its right where there is room, and a plated pad of no net
+// beside that place: turned by deg, its centre at (x, y) from the via's place
+const planeVia = async (deg, rect, x, y) => {
+  const json = await render({
+    center: { x: 0, y: 0 },
+    width: 30,
+    height: 30,
+    thickness: 1.6,
+    track: 0.25,
+    layers: 4,
+    parts: [
+      {
+        name: 'U1',
+        x: 0,
+        y: 0,
+        layer: 'top',
+        courtyard: null,
+        pads: [{ pin: '1', hint: '1', smd: true, x: 0, y: 0, w: 1, h: 1 }],
+      },
+      {
+        name: 'J1',
+        x: 1 + x,
+        y,
+        layer: 'top',
+        courtyard: null,
+        pads: [{ pin: '1', x: 0, y: 0, hole: 0.6, outer: 1.2, rect: { ...rect, turn: deg } }],
+      },
+    ],
+    nets: {},
+    planes: { GND: { layer: 'inner1', pins: ['U1.1'] } },
+  });
+  const vias = json.filter((e) => e.type === 'pcb_via'),
+    { pts, r } = copperShape(json.find((e) => e.type === 'pcb_plated_hole'));
+  assert.equal(vias.length, 1, 'one via for the plane');
+  const [v] = vias;
+  assert.ok(!within(pts, v.x, v.y), "the via's middle is off the pad");
+  return { via: v, gap: toEdge(pts, v.x, v.y) - r - v.outer_diameter / 2 };
+};
+for (const [what, deg, rect] of [
+  ['a square pad', 0, { w: 1.7, h: 1.7, corner: 0 }],
+  ['a square pad turned 45 degrees', 45, { w: 1.7, h: 1.7, corner: 0 }],
+  ['a long pad', 0, { w: 1.2, h: 3, corner: 0 }],
+  ['a long pad turned 30 degrees', 30, { w: 1.2, h: 3, corner: 0 }],
+])
+  test(`a plane's via keeps the board's gap from the corners of ${what} (#1174)`, async () => {
+    // the pad's corner 0.5 mm from the middle of the via's first place, pointing at it: 0.1 mm from its copper
+    const half = Math.hypot(rect.w, rect.h) / 2,
+      to = (deg * Math.PI) / 180 - Math.atan2(rect.h, rect.w);
+    const { gap } = await planeVia(deg, rect, (half + 0.5) * Math.cos(to), (half + 0.5) * Math.sin(to));
+    assert.ok(gap >= 0.2 - 1e-6, `${gap} mm from the pad's copper, and the board's gap is 0.2 mm`);
+  });
+
+test("a plane's via beside an oval pad stays where it was: the pad's round end is no corner", async () => {
+  // the oval's round end is 0.38 mm from the via's copper; the corner of a box round the oval would be 0.13 mm from it
+  const { via, gap } = await planeVia(0, { w: 1.2, h: 3 }, 0.95, 1.9);
+  near(via.x, 1, "the via's first place, x");
+  near(via.y, 0, "the via's first place, y");
+  near(gap, 0.3793, "the gap to the oval's round end", 1e-3);
 });
