@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a plate on a pad its own size rests on a breakaway support, and is one piece",
+  "code": "print.pieces",
+  "level": "pass",
+  "must_not": ["print.pieces"]
+}

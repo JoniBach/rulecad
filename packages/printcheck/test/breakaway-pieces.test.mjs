@@ -83,6 +83,31 @@ test('a bit hovering over a lower ledge of the part is loose, and the part is no
   assert.equal(pieces.values.supports, undefined);
 });
 
+// the same over the part's highest face (#1044): most of a pad lies under what it holds, and most of a part lies beside a
+// bit over it
+test('a bit one support gap over the highest face of a part is loose, and the part is not its support', () => {
+  const block = box([-20, -20, 0], [20, 20, 10]);
+  for (const gap of [0.1, 0.15, 0.2, 0.3, 0.4]) {
+    const found = look([...block, ...box([-5, -5, 10 + gap], [5, 5, 11 + gap])]),
+      pieces = firstByCode(found, 'print.pieces');
+    assert.equal(pieces.level, 'warn', `${gap} mm over it\n${said(found)}`);
+    assert.deepEqual([pieces.values.pieces, pieces.values.supports], [2, undefined]);
+    assert.ok(Math.abs(pieces.values.loose[0] - 100) < 1e-6, said(found));
+    assert.match(pieces.text, /6% of a piece's top .* role: 'support'/);
+  }
+});
+
+test('a pad is a support while half of its top is under what it holds or it is the smaller, and as a support part at any size', () => {
+  const pads = (half) => box([-half, -half, 0], [half, half, 9.8]);
+  assert.equal(firstByCode(look([...slab, ...pads(28)]), 'print.pieces').level, 'pass'); // (51%)
+  assert.equal(firstByCode(look([...slab, ...pads(29)]), 'print.pieces').level, 'warn'); // (48%)
+  const parts = [{ triangles: slab }, { triangles: pads(60), role: 'support' }];
+  assert.equal(firstByCode(look([...slab, ...pads(60)], { parts }), 'print.pieces').level, 'pass');
+  // a foot 4 mm square and 4 tall on a thin pad 6 mm square, there to hold to the bed (44%)
+  const foot = [...box([-2, -2, 1], [2, 2, 5]), ...box([-3, -3, 0], [3, 3, 0.8])];
+  assert.deepEqual(firstByCode(look(foot), 'print.pieces').values, { pieces: 1, supports: 1 });
+});
+
 test('a part another part rests over is still said to be one piece, not a support', () => {
   const parts = [{ triangles: pad }, { triangles: slab }];
   const pieces = look([...pad, ...slab], { parts }).filter((x) => x.code === 'print.pieces');

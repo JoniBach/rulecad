@@ -927,13 +927,19 @@ export const PRINT_CHECKS = Object.freeze([
 // part with a stray bit over some lower ledge of it is no support. So a support is always lower than what it holds, and
 // the piece at the top of every such pile is left, however small it is beside its support. A piece nearer than half a
 // support gap is none either: the two print joined, and nothing would snip them apart (nearBed lets a pad stand half a
-// gap too low; this lets it stand half a gap too high). Nor is one that only grazes the underside.
+// gap too low; this lets it stand half a gap too high). Nor is one that only grazes the underside. Nor is one most of
+// whose top is bare and that is bigger than what is over it: a pad lies under what it holds, and a part with a stray
+// bit drawn one gap over its highest face lies mostly beside it (#1044). (A thin pad wider than the foot on it, to
+// hold to the bed, is smaller than the part.) Those are given apart, as `wide`: how much of each one's top is under
+// what is over it.
 function supportPieces({ eps, undersides: { resting } }, { pieces, facesIn }) {
-  const supports = new Set();
-  if (pieces.length < 2 || !resting.length) return supports;
+  const supports = new Set(),
+    wide = new Map();
+  if (pieces.length < 2 || !resting.length) return { supports, wide };
   const key = cornersKey(eps),
     pieceOf = new Map(pieces.flatMap((piece) => facesIn.get(piece).map((p) => [key(p), piece])));
-  const holds = new Map(); // how much each piece's top holds up, mm²
+  const holds = new Map(), // how much each piece's top holds up, mm²
+    over = new Map(); // and the pieces it holds
   for (const d of resting) {
     const above = pieceOf.get(key(d.p));
     if (!above) continue; // (another part's underside)
@@ -946,12 +952,27 @@ function supportPieces({ eps, undersides: { resting } }, { pieces, facesIn }) {
     }
     for (const [below, area] of under) {
       holds.set(below, (holds.get(below) ?? 0) + area);
+      over.set(below, (over.get(below) ?? new Set()).add(above));
       if (d.whole && area > hairOf(d.area)) supports.add(below);
     }
   }
   for (const [piece, area] of holds) if (area > RESTS) supports.add(piece);
-  return supports;
+  for (const piece of supports) {
+    const share = holds.get(piece) / topArea(facesIn.get(piece), piece.box.hi[2] - eps),
+      held = [...over.get(piece)].reduce((sum, x) => sum + x.volume, 0);
+    if (share < UNDER_IT && piece.volume > held) {
+      supports.delete(piece);
+      wide.set(piece, share);
+    }
+  }
+  return { supports, wide };
 }
+
+const UNDER_IT = 0.5; // how much of a support's top lies under what it holds, at the least
+
+// How much of a piece's very top there is, mm²: its faces up from z, those that face up
+const topArea = (faces, z) =>
+  faces.reduce((sum, p) => (p.every((v) => v[2] >= z) ? sum + Math.max(0, areaNormal(p)[2]) / 2 : sum), 0);
 
 // One piece: an assembly's parts are apart on purpose, so each part is held to it on its own. Its breakaway supports are
 // apart on purpose too: they are left out, and counted
@@ -959,7 +980,7 @@ function supportPieces({ eps, undersides: { resting } }, { pieces, facesIn }) {
 // joined, which is said as that, once, and they count as one (#1009)
 function onePiece(ctx, part) {
   const { shape } = part,
-    supports = supportPieces(ctx, shape),
+    { supports, wide } = supportPieces(ctx, shape),
     joins = ctx.joined.filter((x) => x.kind === 'pieces' && x.part === part),
     tooNear = joinedSum(joins),
     pieces = joinedUp(
@@ -987,12 +1008,16 @@ function onePiece(ctx, part) {
         ),
       ]
     : [];
+  // (one drawn on purpose as a pad wider than what it holds can still be said to be a support)
+  const pad = wide.size
+    ? `. Only ${Math.max(1, Math.round(100 * Math.min(...wide.values())))}% of a piece's top lies under the one drawn a support gap over it, so it is taken for the part, not for a support to snip off. If it is a support, make it a part of its own with role: 'support'`
+    : '';
   if (loose.length)
     return [
       ...near,
       finding(
         'warn',
-        `${pieces.length} pieces${supports.size ? `, besides ${besides}` : ''}: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over`,
+        `${pieces.length} pieces${supports.size ? `, besides ${besides}` : ''}: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over${pad}`,
         'print.pieces',
         { pieces: pieces.length, loose: loose.map((l) => l.volume), ...counted },
         loose.reduce((b, l) => grow(grow(b, [l.box.lo]), [l.box.hi]), emptyBox()),
@@ -1382,6 +1407,7 @@ const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 
  * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
  * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
+ * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
  * @returns {number | null} mm, null if nothing holds it up
  */
 export function widest(polys, held = () => true, under = [], bridge = 5, line = LINE) {
@@ -1407,7 +1433,6 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
     goal = enough / 2;
   /** @type {number[][][]} */
   const cells = [];
- * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
   for (const p of polys) for (let i = 1; i < p.length - 1; i++) cells.push([p[0], p[i], p[i + 1]]);
   let left = FINER_BUDGET;
   while (cells.length && best < goal && left-- > 0) {
@@ -1443,6 +1468,7 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
  * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
  * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
+ * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
  * @returns {number | null} mm
  */
 export function ledges(polys, held = () => true, under = [], bridge = 5, line = LINE) {
@@ -1468,7 +1494,6 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
       edges.push([k, a, b]);
     });
   const outline = edges
- * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
     .filter(([k]) => count.get(k) === 1)
     .map(([, a, b]) => [a, b])
     .filter(([a, b]) => held(a, b));

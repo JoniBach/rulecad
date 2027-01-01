@@ -163,8 +163,10 @@ What it checks:
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
   isn't a piece. Nor is a breakaway support: a piece whose highest face is a flat top that the check above counts as
   holding up another piece of the part. One nearer than half a `support_gap` to what is over it is neither a support nor
-  loose: the two print joined, and the warning says that, with the gap drawn. The tick says how many there are, so read that number: a stray bit drawn one
-  `support_gap` over the part's highest face looks just the same, and the part under it is counted as its support.
+  loose: the two print joined, and the warning says that, with the gap drawn. Nor is one a support when more than half
+  of its highest face is bare and it is bigger than what lies over it: a pad lies under what it holds, while a part
+  with a stray bit drawn one `support_gap` over its top lies mostly beside it, and the bit is called loose. A true pad
+  that large is cleared by making it a part of its own with `role: 'support'`. The tick says how many supports there are.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
   misses a tip like this, because each of its faces may slope at 45° or less. A shallow dip in a smoothed underside
