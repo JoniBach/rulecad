@@ -10,7 +10,11 @@ import { refuse } from '@rulecad/variables';
 const given = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
 /** A list, or what came where one goes, as a message shows it: a number as itself (JSON writes NaN as null). @param {unknown} v */
 export const shown = (v) =>
-  typeof v === 'number' || typeof v === 'bigint' ? String(v) : (JSON.stringify(v) ?? String(v));
+  typeof v === 'number' || typeof v === 'bigint'
+    ? String(v)
+    : Array.isArray(v)
+      ? `[${v.map(shown).join(',')}]`
+      : (JSON.stringify(v) ?? String(v));
 
 /**
  * A helper's options, or its sizes given as one object: `o` as it is, or refused where it is nothing.
@@ -41,13 +45,68 @@ export function byJscad(field, got, draw) {
   }
 }
 
+// (a list with anything in it that is no finite number)
+const notNumbers = (l) => Array.isArray(l) && Array.from(l).some((v) => !Number.isFinite(v));
+
 /**
- * A piece moved to `at`, the point a helper was given: refused as `at` where JSCAD cannot move by it.
+ * A piece moved to `at`, the point a helper was given: refused as `at` where JSCAD cannot move by it, or would move it
+ * to where no number is.
  * @template T
  * @param {number[]} at @param {T} g
  * @returns {T}
  */
-export const placed = (at, g) => byJscad('at', at, () => jscad.transforms.translate(/** @type {any} */ (at), g));
+export function placed(at, g) {
+  if (notNumbers(at))
+    refuse('shapes.input', `at is a point in numbers, [x, y, z] in mm (got ${shown(at)})`, { field: 'at', got: at });
+  return byJscad('at', at, () => jscad.transforms.translate(/** @type {any} */ (at), g));
+}
+
+// More of anything than this is a slip (a pitch in the wrong unit, a count worked out from 1 / 0), and drawing it runs
+// the program out of memory
+const MOST = 10_000;
+
+/**
+ * `segments` faces round a circle: refused where it is no number, or too many to draw. (Too few is JSCAD's to refuse.)
+ * @param {string} what @param {unknown} segments
+ * @returns {void}
+ */
+export function sides(what, segments) {
+  if (!Number.isFinite(segments) || Number(segments) > MOST)
+    refuse(
+      'shapes.input',
+      `${what}: segments is a number of faces round a circle, ${MOST} at most (got ${shown(segments)})`,
+      {
+        field: 'segments',
+        got: segments,
+      },
+    );
+}
+
+/**
+ * o's field is how many of a thing to draw: a whole number, 1 or more, and not too many to draw.
+ * @param {string} what @param {Record<string, unknown>} o
+ * @returns {void}
+ */
+export function counts(what, o) {
+  for (const [k, v] of Object.entries(o))
+    if (!(Number.isInteger(v) && Number(v) >= 1 && Number(v) <= MOST))
+      refuse('shapes.input', `${what}: ${k} is a whole number, 1 to ${MOST} (got ${given(v)})`, { field: k, got: v });
+}
+
+/**
+ * How many steps of `step` go along `length`: refused, by the step's name, where they are too many to draw.
+ * @param {string} what @param {string} field @param {number} step @param {number} length
+ * @returns {number}
+ */
+export function stepsIn(what, field, step, length) {
+  const n = Math.floor(length / step);
+  if (!(n <= MOST))
+    refuse('shapes.input', `${what}: a ${field} of ${step} mm is over ${MOST} of them in ${length} mm`, {
+      field,
+      got: step,
+    });
+  return n;
+}
 
 /** Each of o's fields is a length above 0 mm, and finite; `what` names the helper in the message. */
 export function sizes(what, o) {
@@ -64,12 +123,12 @@ export function atLeast0(what, o) {
 }
 
 /**
- * at is a point, a list of numbers: for a helper that adds to it before JSCAD sees it.
- * @param {string} what @param {unknown} at
+ * at is a point, a list of numbers, `least` of them or more: for a helper that adds to it before JSCAD sees it.
+ * @param {string} what @param {unknown} at @param {number} [least]
  * @returns {void}
  */
-export function point(what, at) {
-  if (!Array.isArray(at))
+export function point(what, at, least = 0) {
+  if (!Array.isArray(at) || at.length < least || notNumbers(at))
     refuse('shapes.input', `${what}: at is a point, [x, y, z] in mm (got ${shown(at)})`, { field: 'at', got: at });
 }
 

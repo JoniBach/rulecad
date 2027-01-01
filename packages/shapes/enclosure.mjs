@@ -15,7 +15,7 @@
 import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 import { seal } from './seal.mjs';
-import { sizes, atLeast0, range, optionsOf, byJscad } from './sizes.mjs';
+import { sizes, atLeast0, range, optionsOf, byJscad, counts, sides } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -47,6 +47,7 @@ export function rectOutline(w, h, options = {}) {
     );
   sizes('rectOutline', { w, h }); // (a text or Infinity, which are above 0 and no size)
   if (round > 0) {
+    sides('rectOutline', segments);
     const roundRadius = Math.min(round, w / 2 - THIN, h / 2 - THIN);
     return byJscad('segments', segments, () => roundedRectangle({ size: [w, h], roundRadius, segments }));
   }
@@ -300,6 +301,7 @@ export function vents(options) {
       field: 'count',
       got: count,
     });
+  counts('vents', { count });
   sizes('vents', { width, pitch, length, depth });
   // (slots closer than their width cross: their seams joined)
   return seal(
