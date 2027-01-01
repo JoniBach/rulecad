@@ -1,11 +1,14 @@
 // A printed beam's sag after creep is worked out under the loads that last (issue #646). Creep takes months: a belt's
 // push or a motor's reaction while it accelerates lasts a moment, yet the sag after creep was worked out under those too,
 // so a beam failed on a push that creeps nothing. A load a person says on a joint gives no time, so it is taken to last.
+// And the whole frame's buckling with a beam printed is judged for every beam, also one that only steadies others (#1171).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { byCode, relClose } from '../../../test/assert.mjs';
+import { buckling } from '@rulecad/fea/frame';
+import { solvable } from '../lib/frameprint.mjs';
 import { workspace, write, runNode, BIN } from './helpers.mjs';
 
 const LIB = pathToFileURL(path.join(path.dirname(BIN), '../lib/assembly.mjs')).href;
@@ -290,4 +293,158 @@ test('a post tried printed is held to the mix of loads that buckles the frame so
   } finally {
     done();
   }
+});
+
+// Two posts 2400 mm tall, fixed at their feet and stiff out of their plane, each with a mass on its top; between them a
+// rail at each of these heights, and outside them two short arms at each, whose masses pull the posts apart. Each rail is
+// then in tension, and still it is what keeps the posts from swaying
+const steadied = (kg, heights, frame = {}) => {
+  const post = { profile: '2040-misumi-hfs5' },
+    rail = { profile: '2020-misumi-hfs5' };
+  return {
+    title: 'Two posts',
+    kind: 'fit',
+    items: [
+      { id: 'z1', beam: post, from: [0, 0, 0], to: [0, 0, 2400], roll: 90 },
+      { id: 'z2', beam: post, from: [400, 0, 0], to: [400, 0, 2400], roll: 90 },
+      ...heights.flatMap((h, i) => [
+        { id: `x${i + 1}`, beam: rail, from: [10, 0, h], to: [390, 0, h] },
+        { id: `a${i + 1}`, beam: rail, from: [-160, 0, h], to: [-10, 0, h] },
+        { id: `b${i + 1}`, beam: rail, from: [410, 0, h], to: [560, 0, h] },
+      ]),
+    ],
+    joins: heights.flatMap((h, i) => [
+      { kind: 'blind', a: `x${i + 1}.a`, b: `z1.back@${h}` },
+      { kind: 'blind', a: `x${i + 1}.b`, b: `z2.front@${h}` },
+      { kind: 'blind', a: `a${i + 1}.b`, b: `z1.front@${h}` },
+      { kind: 'blind', a: `b${i + 1}.a`, b: `z2.back@${h}` },
+    ]),
+    loads: [
+      { mass: kg, at: 'z1.b' },
+      { mass: kg, at: 'z2.b' },
+      ...heights.flatMap((_, i) => [
+        { mass: 1, at: `a${i + 1}.top@10` },
+        { mass: 1, at: `b${i + 1}.top@140` },
+      ]),
+    ],
+    frame: { supports: { 'z1.a': 'fixed', 'z2.a': 'fixed' }, limit: 5, printed: 'petg', ...frame },
+  };
+};
+const triedPrinted = (found, id) => byCode(found, 'beam.printable').find((x) => x.refs.beam === id),
+  printedTogether = (found) => byCode(found, 'beam.printable').find((x) => Array.isArray(x.refs.printable)),
+  wholeFactor = (found) => byCode(found, 'frame.buckling').find((x) => x.values.factor != null).values.factor;
+
+test('a beam that no load squeezes is not said to be printable where the frame buckles with it printed', () => {
+  const { ws, done } = workspace();
+  try {
+    const r = probed(ws, { one: steadied(58, [1800]), two: steadied(40, [1800, 1000]), heavy: steadied(75, [1800]) });
+    // As drawn the frame stands over twice its load. With a rail as soft as a printed one each post stands nearly by
+    // itself, fixed at its foot and free at its top: P = pi^2 E I / 4 L^2 (Roark, table 15.1, case 1b), 407 N for a 2040
+    // the weak way (E 69,972 MPa, I 13,580 mm^4), and it holds 569 N. The frame falls between that and its load
+    const byHand = (Math.PI ** 2 * 69972 * 13580) / (4 * 2400 ** 2) / (58 * 9.80665);
+    assert.ok(wholeFactor(r.one) > 2, `as drawn ${wholeFactor(r.one)}`);
+    const rail = triedPrinted(r.one, 'x1');
+    assert.equal(rail.level, 'info', rail.text);
+    assert.equal(rail.refs.printable, false);
+    assert.equal(rail.refs.governs, 'buckling');
+    const factor = 2 * rail.values.margins.buckling;
+    assert.ok(factor > byHand && factor < 1, `${factor}, ${byHand} by hand: ${rail.text}`);
+    assert.match(rail.text, /^x1 needs al.*, in a case that hardly squeezes it itself, if at all/);
+    // the arms do not steady the posts: they can be printed, and all that is said to be is solved printed together
+    assert.deepEqual(printedTogether(r.one).refs.printable, ['a1', 'b1']);
+    // with two rails either can be printed and not both: the one that weakens the frame most goes back to its own material
+    for (const id of ['x1', 'x2']) assert.equal(triedPrinted(r.two, id).refs.printable, true);
+    const margin = (id) => triedPrinted(r.two, id).values.margins.buckling;
+    assert.ok(margin('x1') < margin('x2'), `${margin('x1')} against ${margin('x2')}`);
+    assert.deepEqual(printedTogether(r.two).refs.back, ['x1']);
+    assert.ok(printedTogether(r.two).values.margin >= 1);
+    // a frame that as drawn has less than the twice wanted is not shown to hold with any beam printed, and that is said
+    assert.ok(wholeFactor(r.heavy) > 1 && wholeFactor(r.heavy) < 2, `as drawn ${wholeFactor(r.heavy)}`);
+    const short = triedPrinted(r.heavy, 'a1');
+    assert.equal(short.refs.printable, false, short.text);
+    assert.match(short.text, /^a1 stays al\S+ until the frame itself holds:/);
+    assert.match(short.text, /As drawn, the frame already buckles at 1\.6\d times its load, where twice is wanted/);
+    assert.deepEqual(printedTogether(r.heavy).refs.printable, []);
+    assert.match(printedTogether(r.heavy).text, /the frame already buckles at 1\.6\d times its load/);
+  } finally {
+    done();
+  }
+});
+
+test('no beam is said to be printable in a frame that tips over, or whose factor may be lower than it is given', () => {
+  const { ws, done } = workspace();
+  try {
+    const beam = { profile: '2020-misumi-hfs5' },
+      // two posts and a rail in one plane, the rail near the top or near the foot
+      portal = (z, mass, supports) => ({
+        title: 'Portal',
+        kind: 'fit',
+        items: [
+          { id: 'z1', beam, from: [0, 0, 0], to: [0, 0, 400] },
+          { id: 'z2', beam, from: [400, 0, 0], to: [400, 0, 400] },
+          { id: 'x1', beam, from: [10, 0, z], to: [390, 0, z] },
+        ],
+        joins: [
+          { kind: 'blind', a: 'x1.a', b: `z1.back@${z}` },
+          { kind: 'blind', a: 'x1.b', b: `z2.front@${z}` },
+        ],
+        loads: [{ mass, at: 'x1.top@50%' }],
+        frame: { supports, printed: 'petg' },
+      });
+    const r = probed(ws, {
+      tips: portal(390, 20, { 'z1.a': 'pinned', 'z2.a': 'pinned' }),
+      hangs: portal(60, 1, { 'z1.b': 'pinned', 'z2.a': 'pinned' }),
+    });
+    // on pinned feet nothing holds the frame across its plane: it tips over, whichever of its two like posts is printed
+    assert.equal(wholeFactor(r.tips), 0);
+    for (const id of ['z1', 'z2', 'x1']) {
+      const x = triedPrinted(r.tips, id);
+      assert.equal(x.level, 'info', x.text);
+      assert.equal(x.refs.printable, false, x.text);
+      assert.equal(x.values.margins.buckling, 0, x.text);
+      assert.match(x.text, /As drawn, the frame already tips over under its load/);
+    }
+    assert.match(triedPrinted(r.tips, 'z2').text, /it does not hold: the frame tips over/);
+    assert.deepEqual(printedTogether(r.tips).refs.printable, []);
+    // hung from one pin, only its loads hold it there. The solve gives a factor with that held, the most it can be: far
+    // over twice, and no proof that the frame holds
+    const unsure = byCode(r.hangs, 'beam.printable').filter((x) => x.refs.notShown === 'buckling');
+    assert.ok(unsure.length, 'a beam of the hung frame is not shown to hold');
+    for (const x of unsure) {
+      assert.ok(x.values.margins.buckling > 1, x.text);
+      assert.equal(x.level, 'info', x.text);
+      assert.equal(x.refs.printable, false, x.text);
+      assert.match(x.text, /Nothing holds the frame at z2\.b \(r[xyz].*\) but its loads, .*so it is not shown to hold/);
+      assert.ok(!printedTogether(r.hangs).refs.printable.includes(x.refs.beam));
+      // what to do, and what keeps it back where every margin found is over 1
+      assert.match(x.text, /Hold the frame there \(a support, or a pinned one made fixed\), then check again/);
+      if (x.values.margin >= 1) assert.equal(x.refs.governs, 'buckling');
+    }
+    assert.ok(unsure.some((x) => x.values.margin >= 1));
+    // the whole frame's finding says it of those beams, with why and what to do
+    const all = printedTogether(r.hangs).text;
+    assert.match(all, /not shown to hold printed: nothing holds the frame at z2\.b \(r[xyz].*\) but its loads/);
+    assert.match(all, /Hold the frame there \(a support, or a pinned one made fixed\), then check again/);
+    for (const x of unsure) assert.match(all, new RegExp(`\\b${x.refs.beam}\\b.* not shown to hold printed`));
+  } finally {
+    done();
+  }
+});
+
+test('only a frame that can move is passed over as one that cannot be solved, with why: any other refusal is thrown on', () => {
+  const post = {
+    nodes: { a: [0, 0, 0], b: [0, 0, 300] },
+    elements: [
+      { id: 'z1', a: 'a', b: 'b', section: { A: 100, Iy: 1e4, Iz: 1e4, J: 1e4 }, material: { E: 7e4, nu: 0.33 } },
+    ],
+  };
+  const solve = (supports, loads) => solvable(() => buckling({ ...post, supports, loads }));
+  const down = [{ node: 'b', force: [0, 0, -100] }];
+  assert.ok(solve({ a: 'fixed' }, down).found.factors[0] > 1);
+  const swings = solve({ a: 'pinned' }, down);
+  assert.equal(swings.found, null);
+  assert.match(swings.why, /the frame is a mechanism/);
+  // (a load on an element that is not there is a fault in what the solve was given: #1165)
+  assert.throws(() => solve({ a: 'fixed' }, [{ element: 'z9', spread: [0, 0, -1] }]), { code: 'fea.frame.load' });
+  assert.throws(() => solvable(() => null.x), TypeError);
 });
