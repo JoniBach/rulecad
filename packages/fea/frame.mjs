@@ -502,7 +502,8 @@ function heldWhereLoose(K) {
 const ALONE = 1e-6,
   TIPS = 1e-9,
   TIPS_WHOLE = 1e-6, // (as the shears tell it too: no finer than they are found)
-  HELD_UP = 0.95;
+  HELD_UP = 0.95,
+  HALF = 0.5;
 
 // Eigenvalues and vectors of a small symmetric matrix by Jacobi rotations (A is used up): values[i] goes with
 // column i of V
@@ -1749,8 +1750,9 @@ export function frame(model, o = {}) {
   // B is of the axial forces alone, and so are the factors of any frame (README, Limits). Along a way the frame moves
   // unresisted the whole is known, as every element moves as a stiff body there: one that turns by ω under the force f it
   // carries (its shear too) is held up by f·d ω·ω − f·ω ω·d, for d from its one end to the other. Where that tells that
-  // the frame tips, it does. Where it holds the frame up by less than its axial forces tell, the factor found is the most
-  // it can be: the share of them it comes to is given with it (`held`), and the least the factor may be is that share of it.
+  // the frame tips, it does. Where it holds the frame up by less than its axial forces tell, the factor found may be too
+  // high. The share of them it comes to is given (`held`), and the least the factor may be is that share of it, or 0
+  // where the share is under HALF: then it is not found.
   const summed = (vectors, times) => {
     const y = new Float64Array(n);
     vectors.forEach((v, k) => {
@@ -1843,15 +1845,15 @@ export function frame(model, o = {}) {
     const whole = (A, by = null) => {
         const r = by ? by.length : m,
           { values, V } = jacobi(by ? square(r, (a, b) => across(A, by[a], by[b])) : A.slice(), r);
-        return Array.from(values, (value, c) => ({
-          value,
+        return Array.from(values, (size, c) => ({
+          size,
           by: Array.from({ length: m }, (_, j) =>
             by ? by.reduce((t, x, k) => t + x[j] * V[k * r + c], 0) : V[j * m + c],
           ),
-        })).sort((a, b) => b.value - a.value);
+        })).sort((a, b) => b.size - a.size);
       },
-      part = whole(felt).filter((d) => d.value > ALONE ** 2),
-      held = part.length
+      part = whole(felt).filter((d) => d.size > ALONE ** 2),
+      holding = part.length
         ? whole(
             taken,
             part.map((d) => d.by),
@@ -1861,7 +1863,7 @@ export function frame(model, o = {}) {
       all =
         sheared && taken.map((t, k) => t + els.reduce((s, _, e) => s + ofShears(sheared[e], ofEach[e], k), 0) / most),
       full = all ? whole(all) : [],
-      tips = [held[0]?.value > -TIPS && held[0], full[0]?.value > TIPS_WHOLE && full[0]].find(Boolean);
+      tips = [holding[0]?.size > -TIPS && holding[0], full[0]?.size > TIPS_WHOLE && full[0]].find(Boolean);
     if (tips) {
       // (named by the ways it is made of: those that move most in it)
       const shares = as.map((a) => Math.abs(a.reduce((s, x, j) => s + x * tips.by[j], 0))),
@@ -1873,9 +1875,9 @@ export function frame(model, o = {}) {
       };
     }
     // (each direction in the size that takes 1 N·mm)
-    const unit = held.map(({ value, by }) => by.map((x) => x / Math.sqrt(-value))),
+    const unit = holding.map(({ size, by }) => by.map((x) => x / Math.sqrt(-size))),
       sized = unit.map((by) => by.map((x) => x / Math.sqrt(most))),
-      share = all && unit.length ? Math.max(0, -whole(all, unit)[0].value) : 1;
+      share = all && unit.length ? Math.max(0, -whole(all, unit)[0].size) : 1;
     return {
       ...LEFT,
       rests: ways.filter((_, k) => feels[k]).map(nameOf),
@@ -1982,18 +1984,19 @@ export function frame(model, o = {}) {
   }
 
   // the first `count` factors under these axial forces and their shapes, each vector over the free freedoms too
-  const leastOf = (share, [factor]) => (share < 1 && factor !== undefined ? { least: share * factor } : {});
+  const leastOf = (share, [found]) =>
+    share < 1 && found !== undefined ? { least: share < HALF ? 0 : share * found } : {};
   function buckled(r, count) {
     const axial = axialOf(r),
       lean = leanedOn(axial, ways.length ? shearsOf(r) : null),
-      { tipped, rests, held } = lean,
+      { tipped, rests } = lean,
       over = lean.over.slice(0, count);
     const found = tipped.length ? { factors: over.map(() => 0), vectors: over } : firstFactors(axial, lean, count);
     return {
       factors: found.factors,
       modes: found.factors.map((k, i) => ({ factor: k, shape: shapeOf(found.vectors[i]) })),
       vectors: found.vectors,
-      more: tipped.length ? { tipped } : rests.length ? { rests, ...leastOf(held, found.factors) } : {},
+      more: tipped.length ? { tipped } : rests.length ? { rests, ...leastOf(lean.held, found.factors) } : {},
     };
   }
 

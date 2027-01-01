@@ -2237,7 +2237,8 @@ export function frameChecks(fm, f, options = {}) {
   }
   try {
     const { fine, bk, mix, joints, least } = drawnBuckling(fm, results[0]),
-      factor = bk.factors[0];
+      factor = bk.factors[0],
+      rests = bk.rests ?? [];
     const shape = bk.modes[0].shape,
       lead = Object.entries(shape).reduce((p, q) =>
         Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
@@ -2267,27 +2268,35 @@ export function frameChecks(fm, f, options = {}) {
     } else {
       // (`least`: where not every mix of the joints' loads could be ruled out, the least any may come to. Where nothing
       // bounds them the frame is not shown to hold, nor to be near it: said for information)
+      // (`hung`: the loads hold the frame up one way by less than the forces along its beams tell, so that its factor may
+      // be under the margin though the one found is not: not shown to hold)
       const near = factor < margin,
-        maybe = least != null && least < margin,
-        level = factor < 1 ? 'fail' : near || maybe ? 'warn' : least === null ? 'info' : 'pass',
-        rests = bk.rests ?? [];
+        hung = !near && bk.least < margin,
+        unbounded = least != null && least < margin,
+        maybe = hung || unbounded,
+        lowest = Math.min(hung ? bk.least : Infinity, unbounded ? least : Infinity),
+        level = factor < 1 ? 'fail' : near || maybe ? 'warn' : least === null ? 'info' : 'pass';
       const others =
         least === null
           ? ', and the others could not be bounded, so one of them may be worse'
-          : `, and none comes to less than ${n3(least ?? factor, 1)} times${maybe && !near ? `, where about ${margin} is wanted` : ''}`;
+          : `, and none comes to less than ${n3(least ?? factor, 1)} times${unbounded && !near ? `, where about ${margin} is wanted` : ''}`;
       f(
         level,
         `the whole frame, with the joins' springs, buckles first at ` +
-          `${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn${mix}, ${beam} moving most: ` +
-          `${near ? 'too near it: brace it, or a stiffer profile' : 'far from it'} ` +
+          `${n3(factor, 1)} times its load as drawn${mix}, ${beam} moving most: ` +
+          `${near ? 'too near it: brace it, or a stiffer profile' : hung ? 'not shown to be far from it' : 'far from it'} ` +
           `(rests on ${restsJoins})` +
           `${least === undefined ? '' : `. Its joints have too many loads to try every mix of ways they can act: this is the worst found${others}`}` +
-          `${rests.length ? `. Nothing holds it at ${listed(rests)}, where its loads pull it back as a hanging frame's do: the figure is with it held there, so the true one may be lower` : ''}`,
-        near ? `frame buckles at ${n3(factor, 1)}×` : maybe ? `frame may buckle at ${n3(least, 1)}×` : null,
+          `${rests.length ? `. Nothing holds it at ${listed(rests)} but its loads, which pull it back as a hanging frame's do, and it is judged as it swings there` : ''}` +
+          `${hung ? `: they hold it up by less than the forces along its beams tell, so it may buckle at ${n3(bk.least, 1)} times its load, where about ${margin} is wanted. Hold it there with "frame": { "supports" } (one more, or a pinned one made fixed) and check again` : ''}`,
+        near ? `frame buckles at ${n3(factor, 1)}×` : maybe ? `frame may buckle at ${n3(lowest, 1)}×` : null,
         {
           code: 'frame.buckling',
           at: r4(fm.nodes[lead[0]] ?? fm.nodes[Object.keys(fm.nodes)[0]]),
-          values: { factor: r3(factor), ...(least == null ? {} : { least: r3(least) }) },
+          values: {
+            factor: r3(factor),
+            ...(hung || least != null ? { least: r3(Math.min(lowest, least ?? Infinity)) } : {}),
+          },
           refs: { beam, restsOn, ...jointRefs({ joints }), ...(rests.length ? { rests } : {}) },
         },
       );
@@ -2347,7 +2356,7 @@ function drawnBuckling(fm, drawn) {
   const closeness = (o) => {
     try {
       const bk = fine.buckling({ ...o, count: 1 });
-      return { bk, closeness: bk.tipped ? Infinity : 1 / bk.factors[0] };
+      return { bk, closeness: bk.tipped ? Infinity : 1 / (bk.least ?? bk.factors[0]) }; // (by the least it may be)
     } catch (e) {
       if (e.code !== 'fea.frame.compression') throw e;
       unsqueezed = e; // (nothing is squeezed: it never buckles)

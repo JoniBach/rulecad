@@ -217,9 +217,8 @@ function drawnSags(fm, ctx, targets, tried) {
 // before, as it often does again: it spares solves, and changes nothing else). Null where no case squeezes anything, so
 // that nothing can buckle. Else { factor, lead (the beam that moves most), of (the case) }, and with it:
 // - `tips` where a case tips the frame over before anything buckles: the factor is then 0;
-// - `rests` where in any case nothing holds the frame one way but its loads, as a frame hangs from its pins: the true
-//   factor may be lower than the one given, which is with the frame held there. Where it is so in the case given, the
-//   freedoms by name;
+// - `least` where in some case its loads hold the frame up, as it hangs from its pins, by less than the forces along its
+//   beams tell: its factor may be as low as that. `rests`: the freedoms by name, where it is so in the case given;
 // - or `unfound`, why there is no factor, where the frame cannot be solved. A printed beam is not shown to hold there
 function frameBuckling(model, tried, cases) {
   const { found: w, why } = solvable(() =>
@@ -241,7 +240,8 @@ function frameBuckling(model, tried, cases) {
     factor: w.tipping ? 0 : w.factors[0],
     lead: lead[0].split(/[.@#/]/)[0],
     tips: !!w.tipping,
-    rests: w.rests ?? (w.resting ? [] : null),
+    least: w.least,
+    rests: w.rests ?? [],
   };
 }
 
@@ -342,7 +342,8 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn) {
       I = Math.min(c.section.Iy, c.section.Iz),
       Pcr = (Math.PI ** 2 * c.E * I) / c.b.L ** 2;
     const buckle = buckles && { ...buckles, by: buckles.of ? squeezeOf(c.b, buckles.of.axial) : null },
-      proven = !buckle?.unfound && !buckle?.rests; // (a factor not found, or that may be lower than it is given)
+      // (a factor not found, or one that is enough and may yet be too low)
+      proven = !buckle?.unfound && !(buckle?.least < margin && buckle.factor >= margin);
     const m = {
       deflection: def?.margin ?? Infinity,
       creepSag: creepSag?.margin ?? Infinity,
@@ -401,8 +402,13 @@ const times = (factor) => (factor < 0.005 ? 'under 0.01' : n3(factor, 2));
 // what to do where a beam is not shown to hold, as the frame is held by its loads alone or cannot be solved
 const HOLD_IT = 'Hold the frame there (a support, or a pinned one made fixed), then check again';
 
+// why a frame held up by its loads alone is not shown to hold
+const capital = (t) => t[0].toUpperCase() + t.slice(1);
+const hungSaid = ({ rests, least }) =>
+  `nothing holds the frame ${rests.length ? `at ${freedomsSaid(rests)}` : 'one way'} but its loads${rests.length ? '' : ', in some of its cases'}, as a hanging frame's do, and by less than the forces along its beams tell: it may buckle at ${times(least)} times its load`;
+
 // the whole frame's buckling with a beam printed, in a few words
-function sayBuckling({ buckle: q, euler, c }) {
+function sayBuckling({ buckle: q, euler, c, proven }) {
   if (q.unfound)
     return `the whole frame's buckling with it printed is not found, so it is not shown to hold: ${q.unfound}. ${HOLD_IT}`;
   const alone = `Euler's load for it alone, both ends pinned, is ${n3(euler, 0)} N`;
@@ -412,10 +418,8 @@ function sayBuckling({ buckle: q, euler, c }) {
       q.by >= 0.05
         ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
         : ', in a case that hardly squeezes it itself, if at all',
-    rests = q.rests
-      ? `. Nothing holds the frame ${q.rests.length ? `at ${freedomsSaid(q.rests)}` : 'one way'} but its loads${q.rests.length ? '' : ', in another case'}, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold. ${HOLD_IT}`
-      : '';
-  return `the whole frame with it printed buckles at ${q.rests ? 'no more than ' : ''}${times(q.factor)} times its load${lead}${along}, twice wanted${rests}; ${alone}`;
+    low = proven ? '' : `. ${capital(hungSaid(q))}, so it is not shown to hold. ${HOLD_IT}`;
+  return `the whole frame with it printed buckles at ${times(q.factor)} times its load${lead}${along}, twice wanted${low}; ${alone}`;
 }
 
 // freedoms by node: z1.a (rx, ry), z2.a (rx)
@@ -429,11 +433,7 @@ function sayNotShown(tried) {
   const reasons = new Map();
   for (const { proven, buckle: q, c } of tried) {
     if (proven) continue;
-    const why = q.unfound
-      ? `the frame's buckling with it printed is not found: ${q.unfound}`
-      : q.rests.length
-        ? `nothing holds the frame at ${freedomsSaid(q.rests)} but its loads, as a hanging frame's do`
-        : "nothing holds the frame one way but its loads in some of its cases, as a hanging frame's do";
+    const why = q.unfound ? `the frame's buckling with it printed is not found: ${q.unfound}` : hungSaid(q);
     reasons.set(why, [...(reasons.get(why) ?? []), c.b.id]);
   }
   const each = [...reasons].map(

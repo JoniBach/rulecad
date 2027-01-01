@@ -829,7 +829,8 @@ function eulerReader(req, m, worse) {
   };
 }
 
-// the whole frame's first buckling factor, in the case that buckles it soonest (one with nothing in compression has
+// the whole frame's first buckling factor (or the least it may be, where its loads hold it up as it hangs by less than
+// its axial forces tell, and that is under the limit), in the case that buckles it soonest (one with nothing in compression has
 // none). `from`: the case it was in the last design, a good one to try first. Gives that of this design
 function bucklingChecks(req, solved, worse, from) {
   const L = req.limits,
@@ -839,12 +840,13 @@ function bucklingChecks(req, solved, worse, from) {
       { from },
     );
   if (!w) return null;
+  const factor = w.least < L.buckling.factor ? w.least : w.factors[0];
   worse({
     limit: 'buckling',
     where: 'frame',
-    value: w.factors[0],
+    value: factor,
     allowed: L.buckling.factor,
-    ratio: L.buckling.factor / w.factors[0],
+    ratio: L.buckling.factor / factor,
     case: held[w.at].label,
   });
   return w;
