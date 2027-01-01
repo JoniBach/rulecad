@@ -290,12 +290,12 @@ test('the docs site is rebuilt, and the slow tests run, when a script they are m
   // (the versions of what is installed: JSCAD, Manifold, esbuild)
   assert.ok(covers(pages, 'package-lock.json'), 'pages.yml names package-lock.json');
 
-  const slow = pathsOf('slow-tests.yml', 'pull_request');
-  const scripts = slow.filter((p) => /^scripts\/[^*]+\.mjs$/.test(p));
+  const nightly = pathsOf('slow-tests.yml', 'pull_request');
+  const scripts = nightly.filter((p) => /^scripts\/[^*]+\.mjs$/.test(p));
   assert.ok(scripts.includes('scripts/examples-sweep.mjs') && scripts.includes('scripts/test.mjs'), scripts.join(', '));
-  assert.deepEqual(uncovered(slow, importsOf(scripts)), [], 'modules its scripts import that slow-tests.yml lacks');
+  assert.deepEqual(uncovered(nightly, importsOf(scripts)), [], 'modules its scripts import that slow-tests.yml lacks');
   // (each script by name: a change to any other would hold four systems for hours)
-  assert.ok(!covers(slow, 'scripts/release.mjs'), 'slow-tests.yml does not name every script');
+  assert.ok(!covers(nightly, 'scripts/release.mjs'), 'slow-tests.yml does not name every script');
 });
 
 test('the test job runs in parts side by side on each Node, each part a share of the files, within a limit', () => {
