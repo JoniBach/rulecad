@@ -9,6 +9,7 @@ joints, motors and frames have pages of their own, linked from [Assemblies](../R
 - [Fits](#fits)
 - [Placing items](#placing-items)
 - [Progress](#progress)
+- [Values for the parts of a component](#values-for-the-parts-of-a-component)
 - [Values from other parts](#values-from-other-parts)
 <!-- /contents -->
 
