@@ -521,13 +521,7 @@
       "findings": []
     },
     "bench/benchmarks/joint-gauge": {
-      "findings": [
-        {
-          "code": "print.island",
-          "level": "warn",
-          "reason": "one point starts in mid-air at z 7.7 mm, the lowest point of a tip hanging down; a single point, which the slicer bridges, not yet slanted off"
-        }
-      ]
+      "findings": []
     },
     "bench/benchmarks/joint-hanger": {
       "findings": []

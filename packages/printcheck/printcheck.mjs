@@ -2929,8 +2929,36 @@ function piecesAndTips(polys, eps, drop, hang = 1) {
     }
     return true;
   };
+  // A point can be joined to what holds it by slivers alone (#1135). Corners a sliver joins within drop of each other are
+  // one point, split; and a corner that lies along a sliver's long edge touches the face beyond it, so that edge's ends
+  // are its neighbours. Held when any of them, or of the corners they meet, comes no higher than drop above it
+  let bySliver = null;
+  const heldBySliver = (i) => {
+    if (!bySliver) {
+      bySliver = new Map();
+      for (const [n, f] of faces.entries())
+        if (sliver[n]) for (const v of f) bySliver.has(v) ? bySliver.get(v).push(f) : bySliver.set(v, [f]);
+    }
+    const top = at[i][2] + drop,
+      point = new Set([i]),
+      far = (a, b) => Math.hypot(...sub(at[a], at[b]));
+    const low = (j) => !point.has(j) && at[j][2] <= top;
+    for (const v of point)
+      for (const f of bySliver.get(v) ?? []) for (const j of f) if (far(j, v) <= drop && at[j][2] <= top) point.add(j);
+    for (const v of point) {
+      if ([...near[v]].some(low)) return true;
+      for (const f of bySliver.get(v) ?? []) {
+        const longest = Math.max(...f.map((a, k) => far(a, f[(k + 1) % f.length])));
+        const along = f.findIndex((a, k) => far(a, f[(k + 1) % f.length]) === longest),
+          ends = [f[along], f[(along + 1) % f.length]];
+        if (!ends.includes(v) && ends.some(low)) return true;
+      }
+    }
+    return false;
+  };
   at.forEach((v, i) => {
-    if (!near[i].size || facing[i] >= 0 || [...near[i]].some((j) => at[j][2] - v[2] <= drop) || !narrow(i)) return;
+    if (!near[i].size || facing[i] >= 0 || [...near[i]].some((j) => at[j][2] - v[2] <= drop)) return;
+    if (!narrow(i) || heldBySliver(i)) return;
     if (!tips.some((t) => Math.hypot(t[0] - v[0], t[1] - v[1], t[2] - v[2]) < 1)) tips.push(v);
   });
   return { pieces, tips, facesIn };

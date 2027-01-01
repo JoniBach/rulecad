@@ -28,3 +28,5 @@ part of its own with `role: 'support'`. Draw a support part the printer's `suppo
 
 - A solid that touches the underside of another in the same part holds it, and the two count as one piece. A slab on a
   touching pad was called a bridge as wide as the slab, and a smaller pad a loose piece (#1108).
+- A point joined to what holds it only by slivers is no longer said to start in mid-air (`print.island`). One that hangs,
+  with nothing beside it, still is (#1135).
