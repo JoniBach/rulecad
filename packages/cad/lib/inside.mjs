@@ -24,7 +24,7 @@ const shown = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
 /**
  * Values given to an item that is an assembly, each by its whole name: { foot: { w: 16 } } and { "foot.w": 16 } are both
  * { "foot.w": 16 }. Refused: a name with no item before the variable, and one variable given both ways.
- * @param {any} given @param {string} said the field, as a refusal names it ("item l: set") @param {{ file?: string, path?: string }} [where]
+ * @param {unknown} given @param {string} said the field, as a refusal names it ("item l: set") @param {{ file?: string, path?: string }} [where]
  * @returns {Record<string, any>}
  */
 export function insideValues(given, said, where = {}) {
@@ -93,7 +93,7 @@ export function itemsIn(project, assembly) {
  * build says what is wrong with those.
  * @param {string} project @param {string} assembly @param {string} name <item>.<variable>, or on through the assemblies inside
  * @param {string} said what gives it, as a refusal names it @param {{ file?: string, path?: string }} [where]
- * @param {{ releases?: boolean }} [options] @returns {any}
+ * @param {{ releases?: boolean }} [options] @returns {Record<string, any> | null}
  */
 export function variableInside(project, assembly, name, said, where = {}, { releases = true } = {}) {
   const refuse = (why) => {
@@ -156,7 +156,7 @@ export const IN_FROM = `. An expression goes in the item's "from"`;
 
 /**
  * Refuse a value a variable does not take, as the build of its object would, but by the field that gives it.
- * @param {string} name @param {any} d the variable (variableInside) @param {any} value
+ * @param {string} name @param {Record<string, any> | null | undefined} d the variable (variableInside) @param {unknown} value
  * @param {string} said @param {{ file?: string, path?: string }} [where] @param {string} [hint] added where the value is
  *   text and the variable a number
  */
@@ -182,7 +182,7 @@ const WORDS = {
   fitting: 'a printed fitting',
   panel: 'a panel',
 };
-/** What sort of item it is, in words @param {any} it */
+/** What sort of item it is, in words @param {Record<string, any>} it @returns {string} */
 export const kindSaid = (it) => WORDS[kindsOf(it)[0]] ?? 'none that is drawn';
 
 // What each kind of item reads of the fields that give an item values; a field a kind does not read is refused by name,
@@ -205,7 +205,7 @@ const INSTEAD = {
 /**
  * Refuse a field that gives an item values its kind does not read, which the build would pass over: a beam's "set", a
  * variant of an assembly, a layout's values on a bought part.
- * @param {any} it @param {{ file?: string, path?: string }} [where] the item's place
+ * @param {Record<string, any>} it @param {{ file?: string, path?: string }} [where] the item's place
  * @param {(it: any) => boolean} [motor] whether a bought item is a motor, whose figures go in "motor"
  */
 export function refuseUnread(it, where = {}, motor = () => false) {
@@ -230,7 +230,7 @@ export function refuseUnread(it, where = {}, motor = () => false) {
  * Refuse a pose's value that goes to no item, or to one that takes none, in whichever pose is built: each names an item
  * of the assembly and a variable of its object ("action.travel"), or goes on inside an item that is an assembly
  * ("left.foot.w"). An object's own variable, and every value, is held as the pose is built.
- * @param {any} a the assembly @param {string} project @param {string} file as said
+ * @param {Record<string, any>} a the assembly @param {string} project @param {string} file as said
  */
 export function refusePoses(a, project, file) {
   const items = (a.items || []).filter((it) => it?.id != null);
