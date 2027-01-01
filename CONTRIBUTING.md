@@ -36,9 +36,11 @@ full, and a test holds every published value to these.
   printer, the plastic, and what you measured against what the design says.
 
 Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
-the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
-forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
-GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. A label a workflow
+looks for on a pull request (`every platform`, `no change note`, `no size change`: each is told of below) does nothing
+at all while it does not exist. So the labels the forms and the workflows name are kept in one list,
+`.github/labels.yml`: a new label goes on the list and in the repository together (on GitHub: Issues, Labels, New
+label), and `test/community-labels.test.mjs` fails on a form, a workflow or this page when it names a label the list
 lacks.
 
 ## Code

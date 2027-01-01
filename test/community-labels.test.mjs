@@ -2,18 +2,22 @@
 // that the repository does not have: the "Correct a rule" form asked for `rules`, no such label existed, and every
 // report of a wrong figure arrived unlabelled. A test cannot ask GitHub which labels the repository has, so the labels
 // the forms use are kept in one list, .github/labels.yml, which is made in the repository together with each label:
-// here every label a form names must be on it. The files are read line by line, as test/community.test.mjs reads
-// them, since the repository adds no YAML parser.
+// here every label a form names must be on it. So must every label a workflow or a script looks for on a pull request,
+// and every one CONTRIBUTING.md tells an author to use: three of those were read for weeks before they existed, and
+// the guards they stand for stayed quiet (issue #1061). The files are read line by line, as test/community.test.mjs
+// reads them, since the repository adds no YAML parser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OPT_OUT } from '../scripts/notes-check.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, name), 'utf8').replace(/\r\n/g, '\n');
 const FORMS = '.github/ISSUE_TEMPLATE';
 const LIST = '.github/labels.yml';
+const WORKFLOWS = '.github/workflows';
 
 /** A YAML value as written, without the quotes round it, or (unquoted) without the comment after it. */
 const plain = (value) => {
@@ -61,6 +65,20 @@ function listed(text) {
     else if (description && out.length) out[out.length - 1].description = plain(description[1]);
   }
   return out;
+}
+
+/**
+ * The labels a workflow looks for on a pull request, in each way an expression asks for one:
+ * `contains(github.event.pull_request.labels.*.name, 'a label')`, or the label just added,
+ * `github.event.label.name == 'a label'`. A label asked for in another way is given as "?", for the test to refuse.
+ * @param {string} text the workflow
+ * @returns {string[]}
+ */
+function readLabels(text) {
+  const lines = text.split('\n').filter((line) => !line.trim().startsWith('#'));
+  return [
+    ...lines.join('\n').matchAll(/\blabels\.\*\.name\b(?:\s*,\s*'([^']+)')?|\blabel\.name\b(?:\s*[!=]=\s*'([^']+)')?/g),
+  ].map((m) => m[1] ?? m[2] ?? '?');
 }
 
 const forms = fs.readdirSync(path.join(ROOT, FORMS)).filter((name) => /\.ya?ml$/.test(name) && name !== 'config.yml');
@@ -114,6 +132,51 @@ test('every label an issue form applies is on the list of labels, so it is made 
     `labels a form applies that ${LIST} lacks. GitHub leaves off a label the repository does not have, and the ` +
       'report arrives unlabelled: make the label in the repository and add it to the list, together',
   );
+});
+
+test('every label a workflow or a script looks for on a pull request is on the list of labels', () => {
+  assert.deepEqual(
+    readLabels("# contains(x.labels.*.name, 'not read')\nif: contains(x.labels.*.name, 'every one')\n"),
+    ['every one'],
+  );
+  assert.deepEqual(readLabels("if: github.event.label.name == 'a b' && !contains(x.labels.*.name,\n  'c')\n"), [
+    'a b',
+    'c',
+  ]);
+  assert.deepEqual(readLabels('if: contains(x.labels.*.name, env.LABEL)\n'), ['?']);
+  const wanted = [{ where: 'scripts/notes-check.mjs', label: OPT_OUT }];
+  for (const name of fs.readdirSync(path.join(ROOT, WORKFLOWS)).filter((n) => /\.ya?ml$/.test(n)))
+    for (const label of readLabels(read(`${WORKFLOWS}/${name}`))) wanted.push({ where: name, label });
+  for (const label of ['every platform', 'no size change'])
+    assert.ok(
+      wanted.some((w) => w.where === 'test.yml' && w.label === label),
+      `"${label}" is read from test.yml`,
+    );
+  const names = listed(read(LIST)).map((label) => label.name);
+  assert.deepEqual(
+    [...new Set(wanted.filter((w) => !names.includes(w.label)).map((w) => `${w.where}: ${w.label}`))],
+    [],
+    `labels looked for on a pull request that ${LIST} lacks. A label the repository does not have is never on a pull ` +
+      'request, and what it stands for never runs: make the label in the repository and add it to the list, together',
+  );
+});
+
+test('every label CONTRIBUTING.md and the pull request template tell an author to use is on the list of labels', () => {
+  const names = listed(read(LIST)).map((label) => label.name);
+  for (const page of ['CONTRIBUTING.md', '.github/pull_request_template.md']) {
+    const told = [
+      ...read(page).matchAll(
+        /\blabel(?:led)?\s+(?:(?:the|a|that|it)\s+(?:pull\s+request\s+)?)?(?:`([^`]+)`|"([^"]+)")/g,
+      ),
+    ].map((m) => m[1] ?? m[2]);
+    const known = page === 'CONTRIBUTING.md' ? ['every platform', OPT_OUT, 'no size change'] : [OPT_OUT];
+    for (const label of known) assert.ok(told.includes(label), `${page} tells of "${label}" (${told.join(', ')})`);
+    assert.deepEqual(
+      told.filter((label) => !names.includes(label)),
+      [],
+      `labels ${page} tells an author to use that ${LIST} lacks`,
+    );
+  }
 });
 
 test('the "Correct a rule" form labels its reports `rules`, and the fault and print forms `bug`', () => {
