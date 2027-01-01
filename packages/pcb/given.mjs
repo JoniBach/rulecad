@@ -149,7 +149,8 @@ export const MODEL = object(
 );
 
 // (d is held where the function reads it: a rule set cad clone wrote before may hold an unplated slot with none)
-const HOLE = (reads) => object({ x: num, y: num, ...(reads ? { d: num } : {}) }, 'a hole, { x, y, d }');
+const HOLE = (reads) =>
+  object({ x: num, y: num, slot: maybe(pair), turn: maybe(num), ...(reads ? { d: num } : {}) }, 'a hole, { x, y, d }');
 const PINS = listOf(word, "a list of pins (['U1.3', 'C4.1'])");
 const TRACK = object({ a: point, b: point, width: num, layer: word }, 'a track');
 const VIA = object({ x: num, y: num, pad: num, hole: num }, 'a via');

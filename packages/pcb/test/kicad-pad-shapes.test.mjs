@@ -11,8 +11,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fromKicad, fromKicadPcb, clone, footprint, learnPlacement, part, render, fabFiles } from '@rulecad/pcb';
-import { checks, kicadFiles, outputs, routeStore, sameCircuit, solids } from '@rulecad/pcb';
-import { byCode } from '../../../test/assert.mjs';
+import { checks, holes as holesOf, kicadFiles, outputs, routeStore, sameCircuit, solids } from '@rulecad/pcb';
+import jscad from '@jscad/modeling';
+import { kicadCli, kicadFab } from '../kicad.mjs';
+import { byCode, firstByCode } from '../../../test/assert.mjs';
 
 const jlcpcb = Object.fromEntries(
   Object.entries(createRequire(import.meta.url)('@rulecad/rules/jlcpcb.json').rules).map(([k, r]) => [k, r.value]),
@@ -158,15 +160,12 @@ test('a KiCad board with a surface pad off its place and an unplated slot is rea
       [j1] = circuit.parts;
     assert.deepEqual([j1.pads[0].x, j1.pads[0].y], [0.2, 0], 'the copper is moved');
     assert.ok(!('hole' in j1.pads[0]) && !('hole_offset' in j1.pads[0]), 'and no hole is made of it');
-    // a round hole that takes all of the slot, and the slot's own sizes
-    assert.deepEqual(j1.holes, [{ x: 6, y: 0, d: 1.7, slot: [0.6, 1.7] }]);
-    assert.deepEqual(circuit.holes, [{ x: 10, y: -10, d: 4, slot: [2, 4] }]);
+    // the slot's own sizes, its turn (in its part's frame, or the board's) and its longer side
+    assert.deepEqual(j1.holes, [{ x: 6, y: 0, d: 1.7, slot: [0.6, 1.7], turn: 0 }]);
+    assert.deepEqual(circuit.holes, [{ x: 10, y: -10, d: 4, slot: [2, 4], turn: 0 }]);
     assert.deepEqual(learnPlacement(circuit), []);
     const k = clone(circuit);
-    assert.match(
-      k.notes.join('\n'),
-      /as wide as the slot is long: J1's 0\.6 x 1\.7 mm as 1\.7 mm, the board's 2 x 4 mm/,
-    );
+    assert.doesNotMatch(k.notes.join('\n'), /slot/, 'nothing to say: a slot is drilled as a slot');
     const json = await render({ thickness: 1.6, track: 0.25, ...k });
     const [p] = json.filter((e) => e.type === 'pcb_smtpad'),
       [peg, own] = json.filter((e) => e.type === 'pcb_hole');
@@ -174,7 +173,8 @@ test('a KiCad board with a surface pad off its place and an unplated slot is rea
     near(p.y, pad[1], 'the pad, y');
     near(peg.x, hole[0], 'the peg, x');
     near(peg.y, hole[1], 'the peg, y');
-    assert.deepEqual([peg.hole_diameter, own.hole_diameter], [1.7, 4]);
+    assert.deepEqual([peg.hole_width, peg.hole_height, peg.ccw_rotation], [0.6, 1.7, turn]);
+    assert.deepEqual([own.hole_width, own.hole_height, own.ccw_rotation], [2, 4, 0]);
     assert.ok(solids(json, { thickness: 1.6 }).board);
     assert.deepEqual(
       sameCircuit(json, circuit).map((f) => f.level),
@@ -185,6 +185,167 @@ test('a KiCad board with a surface pad off its place and an unplated slot is rea
     code: 'pcb.file',
     message: /"C:USB"'s pad "" has no/,
   });
+});
+
+// The slots a drill file cuts, each as its tool and its two ends, the lower end first
+const slotsIn = (drl) => {
+  const tools = Object.fromEntries([...drl.matchAll(/^T(\d+)C([\d.]+)/gm)].map((m) => [m[1], Number(m[2])]));
+  let tool;
+  return drl.split(/\r?\n/).flatMap((line) => {
+    const pick = line.match(/^T(\d+)$/),
+      cut = line.match(/^X(-?[\d.]+)Y(-?[\d.]+)G85X(-?[\d.]+)Y(-?[\d.]+)/);
+    if (pick) tool = tools[pick[1]];
+    if (!cut) return [];
+    const [a, b] = [cut.slice(1, 3).map(Number), cut.slice(3, 5).map(Number)];
+    return [[tool, ...(a[1] < b[1] ? [a, b] : [b, a]).flat()]];
+  });
+};
+test("a cloned board's drill file has its USB socket's slot where the source has it, turned or on the back (#1138)", async () => {
+  for (const [turn, side] of [
+    [0, 'F'],
+    [90, 'F'],
+    [30, 'F'],
+    [30, 'B'],
+  ]) {
+    // (KiCad gives a pad's place in its footprint's frame, before its turn, and its own turn as it is on the board)
+    const source = SOCKET(turn, 'oval 0.6 1.7').replace('(layer "F.Cu") (at 10 10', `(layer "${side}.Cu") (at 10 10`),
+      json = await render({ thickness: 1.6, track: 0.25, ...clone(fromKicadPcb(source)) }),
+      what = `turned ${turn} on ${side}.Cu`;
+    const t = (turn * Math.PI) / 180,
+      [x, y] = [-5 + 6 * Math.cos(t), 5 + 6 * Math.sin(t)], // the socket at (-5, 5), its peg 6 mm along it
+      [dx, dy] = [-0.55 * Math.sin(t), 0.55 * Math.cos(t)]; // half of 1.7 mm less 0.6 mm
+    const wanted = [
+      [0.6, ...(turn === 90 ? [x + dx, y + dy, x - dx, y - dy] : [x - dx, y - dy, x + dx, y + dy])],
+      [2, 10, -11, 10, -9],
+    ];
+    const files = await fabFiles(json, 't'),
+      npth = Object.entries(files).find(([k]) => /NPTH/i.test(k))[1],
+      cut = slotsIn(npth);
+    assert.equal(cut.length, 2, `${what}: both slots cut`);
+    cut.forEach((c, i) => {
+      // (one lying flat may be given from either end)
+      const ends = (q) => [q[0], ...(Math.abs(q[2] - q[4]) < 1e-3 && q[1] > q[3] ? [...q.slice(3), ...q.slice(1, 3)] : q.slice(1))]; // prettier-ignore
+      ends(c).forEach((v, j) => near(v, ends(wanted[i])[j], `${what}, slot ${i + 1}, its figure ${j + 1}`, 2e-3));
+    });
+    // KiCad's own file says the same, read back: the slot's place, its sizes and its turn
+    const back = fromKicadPcb((await kicadFiles(json, 't'))['t.kicad_pcb']),
+      peg = back.parts[0].holes?.[0] ?? assert.fail(`${what}: no hole in KiCad's file`),
+      own = back.holes.find((h) => h.slot);
+    assert.deepEqual([peg.slot, own.slot, own.turn], [[0.6, 1.7], [2, 4], 0], what);
+    const q = back.parts[0],
+      face = q.layer === 'bottom' ? -1 : 1;
+    near((((face * (peg.turn + q.rotation)) % 180) + 180) % 180, turn, `${what}: its turn in KiCad's file`, 1e-3);
+  }
+});
+
+test(
+  "KiCad drills a cloned board's unplated slots as slots, on a turned part too",
+  { skip: !kicadCli() && "KiCad isn't installed" },
+  async () => {
+    const json = await render({ thickness: 1.6, track: 0.25, ...clone(fromKicadPcb(SOCKET(30, 'oval 0.6 1.7'))) });
+    const files = await kicadFab(json, 't', { allow: () => true }); // (it refuses a drill file that isn't the design's)
+    assert.deepEqual(
+      slotsIn(files['t-NPTH.DRL'])
+        .map(([d]) => d)
+        .sort(),
+      [0.6, 2],
+    );
+  },
+);
+
+test('copper keeps its room from a slot along its whole length, and no more at its sides (#1138)', async () => {
+  // a slot 1 x 5 mm, standing: a round hole that takes it all would reach 2.5 mm to each side
+  const hole = { x: 0, y: 0, slot: [1, 5] },
+    smd = (x, y) => ({ pin: '1', smd: true, x, y, w: 1, h: 1 }),
+    failed = async (at, turn = 0) =>
+      firstByCode(
+        await checks(
+          await render({
+            ...board([{ name: 'U1', x: 0, y: 0, layer: 'top', courtyard: null, pads: [smd(...at)] }]),
+            holes: [{ ...hole, turn }],
+          }),
+          { jlcpcb },
+        ),
+        'pcb.drc',
+      );
+  assert.equal((await failed([1.5, 0])).level, 'pass', 'a pad 0.5 mm from its side has room');
+  assert.match((await failed([0, 2.8]))?.text ?? '', /hole/i, 'one over its end has none');
+  assert.match((await failed([1.5, 0], 90))?.text ?? '', /hole/i, 'nor has the first with the slot laid flat');
+  // turned 45 degrees, its box reaches past the pad and the slot itself does not
+  assert.equal((await failed([1.9, 1.9], 45)).level, 'pass', 'one in the corner of its box has room');
+  assert.match((await failed([-1.9, 1.9], 45))?.text ?? '', /hole/i, 'one over its end, turned, has none');
+  // the solid is cut by the slot: 1 x 4 mm and a 1 mm circle, through 1.6 mm
+  const json = await render({ ...board([]), holes: [hole] });
+  const taken = 30 * 30 * 1.6 - jscad.measurements.measureVolume(solids(json, { thickness: 1.6 }).board);
+  near(taken, (4 + Math.PI / 4) * 1.6, 'what the solid loses', 0.05);
+  assert.deepEqual(outputs(json).board_w, 30);
+  assert.deepEqual(holesOf(json), [{ x: 0, y: 0, d: 1, slot: [1, 5], turn: 0 }], 'what a case reads of it');
+});
+
+test("a plane, and a plane's via, keep the board's gap from a slot's whole length, and no more at its sides (#1138)", async () => {
+  // U1.1 gets its via 1 mm to the right, 0.8 mm across, where there is room; the slot is 1 x 5 mm
+  const planed = (x, rotation) =>
+    render({
+      ...board([
+        {
+          name: 'U1',
+          x: 0,
+          y: 0,
+          layer: 'top',
+          courtyard: null,
+          pads: [{ pin: '1', smd: true, x: 0, y: 0, w: 1, h: 1 }],
+        },
+        {
+          name: 'J1',
+          x,
+          y: 0,
+          layer: 'top',
+          rotation,
+          courtyard: null,
+          pads: [{ pin: '1', smd: true, x: 0, y: 6, w: 1, h: 1 }],
+          holes: [{ x: 0, y: 0, slot: [1, 5] }],
+        },
+      ]),
+      layers: 4,
+      planes: { GND: { layer: 'inner1', pins: ['U1.1'] } },
+    });
+  const reach = (json, p) => {
+    const t = (ofType(json, 'pcb_hole')[0].ccw_rotation * Math.PI) / 180,
+      h = ofType(json, 'pcb_hole')[0],
+      end = (k) => ({ x: h.x - 2 * k * Math.sin(t), y: h.y + 2 * k * Math.cos(t) });
+    return toSide(p, end(-1), end(1)) - 0.5;
+  };
+  for (const [what, x, rotation, stays] of [
+    ["the slot's side 0.25 mm from the via", 2.15, 0, true],
+    ["the slot's end 0.1 mm from it", 4, 90, false],
+  ]) {
+    const json = await planed(x, rotation),
+      [via] = ofType(json, 'pcb_via');
+    assert.equal(Math.hypot(via.x - 1, via.y) < 1e-6, stays, `${what}: the via at ${via.x}, ${via.y}`);
+    assert.ok(reach(json, via) - 0.4 >= 0.2 - 1e-6, `${what}: ${reach(json, via) - 0.4} mm`);
+    const [pour] = ofType(json, 'pcb_copper_pour'),
+      ring = pour.brep_shape.inner_rings.map((r) => r.vertices.map((p) => reach(json, p))).find((r) => Math.max(...r) < 1); // prettier-ignore
+    assert.ok(ring, `${what}: the plane is cut round the slot, close to it all the way`);
+    assert.ok(Math.min(...ring) > -0.01, `${what}: and not over it: ${Math.min(...ring)} mm`);
+    const fails = (await checks(json, { jlcpcb })).filter((f) => f.level === 'fail');
+    assert.deepEqual(fails, [], what);
+  }
+});
+
+test('a rule set cloned before slots had their turn is drilled round as it was, and its clone says so', async () => {
+  const circuit = JSON.parse(
+    JSON.stringify(fromKicadPcb(SOCKET(0, 'oval 0.6 1.7')), (k, v) => (k === 'turn' ? undefined : v)),
+  );
+  const k = clone(circuit);
+  assert.match(k.notes.join('\n'), /as wide as the slot is long: J1's 0\.6 x 1\.7 mm as 1\.7 mm, the board's 2 x 4 mm/);
+  const drilled = ofType(await render({ thickness: 1.6, track: 0.25, ...k }), 'pcb_hole');
+  assert.deepEqual(
+    drilled.map((e) => [e.hole_shape, e.hole_diameter]),
+    [
+      ['circle', 1.7],
+      ['circle', 4],
+    ],
+  );
 });
 
 test('a rule set cloned before slots were read, its hole with no size, is still cloned; render names the hole', async () => {

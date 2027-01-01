@@ -402,17 +402,20 @@ export function padsOf(p, stand, whose) {
 }
 
 /**
- * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
- * round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so.
+ * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot has its
+ * two sizes (slot) and its turn in that frame, and d is its longer side.
  * @param {List} p @param {Stand} stand @param {string} whose the pad, as a refusal starts
- * @returns {{ x: number, y: number, d: number, slot?: number[], at: { x: number, y: number } }}
+ * @returns {{ x: number, y: number, d: number, slot?: number[], turn?: number, at: { x: number, y: number } }}
  */
-export function pegOf(p, { bottom, place }, whose) {
+export function pegOf(p, { deg, bottom, place }, whose) {
   const [x, y] = sizes(p, whose, '(at x y)', 2),
     drill = need(p, whose, '(drill d)'),
     ds = drilled(drill, whose);
   if (!ds.length) fault(whose, '(drill d)', drill);
-  const cut = { d: Math.max(...ds), ...(isSlot(drill, ds) ? { slot: [ds[0], ds[1]] } : {}) };
+  const turn = num(kidOf(p, 'at')[3] || 0);
+  if (!Number.isFinite(turn)) fault(whose, '(at x y)', kidOf(p, 'at'));
+  const slot = isSlot(drill, ds) ? { slot: [ds[0], ds[1]], turn: turnOf((turn - deg) * (bottom ? -1 : 1)) % 180 } : {},
+    cut = { d: Math.max(...ds), ...slot };
   return { x: r4(bottom ? -x : x), y: r4(-y), ...cut, at: place(x, y) };
 }
 
@@ -492,6 +495,13 @@ function modelOf(f) {
   };
 }
 
+// A footprint's hole (pegOf's) as the board's own: where it is there, and a slot turned as it lies there
+const onTheBoard = ({ at, x, y, ...cut }, { deg, bottom }) => ({
+  ...at,
+  ...cut,
+  ...(cut.slot ? { turn: turnOf(cut.turn * (bottom ? -1 : 1) + deg) % 180 } : {}),
+});
+
 // A footprint read: its lines on Edge.Cuts (edges), and its part with its pads or, where it has none that join
 // anything (a mounting hole, a logo), no part, only the board's holes it makes
 function footprintOf(f) {
@@ -503,7 +513,7 @@ function footprintOf(f) {
     own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
     pads = all.filter((p) => !unplated(p) && p[1]).flatMap((p) => padsOf(p, stand, whose(p)));
-  if (!pads.length) return { edges, part: null, holes: own.map(({ at, x, y, ...cut }) => ({ ...at, ...cut })) };
+  if (!pads.length) return { edges, part: null, holes: own.map((h) => onTheBoard(h, stand)) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
     courtyard = courtyardOf(f, stand, `the KiCad board: footprint ${whole(f[1])}'s courtyard`),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
@@ -575,8 +585,8 @@ function planesOf(root) {
  * board ({ ref, footprint, value, mpn, lcsc, x, y, rotation, layer }) and its pads in its own frame, as seen from
  * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated; bare
  * copper, KiCad's connect pads, with paste: false, and other_side: true where it is on the other side), and its
- * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
- * is long, with its own sizes in slot: [w, h]). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
+ * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot has its own sizes in slot: [w, h],
+ * its turn in the part's frame, and d, its longer side). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
  * y its middle in the part's frame, left out where that is the part's own). The board's own holes (a mounting
  * hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on

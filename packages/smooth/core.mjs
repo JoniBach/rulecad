@@ -502,8 +502,18 @@ export function copperOf(json, net, skip = new Set(), holeGap = 0.2) {
         shape: { circle: { x: e.x, y: e.y, r: e.hole_diameter / 2 } },
       }); // (its hole too: a fab measures from it)
     } else if (e.type === 'pcb_hole') {
-      const r = (e.hole_diameter ?? Math.max(e.hole_width ?? 0, e.hole_height ?? 0)) / 2;
-      obstacles.push({ layer: '*', net: null, clear: holeGap, shape: { circle: { x: e.x, y: e.y, r } } });
+      // (a slot along its whole length, turned as it is)
+      const w = e.hole_width ?? e.hole_diameter,
+        h = e.hole_height ?? e.hole_diameter,
+        r = Math.min(w, h) / 2,
+        along = Math.abs(w - h) / 2,
+        t = ((e.ccw_rotation ?? 0) * Math.PI) / 180 + (w > h ? 0 : Math.PI / 2),
+        [dx, dy] = [along * Math.cos(t), along * Math.sin(t)];
+      const shape =
+        along && e.hole_shape !== 'circle'
+          ? { capsule: { a: { x: e.x - dx, y: e.y - dy }, b: { x: e.x + dx, y: e.y + dy }, r } }
+          : { circle: { x: e.x, y: e.y, r } };
+      obstacles.push({ layer: '*', net: null, clear: holeGap, shape });
       if (e.rulecad_keepout)
         obstacles.push({
           layer: '*',

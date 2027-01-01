@@ -481,7 +481,7 @@ export async function kicadDrc(json, o = {}) {
 }
 
 /**
- * Whether a board's fab files must come from KiCad: slotted holes (the Gerber writer can't drill one), or rounded pads
+ * Whether a board's fab files must come from KiCad: plated slots (the Gerber writer's own are not relied on), or rounded pads
  * beside a copper plane (it plots them square, so their corners reach into a plane cut round the true shape).
  * @param {object[]} json @returns {boolean}
  */
@@ -548,7 +548,7 @@ export function drillMismatches(json, pth, npth) {
   const hole = (e) => {
     const w = e.hole_width,
       h = e.hole_height,
-      slot = e.hole_diameter == null && w != null && h != null;
+      slot = e.hole_shape !== 'circle' && w != null && h != null;
     return {
       x: e.x + (e.hole_offset_x ?? 0),
       y: e.y + (e.hole_offset_y ?? 0),

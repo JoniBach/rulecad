@@ -2,6 +2,7 @@
 // in; and where a routed track changes layer (layerChanges).
 import { refuse } from './given.mjs';
 import { holeSize, smtBounds, strips } from './board-basics.mjs';
+import { holeShape } from './board-shape.mjs';
 
 // The connections the rules don't draw, routed by tscircuit's capacity autorouter around everything already on the
 // board. The board is described to it as tscircuit's own core describes it (pads, holes, the drawn tracks, and which
@@ -99,19 +100,26 @@ export async function routeInput(json, toRoute, board = {}) {
           connectedTo: linked(e.pcb_plated_hole_id, e.pcb_port_id),
           ...joined(e),
         });
-      if (e.type === 'pcb_hole')
+      if (e.type === 'pcb_hole') {
+        const { pts, r, kind: form } = holeShape(e),
+          keep = e.rulecad_keepout,
+          across = (k) => {
+            const own = 2 * (r + Math.max(...pts.map((q) => Math.abs(q[k] - e[k]))));
+            return keep == null ? own : form === 'slot' ? Math.max(own, 2 * keep) : 2 * keep;
+          }; // (a slot by the box round it, turned as it is)
         obstacles.push({
           componentId: e.pcb_component_id,
           obstacleId: e.pcb_hole_id,
           isNonPlatedHole: true,
           type: 'rect',
-          shape: 'circle',
+          ...(form === 'slot' ? {} : { shape: 'circle' }),
           layers: ['top', 'bottom'],
           center: { x: e.x, y: e.y },
-          width: 2 * (e.rulecad_keepout ?? e.hole_diameter / 2),
-          height: 2 * (e.rulecad_keepout ?? e.hole_diameter / 2),
+          width: across('x'),
+          height: across('y'),
           connectedTo: [],
         }); // with a screw head's room round it
+      }
     }
   // Tracks already on the board, but a plane's vias inside a big pad: the pad is in the router's way already
   const padOf = new Map(json.filter((e) => e.type === 'pcb_smtpad').map((e) => [e.pcb_port_id, smtBounds(e)]));

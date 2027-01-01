@@ -1,6 +1,7 @@
 // Room on the board: whether a via, or a straight stretch of track, fits at a place clear of the copper and the holes
 // there (roomFor); and a track from a pad to the one behind it, on the other side of the board (joinSides).
 import { holeSize, padNets, smtBounds } from './board-basics.mjs';
+import { holeShape } from './board-shape.mjs';
 import { insidePoints, r4, toSegment } from './geometry.mjs';
 import { refuse } from './given.mjs';
 
@@ -133,7 +134,11 @@ export function joinSides(json, { a, b, t, id }, pads, board = {}) {
       .map((e) => ({ layer: e.layer, net: nets.ofPort(e.pcb_port_id), points: e.points, ...smtBounds(e) })),
     circles: json.flatMap((e) => {
       if (e.type === 'pcb_via') return [{ x: e.x, y: e.y, r: e.outer_diameter / 2, net: nets.ofTrace(e.pcb_trace_id) }];
-      if (e.type === 'pcb_hole') return [{ x: e.x, y: e.y, r: e.rulecad_keepout ?? e.hole_diameter / 2 }];
+      if (e.type === 'pcb_hole') {
+        const { pts, r } = holeShape(e),
+          own = pts.length > 1 ? [{ points: pts, r }] : [];
+        return [...own, { x: e.x, y: e.y, r: e.rulecad_keepout ?? r }];
+      }
       if (e.type !== 'pcb_plated_hole') return [];
       return [{ ...platedCopper(e), net: nets.ofPort(e.pcb_port_id) }];
     }),

@@ -64,9 +64,10 @@ export async function fabFiles(json, name, o = {}) {
   return written('fabFiles', json, () => fab(json, name, o.source));
 }
 async function fab(json, name, source) {
-  // Rounded pads and slots are more than the Gerber writer draws: it plots a rounded pad square, so its corners reach
-  // into a plane cut round the true shape, and it can't drill a slot. KiCad plots those boards, and checks the very copper
-  // it plots first; without KiCad they aren't made at all
+  // Rounded pads and plated slots are more than the Gerber writer draws: it plots a rounded pad square, so its corners
+  // reach into a plane cut round the true shape, and it writes a slot's cut in two lines, which a fab may not read as
+  // one (an unplated slot's are put in one below). KiCad plots those boards, and checks the very copper it plots first;
+  // without KiCad they aren't made at all
   const { kicadFab, needsKicadFab } = await import('./kicad.mjs');
   if (needsKicadFab(json)) {
     const made = await kicadFab(json, name, {
@@ -97,9 +98,10 @@ async function fab(json, name, source) {
   out[`${name}-PTH.DRL`] = stringifyExcellonDrill(
     convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: true }),
   );
+  // (a slot is cut from one place to another by one line, X1Y1G85X2Y2, as KiCad writes it: the writer breaks it in two)
   out[`${name}-NPTH.DRL`] = stringifyExcellonDrill(
     convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: false }),
-  );
+  ).replace(/^(X\S+Y\S+)\r?\n(?=G85X)/gm, '$1');
   out[`${name}-bom.csv`] = bom(json);
   out[`${name}-cpl.csv`] = convertCircuitJsonToPickAndPlaceCsv(json);
   return out;

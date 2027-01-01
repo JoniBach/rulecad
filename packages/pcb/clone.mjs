@@ -82,7 +82,14 @@ function cloned(circuit, o) {
         return { pin, hint: q.pin, ...platedPad(q, turn, at, offset) };
       });
       const holes = (p.holes || []).map((h) =>
-        quarterTurn ? h : { ...h, x: h.x * c - h.y * s, y: h.x * s + h.y * c },
+        quarterTurn
+          ? h
+          : {
+              ...h,
+              x: h.x * c - h.y * s,
+              y: h.x * s + h.y * c,
+              ...(h.turn != null ? { turn: turnOf(h.turn + p.rotation) } : {}),
+            },
       );
       // The model stands in the footprint's own frame, as a library has it, and turns with a part laid square here. On
       // the back that frame is half a turn from the part's (see padOf), whose pads KiCad stores flipped top to bottom
@@ -162,14 +169,14 @@ function cloned(circuit, o) {
     notes.push(
       `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`,
     );
-  // (its hole is round here, wide enough for the whole slot)
+  // (a rule set read before a slot's turn was: its hole is round here, wide enough for the whole slot)
   const slots = [
     ...circuit.parts.flatMap((p) => (p.holes || []).map((h) => ({ of: p.ref, ...h }))),
     ...(circuit.holes || []).map((h) => ({ of: 'the board', ...h })),
-  ].filter((h) => h.slot);
+  ].filter((h) => h.slot && h.turn == null);
   if (slots.length)
     notes.push(
-      `unplated slots are drilled here as round holes as wide as the slot is long: ${slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ')}`,
+      `unplated slots are drilled here as round holes as wide as the slot is long: ${slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ')}. This circuit was read before a slot's turn was: read the KiCad board again to have them as slots`,
     );
   if (dropped.size)
     notes.push(

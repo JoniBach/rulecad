@@ -1,6 +1,6 @@
 // The context the board checks read (boardContext), measured from the board once, and what it takes from a clone's
 // source: its own design-rule errors and its tracks by the edge, which the checks then say rather than fail.
-import { copperShape, copperSized, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
+import { copperShape, copperSized, designRules, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
 import { leastDrill, smtBounds } from './board-basics.mjs';
 import { onBoard } from './placement.mjs';
 import { partModels } from './models.mjs';
@@ -74,9 +74,8 @@ export function kicadAsSource(json, source) {
 // The design-rule errors a clone has where its source has them, for kicadRules
 export async function sourceErrors(json, source) {
   if (!source?.circuit) return [];
-  const { runAllChecks } = await import('@tscircuit/checks'),
-    same = asSource(json, source.circuit, source.arranged?.kept);
-  return (await runAllChecks(structuredClone(json))).filter((e) => same(e));
+  const same = asSource(json, source.circuit, source.arranged?.kept);
+  return (await designRules(structuredClone(json))).filter((e) => same(e));
 }
 
 // ---------- the context the board checks read ----------
@@ -199,7 +198,7 @@ export async function boardContext(json, v, matrix, source, o = {}) {
 // (tscircuit's checks throw on what they can't read, such as a hole with no size: unread, said as a failure, and the
 // checks after still run, so that the fault is named)
 async function designRuleErrors(json, source, board, halves, same) {
-  const { runAllChecks, checkPcbComponentsOutOfBoard } = await import('@tscircuit/checks');
+  const { checkPcbComponentsOutOfBoard } = await import('@tscircuit/checks');
   // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
   // part is checked pad by pad against the outline instead (shapedBoard)
   const padsOf = (id) =>
@@ -220,7 +219,7 @@ async function designRuleErrors(json, source, board, halves, same) {
   let unread = null,
     unjudged = [];
   const cloned = new Set((source?.circuit?.parts ?? []).map((p) => String(p.ref)));
-  const all = await runAllChecks(json)
+  const all = await designRules(json)
     .then((said) => {
       const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits, cloned);
       unjudged = edge.unjudged;
@@ -479,6 +478,7 @@ const roomOnly = (e) =>
 // What can't be told, as with two parts of one name, is not as the source has it. pinOf: the pin a pad here is on
 function asTogether(json, circuit, comp, pinOf) {
   const near = (a, b) => Math.abs(a - b) <= 0.02,
+    across = (e) => Math.max(e.hole_diameter ?? 0, e.hole_width ?? 0, e.hole_height ?? 0), // (a slot: its length)
     at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) <= 0.02;
   // each corner of a box { x, y, w, h, turn }, and how far a pad's copper reaches each way in that box's own frame
   const cornersOf = (box) => {
@@ -526,7 +526,7 @@ function asTogether(json, circuit, comp, pinOf) {
       pads.every((e) =>
         source.pads.some((q) => e.pin === `pin${q.pin}` && (e.plated ? fills(e.plated, boxOf(q), lay) : at(lay(e), q))),
       ) &&
-      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(e.hole_diameter, q.d)));
+      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(across(e), q.d)));
     return { room: room && { here: room, there: was }, lies };
   };
   return (names, hole = null) => {
@@ -538,7 +538,7 @@ function asTogether(json, circuit, comp, pinOf) {
     return [0, 90, 180, 270].some((quarter) => {
       const lay = laying(room.here, room.there, room.there.turn - room.here.turn + quarter);
       if (!parts.every((p) => p.lies(lay))) return false;
-      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(hole.hole_diameter, h.d));
+      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(across(hole), h.d));
     });
   };
 }

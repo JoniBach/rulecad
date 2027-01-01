@@ -1,6 +1,7 @@
 // The autorouter (an optional peer, loaded by loadRouter) and its repair rounds: routing with the right pipeline, the
 // results kept by input (routeStore), and tracks necked down where they pass too close.
 import { SUB, holeSize, padNets, smtBounds } from './board-basics.mjs';
+import { designRules } from './board-shape.mjs';
 import { layerChanges, routeInput } from './route-input.mjs';
 import { insidePoints, toSegment } from './geometry.mjs';
 import { joinSides, oneBehindOther } from './room.mjs';
@@ -43,8 +44,7 @@ const lay = (list, as = 'r') =>
 export const repairLimits = { steps: 100000, seconds: 1800, now: () => Date.now() };
 export async function defaultRouter(json, toRoute, board) {
   let traces = (await routeOnce(json, toRoute, board)).traces;
-  const { runAllChecks } = await import('@tscircuit/checks');
-  const problems = async (list) => (await runAllChecks([...json, ...lay(list)])).filter((e) => /_error$/.test(e.type));
+  const problems = async (list) => (await designRules([...json, ...lay(list)])).filter((e) => /_error$/.test(e.type));
   let errors = await problems(traces),
     best = { traces, n: errors.length };
   // What the repair did, for the board's record: its attempts, the most steps one took, and how many the safety clock
@@ -109,7 +109,6 @@ export async function defaultRouter(json, toRoute, board) {
  * @param {object[]} json @param {object[]} traces @param {number} neck
  */
 export async function neckDown(json, traces, neck) {
-  const { runAllChecks } = await import('@tscircuit/checks');
   const out = traces.map((t) => ({ ...t, route: t.route.map((p) => ({ ...p })) }));
   const lay = () =>
     out.map((t, i) => ({
@@ -120,7 +119,7 @@ export async function neckDown(json, traces, neck) {
       subcircuit_id: SUB,
     }));
   const close = async () =>
-    (await runAllChecks([...json, ...lay()])).filter(
+    (await designRules([...json, ...lay()])).filter(
       (e) => e.type === 'pcb_trace_error' && /too close|overlap/.test(e.message) && e.center,
     );
   // First, straighten: a routed track's kink by the spot (a bend point between two runs on one layer) is dropped when that
@@ -192,7 +191,7 @@ export async function neckDown(json, traces, neck) {
       source_trace_id: t.source_trace_id,
       subcircuit_id: SUB,
     }));
-    const errors = (await runAllChecks([...json, ...laid])).filter(
+    const errors = (await designRules([...json, ...laid])).filter(
       (e) => e.type === 'pcb_trace_error' && /too close/.test(e.message) && e.center,
     );
     let narrowed = false;

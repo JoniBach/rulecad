@@ -330,6 +330,40 @@ export function ringsOf(json) {
     .filter((h) => h.own != null)
     .map((h) => ({ ...h, ring: h.e.type === 'pcb_via' ? h.own : withLands(h.e, h.own) }));
 }
+// Whether two shapes (copperShape's, holeShape's) overlap: the cores' nearest sides against what reaches round them
+function overlap(a, b) {
+  const sides = ({ pts }) =>
+    pts.length < 3 ? [[pts[0], pts.at(-1)]] : pts.map((q, i) => [q, pts[(i + 1) % pts.length]]);
+  const holds = (s, q) => s.pts.length > 2 && within(s.pts, q.x, q.y);
+  if (holds(a, b.pts[0]) || holds(b, a.pts[0])) return true;
+  return sides(a).some(([p, q]) =>
+    sides(b).some(([c, d]) => segmentsCross(p, q, c, d) || segmentsGap(p, q, c, d) < a.r + b.r),
+  );
+}
+/**
+ * tscircuit's design checks of a board (runAllChecks), an unplated slot among them. They measure a track's room from a
+ * slot by its shape, but take a slot for a point where they look for copper laid over a hole: it is given them with a
+ * size there, and what its box alone touches, and not the slot, is left out.
+ * @param {object[]} json @returns {Promise<object[]>} what they found
+ */
+export async function designRules(json) {
+  const { runAllChecks } = await import('@tscircuit/checks');
+  const slots = new Map(
+    json.filter((e) => e.hole_shape === 'rotated_pill' && e.pcb_hole_id).map((e) => [e.pcb_hole_id, e]),
+  );
+  if (!slots.size) return runAllChecks(json);
+  const found = await runAllChecks(
+    json.map((e) => (slots.has(e.pcb_hole_id) ? { ...e, width: e.hole_width, height: e.hole_height } : e)),
+  );
+  const kinds = ['pcb_hole', 'pcb_smtpad', 'pcb_plated_hole'];
+  const real = (e) => {
+    if (e.related_errors?.length) return e.related_errors.some(real); // (all that is wrong between two parts, as one)
+    if (e.type !== 'pcb_footprint_overlap_error' || !e.pcb_hole_ids?.some((id) => slots.has(id))) return true;
+    const two = kinds.flatMap((k) => (e[`${k}_ids`] ?? []).map((id) => json.find((q) => q[`${k}_id`] === id)));
+    return two.length !== 2 || two.includes(undefined) || overlap(...two.map(copperShape));
+  };
+  return found.filter(real);
+}
 // How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
 // crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
 export function reachPast(outline, s) {

@@ -159,14 +159,18 @@ test("a surface pad's copper set off its place, and an unplated slot: where KiCa
       ),
     );
     assert.deepEqual([data.pads[0].x, data.pads[0].y], [x, y], `turned ${turn}: the copper is moved`);
-    // a round hole that takes all of the slot, however it is turned, and the slot's own sizes
-    assert.deepEqual(data.holes, [{ x: 6, y: -1, d: 1.7, slot: [0.6, 1.7] }], `turned ${turn}`);
+    // the slot's own sizes and its turn, and its longer side
+    assert.deepEqual(data.holes, [{ x: 6, y: -1, d: 1.7, slot: [0.6, 1.7], turn }], `turned ${turn}`);
     const json = await render(board(data)),
       pad = json.find((e) => e.type === 'pcb_smtpad'),
       peg = json.find((e) => e.type === 'pcb_hole');
     near(pad.x, x, 'the pad on the board, x');
     near(pad.y, y, 'the pad on the board, y');
-    near(peg.hole_diameter, 1.7, 'the hole drilled takes the peg');
+    assert.deepEqual(
+      [peg.hole_shape, peg.hole_width, peg.hole_height, peg.ccw_rotation],
+      ['rotated_pill', 0.6, 1.7, turn],
+      'drilled as the slot it is',
+    );
   }
 });
 

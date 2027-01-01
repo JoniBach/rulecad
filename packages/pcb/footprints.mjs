@@ -64,8 +64,8 @@ function kicadPad(p, q) {
  * pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h], corner? }: its copper's size, the hole's place from
  * the copper's centre (x, y), a slotted hole's size, and its corners' radius (0 for KiCad's rect, its share of the
  * shorter side for roundrect; none for an oval, whose ends are round).
- * Unplated holes in holes: [{ x, y, d }]; an unplated slot is a round hole as wide as the slot is long, with its own
- * sizes in slot: [w, h].
+ * Unplated holes in holes: [{ x, y, d }]; an unplated slot has its own sizes in slot: [w, h], its turn in degrees
+ * (counter-clockwise), and d, its longer side.
  * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical).
  * A footprint cut out of a board's file is read without the turn it had there. One cut from the back comes out turned
  * half a turn from the library's, as fromKicadPcb gives it.
@@ -110,6 +110,7 @@ export function fromKicad(text) {
   };
 }
 
+const slotIn = (h) => (h.slot ? { slot: h.slot, ...(h.turn != null ? { turn: h.turn } : {}) } : {});
 // What footprint() reads of a footprint's data
 const FOOTPRINT = object(
   {
@@ -117,7 +118,9 @@ const FOOTPRINT = object(
       object({ pin: named, x: num, y: num, rect: maybe(object({})), points: maybe(listOf(pair)) }, 'a pad'),
       "a list of the footprint's pads",
     ),
-    holes: maybe(listOf(object({ x: num, y: num, d: num }, 'a hole, { x, y, d }'))),
+    holes: maybe(
+      listOf(object({ x: num, y: num, d: num, slot: maybe(pair), turn: maybe(num) }, 'a hole, { x, y, d }')),
+    ),
     courtyard: maybe(ROOM),
     body: maybe(ROOM),
   },
@@ -152,6 +155,9 @@ export function footprint(name, data, x, y, o = {}) {
     x,
     y,
     { courtyard: data.courtyard, body: data.body, mpn: data.mpn, labels: data.labels, ...o },
-    { pads, ...(data.holes?.length ? { holes: data.holes.map((h) => hole(h.x, h.y, h.d)) } : {}) },
+    {
+      pads,
+      ...(data.holes?.length ? { holes: data.holes.map((h) => ({ ...hole(h.x, h.y, h.d), ...slotIn(h) })) } : {}),
+    },
   );
 }

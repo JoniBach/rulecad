@@ -1826,6 +1826,30 @@ test('smoothing keeps clear of a slot along its whole length', () => {
   assert.equal(smoothCircuit(json, { clearance: 0.1 }).changed, 0);
 });
 
+test('smoothing keeps clear of an unplated slot, turned as it is, and passes close by its side (#1138)', () => {
+  const w = (x, y) => ({ route_type: 'wire', x, y, width: 0.15, layer: 'top' });
+  const past = (y, turn) => {
+    const json = [
+      { type: 'pcb_board', center: { x: 0, y: 0 }, width: 20, height: 20 },
+      { type: 'pcb_trace', pcb_trace_id: 't', route: [w(-3, y), w(0, y + 1.3), w(3, y)] },
+      {
+        type: 'pcb_hole',
+        pcb_hole_id: 'h',
+        hole_shape: 'rotated_pill',
+        x: 0,
+        y: 0,
+        hole_diameter: 0.6,
+        hole_width: 0.6,
+        hole_height: 1.8,
+        ccw_rotation: turn,
+      },
+    ];
+    return smoothCircuit(json, { clearance: 0.1 }).changed;
+  };
+  assert.equal(past(0.8, 0), 0, 'straight along y = 0.8 it would cross the end of the slot, standing');
+  assert.equal(past(0.8, 90), 1, 'and with the slot laid flat it runs by its side');
+});
+
 test("a hybrid footprint takes an MX or a Choc v1 switch: both switches' pins, a pair per pin, and holes that fit both", async () => {
   const set = (n) => Object.fromEntries(Object.entries(loadRuleSet(n).rules).map(([k, r]) => [k, r.value])),
     m = set('mx'),
