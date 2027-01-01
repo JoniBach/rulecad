@@ -92,7 +92,10 @@ What it checks:
   sliced (`layer` given), the layers decide and the faces' figure is a note. Neither overhang check gives a tick when
   a finding after it says part of the print needs support (a ledge, a bridge too wide, an underside or island in
   mid-air): the tick becomes a note (`info`) that says so. The faces' tick becomes a note too when the sliced layers
-  lean past the limit.
+  lean past the limit. Both say where: the three biggest places, each with its area, a point on the overhang near its
+  middle (in the part's own coordinates, as it lies on the bed) and its heights, and how many more there are. The same
+  is in the finding's values, `places` (`{ area, at, z }`, `z` the lowest and highest) and `more`, and the finding's `at`
+  is the point of the biggest. `islands()` gives every place, as `overhangs`.
 - **Inside out**: a mesh whose faces all point inwards (corners running clockwise seen from outside) fails as that,
   before anything else is read from it.
 - **Flat undersides above the bed**: each must start on something. Either it rests on a built-in **breakaway support**

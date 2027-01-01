@@ -7,6 +7,9 @@ bump: minor
 
 - `widest()` and `ledges()` take the print line's width as a fifth argument (`line`, 0.42 mm where none is given), and
   tell a hole in an underside from a crack the slicer closes over as `check()` does (#1045).
+- The overhang warnings say where the overhang is: the three biggest places, each with its area, a point on it and its
+  heights, and how many more there are. So do the finding's values (`places` and `more`) and its `at`, which was the
+  middle of all of them. `islands()` gives every place, as `overhangs` (#1188).
 
 Upgrading: nothing to change. Give the two your printer's `line` to have them read as `check()` does.
 

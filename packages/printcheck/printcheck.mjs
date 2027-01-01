@@ -183,8 +183,8 @@ function refuseUnreadable(printer) {
  * @property {number} line the print line's width
  * @property {number} firstGap how far apart two parts printed in place must stand on the first layer (0: not asked)
  * @property {(face: Face) => boolean} rests whether a face rests on another part printed with it
- * @property {{ base: number, support: number, zs: number[], overBox: { lo: number[], hi: number[] }, flatDown: object[], flatUp: object[] }} faces
- *   the faces sorted: the area flat on the bed, the sloped overhang (its area, heights and box), the flat undersides
+ * @property {{ base: number, support: number, zs: number[], over: Face[], overBox: { lo: number[], hi: number[] }, flatDown: object[], flatUp: object[] }} faces
+ *   the faces sorted: the area flat on the bed, the sloped overhang (its area, heights, faces and box), the flat undersides
  *   above the bed and the flat tops
  * @property {{ resting: object[], onBed: object[], heldArea: number, restOf: Map<Face, Face[]>, touchOf: Map<Face, Face[]>, levels: Map<string, Face[]> }} undersides
  *   the flat undersides against the supports' tops: those resting on one (whole or in part), those near the bed, and
@@ -348,6 +348,7 @@ function facesOf({ polys, parts, printer, eps, lo, rests }) {
     support = 0;
   const zs = [],
     overBox = emptyBox(),
+    over = [],
     flatDown = [],
     flatUp = [];
   // A face overhanging past the limit (measured from vertical) points down by more than its sine; half a degree to
@@ -372,11 +373,12 @@ function facesOf({ polys, parts, printer, eps, lo, rests }) {
     else if (nz < -limit) {
       support += area;
       zs.push(zmin, zmax);
+      over.push(p);
       grow(overBox, p);
     }
     if (nz > 1 - eps) flatUp.push({ p, z: zmax });
   }
-  return { base, support, zs, overBox, flatDown, flatUp };
+  return { base, support, zs, over, overBox, flatDown, flatUp };
 }
 
 // Flat undersides: on a breakaway support, near the bed, or left to the bridge, ledge and mid-air measures by height.
@@ -707,7 +709,7 @@ function sitsOnBed({ lo, eps, faces: { base } }) {
 // Sloped faces past the overhang limit. Sliced (the printer gives its layer), the layers are what count and the facets
 // are a note. (flat undersides are not sloped overhangs: the bridge, ledge and mid-air checks judge them, so the tick
 // says only what it measured)
-function slopedOverhang({ printer, faces: { support, zs, overBox } }) {
+function slopedOverhang({ printer, eps, faces: { support, over, overBox } }) {
   const slicing = printer.layer != null;
   if (!(support > 0.5))
     return [
@@ -721,17 +723,137 @@ function slopedOverhang({ printer, faces: { support, zs, overBox } }) {
         },
       ),
     ];
+  const z = [overBox.lo[2], overBox.hi[2]];
   return [
-    finding(
-      slicing ? 'info' : 'warn',
-      slicing
-        ? `${mm(support)} mm² of facets lean past ${printer.overhang}° (z ${mm(Math.min(...zs))} to ${mm(Math.max(...zs))} mm); sliced, the layers decide`
-        : `${mm(support)} mm² overhangs past ${printer.overhang}° (z ${mm(Math.min(...zs))} to ${mm(Math.max(...zs))} mm): needs supports or another orientation`,
-      'print.overhang',
-      { area: support, angle: printer.overhang, z: [Math.min(...zs), Math.max(...zs)] },
-      overBox,
+    placed(
+      finding(
+        slicing ? 'info' : 'warn',
+        slicing
+          ? `${mm(support)} mm² of facets lean past ${printer.overhang}° (z ${mm(z[0])} to ${mm(z[1])} mm); sliced, the layers decide`
+          : `${mm(support)} mm² overhangs past ${printer.overhang}° (z ${mm(z[0])} to ${mm(z[1])} mm): needs supports or another orientation`,
+        'print.overhang',
+        { area: support, angle: printer.overhang, z },
+        overBox,
+      ),
+      placesOfFaces(over, eps),
     ),
   ];
+}
+
+// ---------- where an overhang is ----------
+// An overhang is often many faces, or a little of many layers. What of it lies together is one place: { area, at, z },
+// its area (mm²), a point on it near its middle (the middle itself can lie off it: a collar's is in its post) and its
+// lowest and highest z. The places come the biggest first (#1188).
+
+const PLACES = 3; // how many places a finding names; the rest it counts
+
+/**
+ * A finding of overhang with its places added, to its words, its values and its at; as it is where none are given.
+ * @param {Finding} x @param {{ area: number, at: number[], z: number[] }[]} [places] the biggest first
+ * @returns {Finding}
+ */
+function placed(x, places = []) {
+  if (!places.length) return x;
+  const shown = places.slice(0, PLACES),
+    more = places.length - shown.length,
+    where = ({ at, z }) =>
+      `at (${mm(at[0])}, ${mm(at[1])}), z ${mm(z[0])}${mm(z[0]) === mm(z[1]) ? '' : ` to ${mm(z[1])}`}`;
+  const text =
+    places.length === 1
+      ? `It is ${where(shown[0])}`
+      : `The largest: ${shown.map((p) => `${mm(p.area)} mm² ${where(p)}`).join('; ')}${more ? `; and ${more} more` : ''}`;
+  return { ...x, text: `${x.text}. ${text}`, values: { ...x.values, places: shown, more }, at: shown[0].at };
+}
+
+// Parts of an overhang ({ area, at, z: [lowest, highest] }) gathered into one place
+function onePlace(parts) {
+  const area = parts.reduce((sum, p) => sum + p.area, 0),
+    middle = [0, 1, 2].map((k) => parts.reduce((sum, p) => sum + p.at[k] * p.area, 0) / area),
+    off = (p) => Math.hypot(...sub(p.at, middle)),
+    nearest = parts.reduce((a, b) => (off(b) < off(a) ? b : a));
+  return {
+    area,
+    at: nearest.at,
+    z: [parts.reduce((z, p) => Math.min(z, p.z[0]), Infinity), parts.reduce((z, p) => Math.max(z, p.z[1]), -Infinity)],
+  };
+}
+const biggestFirst = (places) => places.sort((a, b) => b.area - a.area);
+
+// The places some faces make: those that share corners, to within eps
+function placesOfFaces(faces, eps) {
+  const at = new Map(), // each corner → the group it is in
+    up = [],
+    root = (i) => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    };
+  const first = faces.map((p) => {
+    const mine = up.push(up.length) - 1;
+    for (const v of p) {
+      const k = v.map((c) => Math.round(c / eps)).join(',');
+      if (at.has(k)) up[root(at.get(k))] = root(mine);
+      else at.set(k, mine);
+    }
+    return mine;
+  });
+  const groups = new Map();
+  faces.forEach((p, n) => {
+    const r = root(first[n]),
+      heights = p.map((v) => v[2]),
+      part = {
+        area: Math.hypot(...areaNormal(p)) / 2,
+        at: [0, 1, 2].map((k) => p.reduce((sum, v) => sum + v[k], 0) / p.length),
+        z: [Math.min(...heights), Math.max(...heights)],
+      };
+    if (groups.has(r)) groups.get(r).push(part);
+    else groups.set(r, [part]);
+  });
+  return biggestFirst([...groups.values()].map(onePlace));
+}
+
+// The places some points make, each of so much area (the pixels of the layers that lie out too far): filed in cubes,
+// and the cubes that touch are one place. Nothing is done until a point is added, so a part that prints clean pays
+// nothing
+const CUBE = 2, // mm
+  CUBES = 2 ** 17; // cubes a side, which their number is made from: far past any bed
+function pointPlaces(area) {
+  const filed = new Map(),
+    numberOf = (i, j, k) => ((i + CUBES / 2) * CUBES + (j + CUBES / 2)) * CUBES + (k + CUBES / 2);
+  return {
+    add(x, y, z) {
+      const ijk = [Math.floor(x / CUBE), Math.floor(y / CUBE), Math.floor(z / CUBE)],
+        key = numberOf(ijk[0], ijk[1], ijk[2]),
+        off = Math.hypot(x - (ijk[0] + 0.5) * CUBE, y - (ijk[1] + 0.5) * CUBE, z - (ijk[2] + 0.5) * CUBE),
+        cube = filed.get(key);
+      if (!cube) filed.set(key, { ijk, area, at: [x, y, z], off, z: [z, z] });
+      else {
+        cube.area += area;
+        cube.z[1] = z; // (the layers come from the bed up)
+        if (off < cube.off) [cube.off, cube.at] = [off, [x, y, z]];
+      }
+    },
+    places() {
+      const out = [];
+      for (const [key, cube] of filed) {
+        if (!filed.delete(key)) continue;
+        const group = [cube];
+        for (const { ijk } of group)
+          for (let n = 0; n < 27; n++) {
+            const next = numberOf(
+                ijk[0] + (n % 3) - 1,
+                ijk[1] + (Math.floor(n / 3) % 3) - 1,
+                ijk[2] + Math.floor(n / 9) - 1,
+              ),
+              beside = filed.get(next);
+            if (!beside) continue;
+            filed.delete(next);
+            group.push(beside);
+          }
+        out.push(onePlace(group));
+      }
+      return biggestFirst(out);
+    },
+  };
 }
 
 const RESTS = 0.5; // mm²: how much of an underside has to lie over a support for it to count, unless all of it does
@@ -1148,22 +1270,27 @@ function firstLayerApart({ slice, printer, firstGap }, part) {
 // cell-built part are steeper than its layers are.
 function slicedOverhang({ slice, printer, faces: { support } }, part) {
   if (!slice) return [];
-  const area = part.sliced.overhang,
+  const { overhang: area, overhangs } = part.sliced,
     layer = printer.layer ?? 0.2;
+  if (!(area > 2))
+    return [
+      finding(
+        'pass',
+        `every layer lies within ${printer.overhang}° and a line of the one below (sliced at ${layer} mm; flat undersides are checked on their own)`,
+        'print.overhang.sliced',
+        { area, facets: support },
+      ),
+    ];
   return [
-    area > 2
-      ? finding(
-          'warn',
-          `${mm(area)} mm² of layers lie out past what the layer below holds at ${printer.overhang}° and a line (sliced at ${layer} mm): needs supports or another orientation`,
-          'print.overhang.sliced',
-          { area, facets: support },
-        )
-      : finding(
-          'pass',
-          `every layer lies within ${printer.overhang}° and a line of the one below (sliced at ${layer} mm; flat undersides are checked on their own)`,
-          'print.overhang.sliced',
-          { area, facets: support },
-        ),
+    placed(
+      finding(
+        'warn',
+        `${mm(area)} mm² of layers lie out past what the layer below holds at ${printer.overhang}° and a line (sliced at ${layer} mm): needs supports or another orientation`,
+        'print.overhang.sliced',
+        { area, facets: support },
+      ),
+      overhangs,
+    ),
   ];
 }
 
@@ -2526,15 +2653,19 @@ function overFlats(g, flats) {
 /**
  * How many of a layer's pixels are not held, and how many of those are not over a flat judged on its own.
  * @param {Uint8Array} filled @param {Uint8Array} held @param {Uint8Array | null} mask overFlats'
+ * @param {(pixel: number) => void} found told each of the latter
  * @returns {{ unheld: number, out: number }}
  */
-function notHeld(filled, held, mask) {
+function notHeld(filled, held, mask, found) {
   let unheld = 0,
     out = 0;
   for (let n = 0; n < filled.length; n++)
     if (filled[n] && !held[n]) {
       unheld++;
-      if (!mask || !mask[n]) out++;
+      if (!mask || !mask[n]) {
+        out++;
+        found(n);
+      }
     }
   return { unheld, out };
 }
@@ -2545,9 +2676,10 @@ function notHeld(filled, held, mask) {
  * say.) A pixel counts once, however many spans find it.
  * @param {PixelGrid} g @param {{ filled: Uint8Array, held: Uint8Array, below: Uint8Array, mask: Uint8Array | null }} layer
  * @param {(Uint8Array | null)[]} spanned the layers SPANS down, null where there is none @param {number[]} over stepsOut's
- * @param {Uint8Array} spare a buffer used within the call @returns {number}
+ * @param {Uint8Array} spare a buffer used within the call @param {(pixel: number) => void} found told each of them
+ * @returns {number}
  */
-function leaning(g, { filled, held, below, mask }, spanned, over, spare) {
+function leaning(g, { filled, held, below, mask }, spanned, over, spare, found) {
   let leant = 0,
     counted = null;
   spanned.forEach((far, k) => {
@@ -2556,6 +2688,7 @@ function leaning(g, { filled, held, below, mask }, spanned, over, spare) {
     for (let n = 0; n < g.size; n++)
       if (filled[n] && held[n] && !below[n] && !heldOver[n] && !(counted && counted[n]) && !(mask && mask[n])) {
         leant++;
+        found(n);
         (counted ||= new Uint8Array(g.size))[n] = 1;
       }
   });
@@ -2619,11 +2752,13 @@ function floating(g, filled, held, z) {
  *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
  *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
  *   onLayer: called as each layer is cut (progress)
- * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number, firstSprawl: number, fused: { at: number[], gap?: number }[] }}
+ * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number, overhangs: { area: number, at: number[], z: number[] }[], firstSprawl: number, fused: { at: number[], gap?: number }[] }}
  *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
  *   many layers were cut; how many of them were measured (a layer drawn the same as the one below is not: an upright
  *   cube is measured once, whatever its height); and overhang: the area (mm²) of layers lying further out than the one below can hold, but
- *   for what lies right over one of the flats; firstSprawl: the first layer's outline over a circle's of the same area
+ *   for what lies right over one of the flats; overhangs: where that is, a place at a time (what lies within a few
+ *   millimetres of each other), the biggest first: its area, a point on it near its middle, and its lowest and highest
+ *   layer, z; firstSprawl: the first layer's outline over a circle's of the same area
  *   (1 for a disc, more for a sprawling footprint); fused: on the first layer, where two parts stand nearer than
  *   firstGap (each at a point between them, and gap, how far apart, mm)
  */
@@ -2635,7 +2770,8 @@ export function islands(
     throw new Error(
       `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
     );
-  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0, firstSprawl: 0, fused: [] };
+  if (!polys.length)
+    return { islands: [], layers: 0, measured: 0, overhang: 0, overhangs: [], firstSprawl: 0, fused: [] };
   const g = pixelGrid(polys, line),
     floor = g.lo[2],
     steps = stepsOut(g, { layer, overhang, support_gap }),
@@ -2643,6 +2779,7 @@ export function islands(
     byLayer = facesByLayer(polys, floor, layer, count),
     flatsBy = flatsByLayer(flats || [], floor, layer, count);
   const out = [],
+    where = pointPlaces(g.pitch * g.pitch), // where the layers lie out too far
     history = []; // each layer's drawing, opened, for as long as a span or a gap looks back at it
   let below = null,
     prev = null, // the layer below as it was drawn, and an older drawing's buffer to draw this one in
@@ -2676,9 +2813,10 @@ export function islands(
       const under = [below, ...history.slice(Math.max(0, L - steps.gapLayers - 1), L - 1).reverse()],
         held = heldOn(g, under, steps.reach, heldBuf, overBuf),
         mask = overFlats(g, flatsBy.get(L)),
-        loose = notHeld(filled, held, mask),
+        found = (n) => where.add(...g.at(n % g.nx, Math.floor(n / g.nx)), z),
+        loose = notHeld(filled, held, mask, found),
         spanned = SPANS.map((n) => history[L - n] ?? null),
-        leant = leaning(g, { filled, held, below, mask }, spanned, steps.over, overBuf);
+        leant = leaning(g, { filled, held, below, mask }, spanned, steps.over, overBuf, found);
       overhangArea += (loose.out + leant) * g.pitch * g.pitch;
       // An island is a region with no pixel within reach of the layer below, so only a region holding an unheld pixel
       // can be one. Most layers have none, and are done here.
@@ -2686,7 +2824,15 @@ export function islands(
     }
     below = filled;
   }
-  return { firstSprawl, islands: out, layers: count, measured, overhang: overhangArea, fused };
+  return {
+    firstSprawl,
+    islands: out,
+    layers: count,
+    measured,
+    overhang: overhangArea,
+    overhangs: where.places(),
+    fused,
+  };
 }
 
 /**

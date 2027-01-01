@@ -95,12 +95,13 @@ export const codes = {
   'print.overhang': {
     levels: ['pass', 'info', 'warn'],
     meaning:
-      "Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide.",
+      "Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. It says where the biggest places are.",
     fix: 'Make the slope steeper than the overhang angle, add supports, or print the part another way up.',
   },
   'print.overhang.sliced': {
     levels: ['pass', 'warn'],
-    meaning: 'Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line.',
+    meaning:
+      'Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line, and where the biggest places are.',
     fix: 'Make the slope steeper, add supports, or print the part another way up.',
   },
   'print.pieces': {
