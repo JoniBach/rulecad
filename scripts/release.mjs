@@ -103,7 +103,7 @@ export function needsReleaseNpm(version) {
     );
 }
 
-// Front matter with only a note's keys (title, bump), at least one of them
+// Front matter with only a note's keys (title, bump, and removals, which scripts/notes-check.mjs reads), at least one
 const noteFrontMatter = (text) => {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---(\n|$)/);
   if (!m) return false;
@@ -111,7 +111,7 @@ const noteFrontMatter = (text) => {
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => l.match(/^(\w+):/)?.[1]);
-  return keys.length > 0 && keys.every((k) => k === 'title' || k === 'bump');
+  return keys.length > 0 && keys.every((k) => ['title', 'bump', 'removals'].includes(k));
 };
 // The changes folder's README.md says what the folder is for; it is not a note
 const isReadme = (f) => f.toLowerCase() === 'readme.md';
@@ -168,7 +168,7 @@ export function strayNotes(root) {
   return out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
 
-/** A change note: its front matter (title, bump) and its body. @param {string} text @param {string} [where] */
+/** A change note: its front matter (title, bump, removals) and its body. @param {string} text @param {string} [where] */
 export function parseNote(text, where = 'a note') {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   const head = {},
@@ -182,14 +182,24 @@ export function parseNote(text, where = 'a note') {
   if (!['patch', 'minor'].includes(bump))
     throw new Error(`${where}: bump is patch or minor (got ${JSON.stringify(head.bump)})`);
   if (!body) throw new Error(`${where}: no entries under its front matter`);
-  return { title: head.title || '', bump, body };
+  return { title: head.title || '', bump, body, ...(head.removals === undefined ? {} : { removals: head.removals }) };
 }
 
 // An upgrading paragraph: "Upgrading: ..." or "For someone upgrading: ...", in bold or not, as a paragraph or as the last
 // item of a list. A paragraph starts after a blank line or a heading, so a wrapped line is not taken for one.
 const UPGRADING = /^(?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading)\b/;
 const UPGRADING_ITEM = /^[-*] (?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading[^:]*):/;
-const ENTRY = /^(?:[-*+]|\d+\.) /;
+export const ENTRY = /^(?:[-*+]|\d+\.) /;
+/**
+ * Whether the release takes a line for the start of an upgrading paragraph.
+ * @param {string} line @param {boolean} blank whether a blank line, a heading or nothing is above it
+ */
+export const isUpgrading = (line, blank) => UPGRADING_ITEM.test(line) || (blank && UPGRADING.test(line));
+/** A note's lines quoted in a message: their first words. @param {string[]} lines */
+export const quoted = (lines) => {
+  const words = lines.join(' ').replace(/\s+/g, ' ').trim();
+  return JSON.stringify(words.length > 70 ? `${words.slice(0, 70)}...` : words);
+};
 // The headings whose entries can ask something of someone upgrading. One upgrading paragraph closing a note speaks of
 // these, not of what the note adds or mends
 const ASKING = ['changed', 'deprecated', 'removed'];
@@ -202,7 +212,7 @@ const SIZES = 'printed sizes that moved';
  * @param {string} body
  * @returns {Map<string, { upgrading: boolean, lines: string[] }[]>}
  */
-function noteSections(body) {
+export function noteSections(body) {
   const sections = new Map();
   let at = 'Changed',
     blank = true;
@@ -215,7 +225,7 @@ function noteSections(body) {
     }
     if (!sections.has(at)) sections.set(at, []);
     const parts = sections.get(at);
-    const upgrading = UPGRADING_ITEM.test(line) || (blank && UPGRADING.test(line));
+    const upgrading = isUpgrading(line, blank);
     if (!parts.length || upgrading || (parts.at(-1).upgrading && ENTRY.test(line)))
       parts.push({ upgrading, lines: [] });
     parts.at(-1).lines.push(line);
@@ -232,16 +242,15 @@ function noteSections(body) {
 /**
  * A note's sections with its upgrading paragraphs where the release puts them, and what it cannot place. A paragraph
  * belongs to the entries above it under the same heading. The one paragraph that closes a note with several headings
- * goes to the end of its Changed (or Deprecated, or Removed) entries, unless it stands under the printed sizes.
+ * goes to the end of its Changed (or Deprecated, or Removed) entries, unless it stands under the printed sizes: the
+ * move says which paragraph, and from where to where.
  * @param {string} body
  */
 function placeUpgrading(body) {
   const sections = noteSections(body),
     faults = [];
-  const quote = (p) => {
-    const words = p.lines.join(' ').replace(/\s+/g, ' ').trim();
-    return JSON.stringify(words.length > 70 ? `${words.slice(0, 70)}...` : words);
-  };
+  let move = /** @type {{ text: string, from: string, to: string } | null} */ (null);
+  const quote = (p) => quoted(p.lines);
   for (const [h, parts] of sections) {
     const last = parts.findLast((p) => p.upgrading);
     if (parts[0].upgrading)
@@ -260,12 +269,13 @@ function placeUpgrading(body) {
         `${quote(all[0])} closes a note with entries under ${asking.map((h) => `"### ${h}"`).join(' and ')}, and does not say which it speaks of: write one under each`,
       );
     else if (end.toLowerCase() !== SIZES && asking.length === 1 && asking[0] !== end) {
+      move = { text: quote(all[0]), from: end, to: asking[0] };
       closing.pop();
       sections.get(asking[0]).push({ ...all[0], lines: ['', ...all[0].lines] });
       if (!closing.length) sections.delete(end);
     }
   }
-  return { sections, faults };
+  return { sections, faults, move };
 }
 
 /**
@@ -274,6 +284,12 @@ function placeUpgrading(body) {
  * @returns {string[]}
  */
 export const upgradingFaults = (body) => placeUpgrading(body).faults;
+
+/**
+ * The upgrading paragraph the release will move to another of the note's headings, or null.
+ * @param {string} body the note's text under its front matter
+ */
+export const upgradingMove = (body) => placeUpgrading(body).move;
 
 /**
  * Notes' bodies grouped under their ### headings, in the order each heading first appears; lines before any heading go

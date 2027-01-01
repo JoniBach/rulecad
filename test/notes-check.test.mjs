@@ -7,7 +7,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { missingNotes, noteFaults, parseNameStatus, waitingNotes, OPT_OUT } from '../scripts/notes-check.mjs';
+import {
+  missingNotes,
+  noteFaults,
+  noteMoves,
+  parseNameStatus,
+  waitingNotes,
+  HEADINGS,
+  OPT_OUT,
+} from '../scripts/notes-check.mjs';
 
 const script = fileURLToPath(new URL('../scripts/notes-check.mjs', import.meta.url));
 const FIT = { name: '@rulecad/fit', version: '0.5.2', files: ['fit.mjs', 'fit.d.mts', 'README.md', 'LICENSE'] };
@@ -203,6 +211,124 @@ test('a note whose upgrading paragraph the release could not place fails, naming
         noteFaults([{ status, file }], () => 'Upgrading: x'),
         [],
       );
+  } finally {
+    fs.rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+// What a note's form is told: each fault of one note, from its body (and its front matter)
+const faultsOf = (body, head = 'title: x') =>
+  noteFaults([{ status: 'A', file: 'packages/fit/changes/a.md' }], () => `---\n${head}\n---\n${body}\n`).map(
+    (f) => f.fault,
+  );
+
+test('a note under a heading CONTRIBUTING.md does not name fails (#1052)', () => {
+  const contributing = fs.readFileSync(new URL('../CONTRIBUTING.md', import.meta.url), 'utf8');
+  const listed = contributing
+    .replace(/\r\n/g, '\n')
+    .match(/\nThe headings a note's entries go under are ([\s\S]*?)\n\n/)[1];
+  assert.deepEqual(
+    [...new Set([...listed.matchAll(/`### ([^`]+)`/g)].map((m) => m[1]))].sort(),
+    [...HEADINGS].sort(),
+    "CONTRIBUTING.md's headings are the ones the check takes",
+  );
+  assert.deepEqual(faultsOf(HEADINGS.map((h) => `### ${h}\n\n- x`).join('\n\n')), []);
+  for (const heading of ['### Figures that moved', '### fixed', '## Changed', '#### Fixed', '### Already published'])
+    assert.match(
+      faultsOf(`### Changed\n\n- x\n\n${heading}\n\n- y`).join('\n'),
+      /is not one of a note's headings/,
+      heading,
+    );
+  // (a comment in a block of shell is no heading)
+  assert.deepEqual(faultsOf('### Added\n\n- So:\n\n```sh\n# the whole tree\ncad check\n```'), []);
+});
+
+test('a note that files a removal or a deprecation under another heading fails, with a way past a false alarm (#1052)', () => {
+  // Release 15's own five entries: all stood under "### Changed"
+  const misfiled = [
+    "- `@rulecad/robots` no longer exports `refuse` or `zeros` (#491). `refuse` was the kit's own helper.",
+    '- `need` is no longer exported by `@rulecad/flexures`: it is a helper of its own modules.',
+    '- `nodeHost` is no longer exported by `@rulecad/cad/host`: import it from `@rulecad/cad/host-node`.',
+    '- `configError` is no longer exported by `@rulecad/cad/workspace`.\n  `VIEW` is no longer exported by `@rulecad/cad/links`.',
+    '- `mul`, `inv` and `turn` from `@rulecad/model-link` itself are marked\n  deprecated: the main entry still gives them.',
+    // and the other ways of saying it
+    '- The `--old` option is gone.',
+    '- The field `last` has been removed from each case.',
+    '- Removed the `cad old` command.',
+    '- Deprecated: `beam`, for `member`.',
+  ];
+  for (const entry of misfiled) {
+    for (const heading of ['Changed', 'Fixed', 'Added']) {
+      const said = faultsOf(`### ${heading}\n\n- y\n${entry}`);
+      assert.equal(said.length, 1, `${heading}: ${entry}`);
+      assert.match(said[0], /"### Removed"/);
+      assert.match(said[0], /"### Deprecated"/);
+      assert.match(said[0], /removals: checked/, 'the way past a false alarm is said');
+    }
+    assert.equal(faultsOf(entry).length, 1, 'lines before any heading go under Changed');
+    for (const heading of ['Removed', 'Deprecated']) assert.deepEqual(faultsOf(`### ${heading}\n\n${entry}`), []);
+    assert.deepEqual(faultsOf(`### Changed\n\n${entry}`, 'title: x\nremovals: checked'), []);
+  }
+  assert.match(faultsOf('- x', 'title: x\nremovals: none').join(), /"removals: checked" is all it can say/);
+  // What speaks of something else going passes
+  for (const entry of [
+    '- A file in `.cache/` (the overlaps, the links) is not removed.',
+    '- `cad kit` removed a folder elsewhere, and its old files went too.',
+    '- The warning that the push lands where there is no frame is gone.',
+    '- `cad plates` names each part. The names nobody read are gone.',
+  ])
+    assert.deepEqual(faultsOf(`### Fixed\n\n${entry}`), [], entry);
+});
+
+test('an upgrading line in a form the release does not know fails, with the form to use (#1098)', () => {
+  const closed = (line) => faultsOf(`### Changed\n\n- x\n\n### Fixed\n\n- y\n\n${line}`);
+  for (const line of [
+    '*Upgrading:* give it a 2.',
+    '_Upgrading:_ give it a 2.',
+    'To upgrade: give it a 2.',
+    '**To upgrade:** give it a 2.',
+    'Upgrade: give it a 2.',
+    'upgrading: give it a 2.',
+    'If you upgrade: give it a 2.',
+    '- To upgrade: give it a 2.',
+    '- *Upgrading:* give it a 2.',
+    '#### Upgrading\n\nGive it a 2.',
+    '### Upgrading\n\nGive it a 2.',
+  ]) {
+    const said = closed(line);
+    assert.equal(said.length, 1, `${line}: ${said.join('\n')}`);
+    assert.match(said[0], /a paragraph of its own that begins "Upgrading:"/, line);
+  }
+  assert.match(faultsOf('- x\nUpgrading: give it a 2.').join(), /a blank line above it/, 'run on from an entry');
+  assert.match(closed('Upgrading: give it a 2.\n\nUpgrading: and a 3.').join(), /two upgrading paragraphs in a row/);
+  // The forms the release knows, and words that only speak of upgrading, pass
+  for (const line of [
+    'Upgrading: give it a 2.\nThen build it again.',
+    '**Upgrading:** give it a 2.',
+    '- Upgrading: give it a 2.',
+    'For someone upgrading: give it a 2.',
+    '- Upgrading a workspace keeps its notes.',
+    '- A project is checked after\n  upgrading, as it was.',
+  ])
+    assert.deepEqual(closed(line), [], line);
+});
+
+test('the check says, without failing, which heading the release moves an upgrading paragraph to (#1098)', () => {
+  const body = '### Changed\n\n- x\n\n### Fixed\n\n- y\n\nUpgrading: give fit a 2.';
+  const at = (text) => noteMoves([{ status: 'A', file: 'packages/fit/changes/a.md' }], () => text);
+  assert.deepEqual(at(body), [
+    { file: 'packages/fit/changes/a.md', text: '"Upgrading: give fit a 2."', from: 'Fixed', to: 'Changed' },
+  ]);
+  assert.deepEqual(at('### Changed\n\n- x\n\nUpgrading: give fit a 2.\n\n### Fixed\n\n- y'), [], 'nothing to move');
+  assert.deepEqual(at('---\nbump: major\n---\n- x'), [], 'one it cannot read is a fault, not a move');
+  const r = repo();
+  try {
+    r.write('packages/fit/fit.mjs', 'export const fit = 2;\n');
+    r.write('packages/fit/changes/fit-2.md', `---\ntitle: fit is 2\n---\n${body}\n`);
+    r.commit();
+    const out = check(r.root);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /fit-2\.md: .*"Upgrading: give fit a 2\." from "### Fixed" to .*"### Changed"/);
   } finally {
     fs.rmSync(r.root, { recursive: true, force: true });
   }

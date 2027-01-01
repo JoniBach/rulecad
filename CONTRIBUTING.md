@@ -442,9 +442,11 @@ hand.
 
 The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works
 differently), `### Deprecated` (something that still works but will go: say what to use instead, and keep it working
-for at least one minor), `### Removed` (something deprecated in an earlier minor, now gone) and `### Fixed`, with
-`### Printed sizes that moved` where a size moved. The release groups every note's entries under these headings in
-the package's CHANGELOG, and the version's GitHub Release opens with that section.
+for at least one minor), `### Removed` (anything taken away, whether it was deprecated first or not: a name no longer
+exported, an option, a field or a command that is gone) and `### Fixed`, with `### Printed sizes that moved` where a
+size moved. A note uses these six, written so, and no other: a figure that moved and is not a printed size goes under
+`### Changed` or `### Fixed`. The release groups every note's entries under these headings in the package's CHANGELOG,
+and the version's GitHub Release opens with that section.
 
 **The upgrading line.** What someone upgrading has to do, or that there is nothing to do, is a paragraph of its own that
 begins `Upgrading:`. It belongs to the entries above it under the same heading, so write it as one paragraph, after the
@@ -456,6 +458,9 @@ entry with none would read as covered by the next note's "nothing to change".
   what changed, and moves it to the end of the note's `### Changed` entries (or `### Deprecated`, or `### Removed`,
   whichever the note has). If you mean what is under the last heading, write one under `### Changed` too.
 - It stays where you wrote it under `### Printed sizes that moved`, and in a note with none of those three headings.
+- Written any other way (`*Upgrading:*`, `To upgrade:`, a heading `#### Upgrading`, two such paragraphs in a row), the
+  release does not know it for one, or does not move it. `**Upgrading:**`, and `- Upgrading:` as the last item of a
+  list, are read too.
 - The release cannot place one that closes a note with two of those three headings, one with no entry above it, or one
   with entries below it under the same heading. It refuses to run, and the change-note check (below) fails first, on
   the pull request, naming the note and the paragraph.
@@ -473,10 +478,22 @@ of the tests, and with it the `tests` check: without a note no release carries t
 unpublished. Tests, the `changes` folder's README and files outside `packages/` need no note, and neither does a release
 pull request or a new package (their versions change). For a change nobody installing the package would notice (a
 comment, a typo in a README), label the pull request `no change note` and re-run the failed jobs: the job reads the
-labels when it runs. The job also fails on a note the release would refuse: one it cannot read, or one whose upgrading
-line it cannot place (above); the label does not excuse that. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
-release goes out with notes still waiting (a pull request merged after the release branch was made), the publish run
-warns and names them: their changes went out in the release's files, and the next release's CHANGELOG names them.
+labels when it runs.
+
+The job also reads each note the pull request adds or changes (older ones are left alone), and the label excuses none
+of this. It fails on a note the release would refuse: one it cannot read, or one whose upgrading line it cannot place
+(above). And it fails on one whose form would mislead a reader of the CHANGELOG:
+
+- a heading other than the six above;
+- an entry, under any heading but `### Removed` or `### Deprecated`, that says a name in backticks is gone, removed,
+  taken away or deprecated, or that something is no longer exported. When nothing of the package's was taken away (a
+  message that is gone, a file a command removed), add the line `removals: checked` to the note's front matter;
+- an upgrading line written in another form than those above.
+
+Where the release will move an upgrading paragraph to another heading, the job says which, and does not fail.
+`node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a release goes out with
+notes still waiting (a pull request merged after the release branch was made), the publish run warns and names them:
+their changes went out in the release's files, and the next release's CHANGELOG names them.
 
 When a batch of pull requests has merged, a maintainer makes the release on a branch from `main`:
 
