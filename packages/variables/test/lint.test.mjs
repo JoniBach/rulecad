@@ -1,8 +1,9 @@
 // lint(): regex literals are read as patterns, not code, and a sum made only of the small numbers that pass (0, 1 and
-// 2) is a measurement too (issue #414)
+// 2) is a measurement too (issue #414). A number that only picks (an index) or converts (degrees to radians) passes, and
+// the others say what they are, so a finding can say what to write (issue #1189)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lint, generatedBy } from '@rulecad/variables';
+import { lint, unnamedAngles, generatedBy } from '@rulecad/variables';
 
 const texts = (source) => lint(source).map((r) => `${r.line}: ${r.text}`);
 
@@ -78,6 +79,97 @@ test('the idioms that pass: halves, doubles, one minus, chains on a variable, an
     'const a = 1 / 2 / 2;',
   ])
     assert.deepEqual(texts(ok), [], ok);
+});
+
+test('an index into a list picks a size and is none, so it passes as list[1] does', () => {
+  for (const ok of [
+    'const a = v.sizes[3];',
+    'const a = v.sizes?.[3];',
+    'const a = rows(i)[12];',
+    'const a = grid[1][3];',
+    "const a = 'abcdef'[4];",
+  ])
+    assert.deepEqual(texts(ok), [], ok);
+});
+
+test('a size in square brackets that is not an index is still listed', () => {
+  for (const [source, ...found] of [
+    ['const a = [45];', '1: 45'],
+    ['const a = [45][0];', '1: 45'],
+    ['const a = [12, 45][1];', '1: 12', '1: 45'],
+    ['f([3]);', '1: 3'],
+    ['return [45];', '1: 45'],
+    ['export default [45];', '1: 45'],
+    ['if (v.on) [45].forEach(f);', '1: 45'],
+    ['for (const s of v.sizes) [45].forEach(f);', '1: 45'],
+    ['{ f(); }\n[45].forEach(f);', '2: 45'],
+    ['const a = { [3]: 1 };', '1: 3'],
+    ['const a = list[2.5];', '1: 2.5'],
+    ['const a = list[v.w > 45 ? 0 : 1];', '1: 45'],
+    ['const a = list[3 * 4];', '1: 3', '1: 4'],
+  ])
+    assert.deepEqual(texts(source), found, source);
+});
+
+test('the 180 between degrees and radians converts, so it passes; the angle beside it is still listed', () => {
+  for (const ok of [
+    'const a = (v.lean * Math.PI) / 180;',
+    'const a = v.lean * Math.PI / 180;',
+    'const a = v.lean * (Math.PI / 180);',
+    'const a = (v.leans[3] * Math.PI) / 180;',
+    'const a = (Math.atan(v.rise) * 180) / Math.PI;',
+    'const a = Math.atan(v.rise) * (180 / Math.PI);',
+  ])
+    assert.deepEqual(texts(ok), [], ok);
+  for (const [source, ...found] of [
+    ['const a = (45 * Math.PI) / 180;', '1: 45'],
+    ['const a = (Math.PI / 180) * 45;', '1: 45'],
+    ['const a = 180;', '1: 180'],
+    ['const a = v.w / 180;', '1: 180'],
+    ['const a = Math.PI * 180;', '1: 180'],
+    ['const a = (v.w + Math.PI) / 180;', '1: 180'],
+    ['const a = f(Math.PI) / 180;', '1: 180'],
+    ['const a = v.w / 180 / Math.PI;', '1: 180'],
+    ['const a = 1 / Math.PI / 180;', '1: 180'],
+  ])
+    assert.deepEqual(texts(source), found, source);
+});
+
+test('a size standing alone is listed, and each listed number says what it is where the code shows it', () => {
+  for (const [source, ...found] of [
+    ['const a = 45;', ['45', undefined]],
+    ['const a = 2.5;', ['2.5', undefined]],
+    ['const a = 12;', ['12', undefined]],
+    ['const a = 2 * 2;', ['2 * 2', 'sum']],
+    ['const a = Math.PI / 4;', ['4', 'turn']],
+    ['const a = (2 * Math.PI) / 6;', ['6', 'turn']],
+    ['const a = (3 * Math.PI) / 4;', ['3', undefined], ['4', 'turn']],
+    ['const a = Math.PI * 12;', ['12', undefined]], // (round a 12 mm circle: a size, and no angle)
+    ['for (let i = 0; i < 4; i++) f(i);', ['4', 'count']],
+    ['if (v.w < 4) f();', ['4', undefined]],
+  ])
+    assert.deepEqual(
+      lint(source).map((n) => [n.text, n.kind]),
+      found,
+      source,
+    );
+});
+
+test('unnamedAngles lists an angle worked out from small numbers alone, and no quarter turn nor one of a variable', () => {
+  const angles = (source) => unnamedAngles(source).map((r) => `${r.line}: ${r.text}`);
+  assert.deepEqual(angles('const s = 1;\nconst a = Math.atan(1);'), ['2: Math.atan(1)']);
+  assert.deepEqual(angles('const a = Math.atan2(1, 1);'), ['1: Math.atan2(1, 1)']);
+  assert.deepEqual(angles('const a = Math.acos(1 / 2);'), ['1: Math.acos(1 / 2)']);
+  for (const ok of [
+    'const a = Math.acos(0);',
+    'const a = Math.acos(-1);',
+    'const a = Math.atan(0);',
+    'const a = Math.atan(v.rise / v.run);',
+    'const a = Math.atan2(v.y, 1);',
+    'const a = Math.sqrt(2);',
+    "const a = 'Math.atan(1)';",
+  ])
+    assert.deepEqual(angles(ok), [], ok);
 });
 
 test('generatedBy reads the generated-data header on the first line only', () => {

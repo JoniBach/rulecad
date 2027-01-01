@@ -1221,7 +1221,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
 - **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
 - **`vars.literal`** (info): How many of the design's variables are bare numbers, out of all of them. Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.
-- **`lint.numbers`** (pass, fail): Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. Put each number in the design's variables, with its rule, or in a rule set.
+- **`lint.numbers`** (pass, warn, fail): Every size, angle and count is a variable: a number in a design, or in a file it imports, fails, as does a sum of 0, 1 and 2 alone. Those three pass, as do an index (list[3]), the 180 between degrees and radians, and a file a script wrote. An angle worked out from them alone, Math.atan(1), is a warning. Put each number in the design's variables, with its rule, or in a rule set: an angle in "deg", a count with the unit "".
 - **`object.no-name`** (warn): The object has no "name". Give it the file's name, so links and releases say what it is.
 - **`print.reference`** (pass): An object marked as a reference is not printed, so it gets no print checks. Nothing to do.
 - **`print.base`** (pass, fail): How much of the part lies flat on the bed. It fails when nothing does: the part would stand on an edge or a point. Turn the part so that a flat face is on the bed (z = 0), or give it a flat foot to stand on.
@@ -1253,7 +1253,16 @@ Two of them in more detail:
   and no printer can resolve. Anything wider is reported as a hole.
 
 - **Every measurement is a variable** (`lint.numbers`): numbers other than 0, 1 and 2 in a design fail, and so does a
-  sum made of them alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does).
+  sum made of them alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does). The
+  finding says what to write instead.
+  - **What measures or counts is named.** A size, a share, an angle (`Math.PI / 4` is 45 degrees) and a count (the 4 of
+    `i < 4`) each decide the part. Give an angle in degrees (`"lean": { "value": 45, "unit": "deg" }`) and write
+    `jscad.utils.degToRad(v.lean)`; the steepest overhang the printer prints is `v.printer.overhang`. A count has the
+    unit `""`.
+  - **What only picks or converts passes.** An index passes (`list[3]`: a whole number alone in the brackets), as the
+    size it picks is in the list. So does the 180 of `(v.lean * Math.PI) / 180` or `180 / Math.PI`, and the 100 of a
+    percentage in a message.
+  - **An angle hidden in small numbers is a warning.** `Math.atan(1)` is 45 degrees and does not say so.
 
   The files of the workspace a design imports are read too (a helper beside it, and whatever that imports), each
   number named by its file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't

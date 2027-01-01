@@ -11,9 +11,9 @@ variable says which rule it comes from. `npx cad help <command>` gives each comm
    shared ones, and any figure two designs share, go in `rules/<set>.json` with `kind`, `source` and `checked` (`npx cad rules find <word>` finds a set), and each design reads them as `<set>.<rule>`: `vars.literal` counts the bare numbers left.
    What can't be looked up, the person measures (`"kind": "measured"`); what nobody publishes is `"kind": "estimate"`.
    On `rules.changed` or `rules.new` from `npx cad rules check`: `npx cad rules update <set>`, say what moved, recheck.
-3. `npx cad new <project>/<object>`, then the variables in the .json and the shape in the .js. No numbers in the .js
-   (or a helper it imports) but 0, 1 and 2, nor sums of them alone: `cad check` fails any other. Data a script made
-   starts `// generated: ../shape.mjs wrote this`, naming that script in the workspace; never on a file by hand.
+3. `npx cad new <project>/<object>`, then variables in the .json, shape in the .js. No numbers in the .js or its helpers
+   but 0, 1, 2 and an index (`list[3]`), nor sums of them: name an angle in `deg`, a count with `"unit": ""`. Data a
+   script made starts `// generated: ../shape.mjs wrote this`, naming that workspace script; never on a file by hand.
 4. `npx cad check`, then `npx cad preview`, and **look at the preview image** before saying it's done; look from below
    at anything that fits onto something else. Mark what matters to the person `show` (six at most, short `label`s),
    what other parts depend on `interface` (versions follow them), and give `tweak` ranges to what they may change.

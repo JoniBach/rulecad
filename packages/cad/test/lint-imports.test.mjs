@@ -34,7 +34,8 @@ test("a helper's raw number fails cad check and cad release, named by the helper
     assert.equal(fail.level, 'fail');
     assert.equal(
       fail.text,
-      `numbers in ${parts}/helper.js, which held.js imports, that should be variables: line 3: 45`,
+      `numbers in ${parts}/helper.js, which held.js imports, that should be variables: line 3: 45. ` +
+        "Give each a name and a rule in the design's .json, and pass v.<name> to this file",
     );
     assert.deepEqual(fail.refs.numbers, [{ line: 3, text: '45' }]);
     assert.equal(fail.refs.file, `${parts}/helper.js`);
@@ -46,7 +47,7 @@ test("a helper's raw number fails cad check and cad release, named by the helper
     const deep = numbersOf(cad.findings('check', 'demo/held', '--json'));
     assert.deepEqual(
       deep.map((f) => [f.level, f.refs.file, f.refs.numbers]),
-      [['fail', `${parts}/deep.js`, [{ line: 1, text: '2 + 2' }]]],
+      [['fail', `${parts}/deep.js`, [{ line: 1, text: '2 + 2', kind: 'sum' }]]],
     );
 
     // named, it passes, and says it read the imports too
@@ -134,6 +135,59 @@ export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.h
     assert.equal(more.length, 0);
     assert.equal(pass.level, 'pass', pass.text);
     assert.equal(pass.text, 'every measurement is a variable');
+  } finally {
+    done();
+  }
+});
+
+test('the finding says what to write for an angle, a count and a sum, and an angle hidden in Math.atan(1) is a warning', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // A box turned a little, so that each way to write the angle is one line of a design that builds
+    const turned = (angle, more = '') => `import jscad from '@jscad/modeling'
+export function main (v) {
+  const turn = ${angle}${more}
+  const box = jscad.primitives.cuboid({ size: [v.w, v.w, v.h], center: [0, 0, v.h / 2] })
+  return jscad.transforms.rotateZ(turn, box)
+}
+`;
+    const numbers = (js, variables = vars) => {
+      object(ws, 'demo/turned', { variables }, js);
+      return numbersOf(cad.findings('check', 'demo/turned', '--json'));
+    };
+    const [angle, ...others] = numbers(turned('Math.PI / 4'));
+    assert.equal(others.length, 0);
+    assert.equal(angle.level, 'fail');
+    assert.match(
+      angle.text,
+      /^numbers in turned\.js that should be variables: line 3: 4\. Give each a name and a rule/,
+    );
+    assert.match(angle.text, /in degrees \("unit": "deg"\) and turn it with jscad\.utils\.degToRad\(v\.<name>\)/);
+    assert.match(angle.text, /v\.printer\.overhang/);
+    assert.deepEqual(angle.refs.numbers, [{ line: 3, text: '4', kind: 'turn' }]);
+
+    const [count] = numbers(turned('0', '\n  for (let i = 0; i < 4; i++) Math.abs(i)'));
+    assert.match(count.text, /A count is a variable as well, with "unit": ""/);
+    assert.doesNotMatch(count.text, /degToRad/, 'nothing said of angles where there is none');
+    const [sum] = numbers(turned('2 * 2'));
+    assert.match(sum.text, /2 \* 2 makes a new number, so it needs a name too/);
+
+    // what the finding says to write passes, either way of turning degrees to radians
+    const lean = { ...vars, lean: { value: 45, unit: 'deg', rule: 'Turned to sit across the corner' } };
+    for (const way of ['jscad.utils.degToRad(v.lean)', '(v.lean * Math.PI) / 180'])
+      assert.deepEqual(
+        numbers(turned(way), lean).map((f) => f.level),
+        ['pass'],
+        way,
+      );
+
+    // the way round the rule is seen: a warning, as designs hold it, and no failure
+    const [hidden, ...rest] = numbers(turned('Math.atan(1)'));
+    assert.equal(rest.length, 0);
+    assert.equal(hidden.level, 'warn');
+    assert.match(hidden.text, /^turned\.js works out an angle from small numbers/);
+    assert.match(hidden.text, /line 3: Math\.atan\(1\)/);
+    assert.deepEqual(hidden.refs.angles, [{ line: 3, text: 'Math.atan(1)' }]);
   } finally {
     done();
   }

@@ -73,11 +73,17 @@ entries               // every variable and rule with its value, source and whet
   mr / bl bc br) hold names, and they're checked too.
 - **display:** values for a lighter on-screen copy (fewer segments, no fine detail). They aren't checked and they
   don't change what prints.
-- **`lint(source)`** lists the number literals in a design's code that should be variables. Only 0, 1 and 2 pass, plus
-  anything in comments, strings or regex patterns (`/\d{3}/`), and not even 0, 1 and 2 in a sum of their own that
-  comes to another number: `(2 + 2) * 2` is listed as `2 + 2`, though `v.w / 2 / 2` and a half, `1 / 2`, pass. A 100
-  that turns a share into a percentage in a message passes too: multiplied, inside a template's `${…}` that a `%`
-  follows, as in `` `${(strain * 100).toFixed(1)}% strain` ``. It's how "every measurement is a variable" gets checked.
+- **`lint(source)`** lists the number literals in a design's code that should be variables. It's how "every measurement
+  is a variable" gets checked. Anything in comments, strings or regex patterns (`/\d{3}/`) is not read.
+  - 0, 1 and 2 pass, but not in a sum of their own that comes to another number: `(2 + 2) * 2` is listed as `2 + 2`,
+    though `v.w / 2 / 2` and a half, `1 / 2`, pass.
+  - A number that only picks passes: an index, a whole number alone in the brackets after a list (`list[3]`).
+  - A number that only converts passes: the 180 of `(v.lean * Math.PI) / 180` or `180 / Math.PI`, and the 100 of a
+    percentage in a message, as in `` `${(strain * 100).toFixed(1)}% strain` ``.
+  - Each listed number has a `kind` where the code shows one: `'sum'` (`2 * 2`), `'turn'` (the 4 of `Math.PI / 4`) or
+    `'count'` (the 4 of `for (let i = 0; i < 4; i++)`).
+- **`unnamedAngles(source)`** lists the angles worked out from written numbers alone: `Math.atan(1)` is 45 degrees and
+  does not say so. `lint` lets them through; `cad check` warns of them.
 - **`generatedBy(source)`** reads the generated-data line a file a script wrote starts with,
   `// generated: <script> …`: the script's path, or null. `cad check` lets such a file's numbers through once it has
   seen the script is there and names the file.

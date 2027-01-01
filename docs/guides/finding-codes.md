@@ -140,7 +140,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `kit.order` | refused | The order of assembly is stuck, so there is no build to write. | Open a way to the item named, or change the order. |
 | `kit.pictures` | refused | cad kit --pictures was given no preview to draw with. | Run it where the preview is installed. |
 | `link.deflection` | info | How far a machine's tool drops under its load, link by link, by finite elements from the parts as drawn. | Nothing to do: stiffen the link that gives the most. |
-| `lint.numbers` | pass, fail | Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. | Put each number in the design's variables, with its rule, or in a rule set. |
+| `lint.numbers` | pass, warn, fail | Every size, angle and count is a variable: a number in a design, or in a file it imports, fails, as does a sum of 0, 1 and 2 alone. Those three pass, as do an index (list[3]), the 180 between degrees and radians, and a file a script wrote. An angle worked out from them alone, Math.atan(1), is a warning. | Put each number in the design's variables, with its rule, or in a rule set: an angle in "deg", a count with the unit "". |
 | `loop` | pass, fail | A closed loop of joints: whether it closes in each pose, within a gap and an angle. | Change the lengths or the joints so the loop closes. |
 | `mass.parts` | info | The mass printed, and the heaviest parts. | Nothing to do: figures to read. |
 | `measure.source` | refused | --rules was given without --source. | Say where the model comes from, with --source. |

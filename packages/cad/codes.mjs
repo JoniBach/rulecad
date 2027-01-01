@@ -646,10 +646,10 @@ export const codes = {
     fix: 'Nothing to do: stiffen the link that gives the most.',
   },
   'lint.numbers': {
-    levels: ['pass', 'fail'],
+    levels: ['pass', 'warn', 'fail'],
     meaning:
-      'Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through.',
-    fix: "Put each number in the design's variables, with its rule, or in a rule set.",
+      'Every size, angle and count is a variable: a number in a design, or in a file it imports, fails, as does a sum of 0, 1 and 2 alone. Those three pass, as do an index (list[3]), the 180 between degrees and radians, and a file a script wrote. An angle worked out from them alone, Math.atan(1), is a warning.',
+    fix: 'Put each number in the design\'s variables, with its rule, or in a rule set: an angle in "deg", a count with the unit "".',
   },
   loop: {
     levels: ['pass', 'fail'],

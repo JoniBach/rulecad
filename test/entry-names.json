@@ -1471,7 +1471,8 @@
     "options",
     "refuse",
     "resolve",
-    "unitsOf"
+    "unitsOf",
+    "unnamedAngles"
   ],
   "@rulecad/variables/codes": [
     "codes"

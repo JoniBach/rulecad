@@ -170,8 +170,9 @@ The check names mistakes rather than drawing something else. The ones everyone m
 | a misspelt key in the `.json`: `"lable"` | `variables.thick.lable: not allowed here (did you mean "label"?)` |
 | nothing returned from `main` | `main() returned no shape: return a JSCAD solid, or named parts` |
 
-Only 0, 1 and 2 may be written as numbers in a design: everything else is a variable, so that every measurement can
-be traced. To see a value while you work, `console.log` it in `main`: it comes out with the check's output.
+The check's message goes on to say what to write in the number's place. Only 0, 1 and 2, and an index into a list
+(`list[3]`), may be written as numbers in a design: everything else is a variable, so that every measurement can be
+traced. To see a value while you work, `console.log` it in `main`: it comes out with the check's output.
 
 ## 6. Check it against what it fits
 
