@@ -346,8 +346,7 @@ async function misfit(ref, bed, { whole = false } = {}) {
     if (whole && Math.abs(lo[2]) > NEAR) return `${id} no longer lies on the bed`;
   }
   if (!whole) return null;
-  const near =
-    tooNear(s, { all: true }).length > 0 || checkAssembly(s).some((f) => f.code === 'overlap' && f.level === 'fail');
+  const near = tooNear(s).length > 0 || checkAssembly(s).some((f) => f.code === 'overlap' && f.level === 'fail');
   return near ? 'its parts are now too near each other' : null;
 }
 

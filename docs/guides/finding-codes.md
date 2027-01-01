@@ -177,7 +177,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `overlap` | pass, warn, fail | Items of an assembly that overlap where nothing says they meet, in a pose. | Move the items apart, or say how they meet (a fit or a join). |
 | `planetary.phase` | fail | A planet cannot mesh with the output ring where it is placed. | Make every tooth count a multiple of the planets, or place the planets where they mesh. |
 | `plate.bed` | fail | A part is bigger than the printer's bed (printer.bed) takes with the plate's gap left at each edge, so it has no plate. | Split it or turn it. |
-| `plate.near` | warn | Two parts of a plate are nearer each other on the first layer than the printer's print_gap and twice its foot, so they print as one. | Move the parts apart on the plate, or say in the plate that they meet (a fit, a joint or printInPlace). |
+| `plate.near` | warn | Two parts of a plate are nearer each other than the printer prints apart, so they print as one: its print_gap at any height, and on the first layer twice its foot as well. | Move the parts apart on the plate, or say in the plate that they meet (a fit, a joint or printInPlace). |
 | `plate.reference` | fail | A plate names references, which are not printed. | Take the references off the plate. |
 | `plates.empty` | refused | The assembly has nothing printed to put on a plate. | Check that its items are printed objects. |
 | `plot.empty` | fail | The drawing has no strokes. | Give the drawing its strokes (an SVG with paths). |
