@@ -414,12 +414,14 @@ const multiply = (P, x, y = new Float64Array(P.n)) => {
   return y;
 };
 // Cholesky, L Lᵀ, in the same rows. A pivot that all but vanishes is a freedom nothing holds: it is noted, held,
-// and the factorisation goes on, so every loose freedom is found in one pass; but it stops, and gives null, at one that
-// is not in `known`, where that is given.
-function factorise(P, known) {
+// and the factorisation goes on, so every loose freedom is found in one pass; `faint` are the pivots small enough to be
+// one that rounding hides. The freedoms given as `held` are held whatever their pivots come to. With `strict` it stops,
+// and gives null, at any other that vanishes: the matrix, held there, is not positive definite.
+function factorise(P, { held = [], strict = false } = {}) {
   const { n, first, start } = P,
     v = Float64Array.from(P.v),
-    loose = [];
+    loose = [],
+    faint = [];
   for (let i = 0; i < n; i++) {
     const fi = first[i],
       ri = start[i] - fi;
@@ -433,11 +435,12 @@ function factorise(P, known) {
     const a = v[ri + i];
     let d = a;
     for (let k = fi; k < i; k++) d -= v[ri + k] * v[ri + k];
-    if (!(d > 1e-11 * a)) {
-      if (known && !known.includes(i)) return null;
+    const kept = held.includes(i);
+    if (kept || !(d > 1e-11 * a)) {
+      if (strict && !kept) return null;
       loose.push(i);
       d = Math.max(a, 1) * 1e20;
-    }
+    } else if (d < 1e-7 * a) faint.push(i);
     v[ri + i] = Math.sqrt(d);
   }
   const solve = (b, x = new Float64Array(n)) => {
@@ -456,8 +459,44 @@ function factorise(P, known) {
     }
     return x;
   };
-  return { solve, loose };
+  return { solve, loose, faint };
 }
+
+// The factorisation of a frame's stiffness with every freedom held that nothing resists. A loose freedom's pivot is
+// rounding's, a share of the terms that cancel in it: where the frame turns about a far point those are far larger than
+// the pivot's own row tells, so it can pass for a weak spring. The way the frame moves there tells it: its energy is
+// under NOTHING of the terms that add up to it, where any true stiffness, of the most slender frame, is far above that
+const NOTHING = 1e-14;
+function heldWhereLoose(K) {
+  let factor = factorise(K);
+  const costs = (i) => {
+    const { n, first, start, v } = K,
+      e = new Float64Array(n);
+    e[i] = 1;
+    const x = factor.solve(e);
+    let energy = 0,
+      terms = 0;
+    for (let q = 0; q < n; q++)
+      for (let j = first[q]; j <= q; j++) {
+        const t = (j < q ? 2 : 1) * v[start[q] + j - first[q]] * x[q] * x[j];
+        energy += t;
+        terms += Math.abs(t);
+      }
+    return energy > NOTHING * terms;
+  };
+  for (let at; (at = factor.faint.find((i) => !costs(i))) !== undefined;)
+    factor = factorise(K, { held: [...factor.loose, at] });
+  return factor;
+}
+
+// How the ways a frame moves unresisted are judged under its loads (leanedOn), in figures without a unit, the largest
+// axial force 1: a way that feels less than ALONE of it is left alone by it, and one it holds up by less than TIPS of it
+// is not held up
+const ALONE = 1e-6,
+  TIPS = 1e-9,
+  TIPS_WHOLE = 1e-6, // (as the shears tell it too: no finer than they are found)
+  HELD_UP = 0.95,
+  STANDS = 1e-3;
 
 // Eigenvalues and vectors of a small symmetric matrix by Jacobi rotations (A is used up): values[i] goes with
 // column i of V
@@ -513,9 +552,10 @@ function jacobi(A, n) {
 // with fewer (negative ones crowd it: the frame would buckle more readily with its loads reversed), or has not
 // settled in 30 steps, it doubles, up to the whole problem, where one step is exact. Buckling starts with a wider
 // block than modes do: a frame's columns buckle at loads close together, and close values settle slowly in a
-// block that holds only some of them.
+// block that holds only some of them. B is a matrix in rows, or anything of n freedoms that gives its product (`times`).
 function lowest(solveK, B, want, block = Math.max(2 * want, want + 8), tol = 1e-9, limit = 400) {
-  const n = B.n;
+  const n = B.n,
+    times = B.times ?? ((x) => multiply(B, x));
   let seed = 12345;
   const random = () => {
     let t = (seed += 0x6d2b79f5);
@@ -523,7 +563,7 @@ function lowest(solveK, B, want, block = Math.max(2 * want, want + 8), tol = 1e-
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 2147483648 - 1;
   };
-  const fresh = () => multiply(B, Float64Array.from({ length: n }, random));
+  const fresh = () => times(Float64Array.from({ length: n }, random));
   let q = Math.min(n, block),
     Y = Array.from({ length: q }, fresh),
     last = null,
@@ -531,7 +571,7 @@ function lowest(solveK, B, want, block = Math.max(2 * want, want + 8), tol = 1e-
   for (let step = 0, since = 1; ; step++, since++) {
     const offered = Y.length;
     let Z = Y.map((y) => solveK(y)),
-      BZ = Z.map((z) => multiply(B, z));
+      BZ = Z.map(times);
     // each vector's size in K (zᵀ K z = zᵀ y): scaled to 1, or dropped if B gave it nothing
     const keep = [];
     Z.forEach((z, i) => {
@@ -867,7 +907,8 @@ function read(model, { shear = true } = {}) {
         got: e.ends,
         element: id,
       });
-    const G = shearModulus(material),
+    const spins = springs[3] === 0 ? 9 : 3, // (the end it turns with about its own axis: one it is not free to spin at)
+      G = shearModulus(material),
       Wy = section.Wy ?? (section.cz ? section.Iy / section.cz : undefined),
       Wz = section.Wz ?? (section.cy ? section.Iz / section.cy : undefined);
     return {
@@ -878,6 +919,7 @@ function read(model, { shear = true } = {}) {
       L,
       R,
       raw,
+      spins,
       ...c,
       phi: raw.phi,
       EA: material.E * section.A,
@@ -1248,7 +1290,7 @@ export function frame(model, o = {}) {
           }
       }
   }
-  const factor = n ? factorise(K) : { solve: () => new Float64Array(0), loose: [] };
+  const factor = n ? heldWhereLoose(K) : { solve: () => new Float64Array(0), loose: [] };
   if (model.loose !== undefined && model.loose !== 'refuse' && model.loose !== 'hold')
     refuse(
       'input',
@@ -1670,7 +1712,10 @@ export function frame(model, o = {}) {
 
   // each element's mean axial force in a solve or a sum, and minus the geometric stiffness it gives
   const axialAt = ({ force, spread }, el, e) => -force[12 * e] - (el.L / 2) * spread[3 * e],
-    axialOf = (r) => Float64Array.from(els, (el, e) => axialAt(r, el, e));
+    axialOf = (r) => Float64Array.from(els, (el, e) => axialAt(r, el, e)),
+    // (and its two mean shears, along its y and z)
+    shearsOf = ({ force, spread }) =>
+      els.map((el, e) => [1, 2].map((c) => -force[12 * e + c] - (el.L / 2) * spread[3 * e + c]));
   const squeezes = (axial) => {
     const size = axial.reduce((t, a) => Math.max(t, Math.abs(a)), 0);
     return axial.some((a) => a < -1e-9 * Math.max(size, 1e-300));
@@ -1681,62 +1726,274 @@ export function frame(model, o = {}) {
       geometric,
       axial.map((a) => -a),
     );
-  // K - sigma B, factorised; with `known`, null where a freedom that is not one of those is loose
-  const shiftedBy = (B, sigma, known) => {
+  // Where the frame is held only by the hold (loose: 'hold'), K v = 0 along every way v it moves unresisted, and along
+  // every sum of them. What the loads do to those ways decides the factor, B = −Kg being what they take from the
+  // stiffness:
+  // - Where they lean on one (vᵀ B v > 0, as a frame on pinned feet with its posts squeezed leans over), K − λ B loses
+  //   its positive definiteness at any λ above 0: the frame tips over under any share of its loads, before anything
+  //   buckles, and the factor is 0. So too where vᵀ B v = 0 and B v is not. Two ways that the loads each hold up by
+  //   itself can lean over together, so the ways are judged as a space, by the largest value of the small matrix Vᵀ B V.
+  // - Where they leave one alone (B v = 0, a strut spinning on its axis) it changes no factor: each shape has one copy
+  //   with the held freedom at 0, of the same energies, so the hold is exact.
+  // - Where they hold them up (Vᵀ B V < 0, a frame hanging from its pins), the frame gives along the ways as it buckles:
+  //   a shape z with the held freedoms at 0 takes with it the sum V c of them that costs least, c = −(Vᵀ B V)⁻¹ Vᵀ B z.
+  //   Put back in, that is the frame held at those freedoms, and B with −B V (Vᵀ B V)⁻¹ Vᵀ B added to it. That is never
+  //   below 0: the frame held there buckles no sooner than the frame that hangs. The factors found so are the hanging
+  //   frame's own, which those of the frame on ever weaker springs there tend to. Those ways are named as `rests`.
+  // B is of the axial forces alone, and so are the factors of any frame (README, Limits). Along a way the frame moves
+  // unresisted the whole is known, as every element moves as a stiff body there: one that turns by ω under the force f it
+  // carries (its shear too) and has d from end to end is held up by f·d ω·ω − f·ω ω·d. Where that tells that the frame
+  // tips, it does; where it holds the frame up by less than its axial forces tell, the factor is found with it
+  // (swungBy), and the lower of the two is given.
+  const summed = (vectors, times) => {
+    const y = new Float64Array(n);
+    vectors.forEach((v, k) => {
+      if (times[k]) for (let q = 0; q < n; q++) y[q] += times[k] * v[q];
+    });
+    return y;
+  };
+  const square = (m, of) => Float64Array.from({ length: m * m }, (_, k) => of((k / m) | 0, k % m)),
+    // aᵀ A b, for a small square matrix A
+    across = (A, a, b) => a.reduce((t, x, j) => t + x * b.reduce((u, y, k) => u + A[j * b.length + k] * y, 0), 0);
+  // The ways as a space, worked out once. Movements and turns are weighed together by the lengths of the elements they
+  // are ends of, so that no figure here has a unit: `base` spans the ways, each 1 long and square to the others in those
+  // weights, and `as` is each way in it. Of each element, for a force of 1 in it: `gives`, what its geometric stiffness
+  // gives of each, and `shears`, what its two shears take along each pair (B is the elements' sum, and a frame is asked
+  // about its ways under many load cases)
+  let space = null;
+  function spaceOf() {
+    const m = ways.length,
+      weight = new Float64Array(n);
+    for (const el of els)
+      el.dofs.forEach((d, i) => {
+        if (d >= 0) weight[d] += i % 6 < 3 ? 1 / el.L : el.L;
+      });
+    for (let q = 0; q < n; q++) weight[q] ||= 1;
+    const weighed = (a, b) => a.reduce((t, x, q) => t + x * b[q] * weight[q], 0),
+      unit = ways.map(({ v }) => {
+        const size = Math.sqrt(weighed(v, v));
+        return v.map((x) => x / size);
+      }),
+      { values, V } = jacobi(
+        square(m, (i, j) => weighed(unit[i], unit[j])),
+        m,
+      ),
+      root = values.map(Math.sqrt),
+      base = unit.map((_, j) =>
+        summed(
+          unit,
+          unit.map((u, k) => V[k * m + j] / root[j]),
+        ),
+      );
+    return {
+      m,
+      weight,
+      base,
+      as: unit.map((_, k) => Array.from(root, (r, j) => r * V[k * m + j])),
+      // (an element's turn about its own x, y and z, and what each of its two shears takes along a pair of ways)
+      ofEach: els.map((el) => {
+        const G = geometric(el),
+          own = base.map((v) => Float64Array.from(el.dofs, (d) => (d < 0 ? 0 : v[d]))),
+          turned = own.map((u) => {
+            const at = (i) => toLocal3(el.R, u.subarray(i, i + 3)),
+              [from, to] = [at(0), at(6)];
+            return [at(el.spins)[0], (from[2] - to[2]) / el.L, (to[1] - from[1]) / el.L];
+          }),
+          shear = (c) => square(m, (i, j) => (el.L / 2) * (turned[i][0] * turned[j][c] + turned[j][0] * turned[i][c]));
+        return {
+          gives: own.map((u) =>
+            Float64Array.from(el.dofs, (d, i) => (d < 0 ? 0 : u.reduce((t, x, j) => t + G[12 * i + j] * x, 0))),
+          ),
+          turned,
+          shears: [shear(1), shear(2)],
+        };
+      }),
+    };
+  }
+  // What a case's loads do to the ways, from its axial forces and its shears (`null` for several cases at once, which
+  // have none of their own): { tipped: the freedoms where the frame tips over, over: the way it goes at each, rests: the
+  // freedoms its loads hold up, pulled: for those, the vectors p whose p pᵀ add up to what B is given (above), swung: for
+  // each, the way that goes with it, as many times as pᵀ z, turns: how the elements turn in each of those, where the whole
+  // force holds them up by less than the axial forces tell }
+  const LEFT = { tipped: [], over: [], rests: [], pulled: [], swung: [], turns: null };
+  function leanedOn(axial, sheared) {
+    if (!ways.length) return LEFT;
+    const { m, weight, base, as, ofEach } = (space ??= spaceOf()),
+      most = axial.reduce((t, a) => Math.max(t, Math.abs(a)), 0) || 1,
+      Bv = base.map((_, j) => {
+        const y = new Float64Array(n);
+        els.forEach((el, e) => {
+          const g = ofEach[e].gives[j];
+          if (axial[e]) for (let i = 0; i < 12; i++) if (el.dofs[i] >= 0) y[el.dofs[i]] -= axial[e] * g[i];
+        });
+        return y;
+      }),
+      // (how much of B is felt along the ways, squared, and what they take of it, both for a largest force of 1)
+      felt = square(m, (j, k) => Bv[j].reduce((t, x, q) => t + (x * Bv[k][q]) / weight[q], 0) / most ** 2),
+      half = square(m, (j, k) => inner(base[j], Bv[k]) / most),
+      taken = square(m, (j, k) => (half[j * m + k] + half[k * m + j]) / 2),
+      feels = as.map((a) => across(felt, a, a) > ALONE ** 2),
+      over = ways.filter((_, k) => feels[k] && across(taken, as[k], as[k]) > -TIPS);
+    if (over.length) return { ...LEFT, tipped: over.map(nameOf), over: over.map(({ v }) => v) };
+    // the directions of the part of the space that feels the loads, and what each takes
+    const whole = (A, by = null) => {
+        const r = by ? by.length : m,
+          { values, V } = jacobi(by ? square(r, (a, b) => across(A, by[a], by[b])) : A.slice(), r);
+        return Array.from(values, (value, c) => ({
+          value,
+          by: Array.from({ length: m }, (_, j) =>
+            by ? by.reduce((t, x, k) => t + x[j] * V[k * r + c], 0) : V[j * m + c],
+          ),
+        })).sort((a, b) => b.value - a.value);
+      },
+      part = whole(felt).filter((d) => d.value > ALONE ** 2),
+      held = part.length
+        ? whole(
+            taken,
+            part.map((d) => d.by),
+          )
+        : [],
+      // what they take with the shears too
+      all =
+        sheared && taken.map((t, k) => t + els.reduce((s, _, e) => s + ofShears(sheared[e], ofEach[e], k), 0) / most),
+      full = all ? whole(all) : [],
+      tips = [held[0]?.value > -TIPS && held[0], full[0]?.value > TIPS_WHOLE && full[0]].find(Boolean);
+    if (tips) {
+      // (named by the ways it is made of: those that move most in it)
+      const shares = as.map((a) => Math.abs(a.reduce((s, x, j) => s + x * tips.by[j], 0))),
+        top = Math.max(...shares);
+      return {
+        ...LEFT,
+        tipped: ways.filter((_, k) => shares[k] > 0.1 * top).map(nameOf),
+        over: [summed(base, tips.by)],
+      };
+    }
+    // (each direction in the size that takes 1 N·mm)
+    const unit = held.map(({ value, by }) => by.map((x) => x / Math.sqrt(-value))),
+      sized = unit.map((by) => by.map((x) => x / Math.sqrt(most))),
+      less = all && unit.length > 0 && whole(all, unit)[0].value > -HELD_UP;
+    return {
+      ...LEFT,
+      rests: ways.filter((_, k) => feels[k]).map(nameOf),
+      pulled: sized.map((by) => summed(Bv, by)),
+      swung: sized.map((by) => summed(base, by)),
+      turns: less
+        ? sized.map((by) =>
+            ofEach.map(({ turned }) => [0, 1, 2].map((c) => by.reduce((t, x, j) => t + x * turned[j][c], 0))),
+          )
+        : null,
+    };
+  }
+  const nameOf = ({ node, freedom }) => ({ node, freedom }),
+    ofShears = ([v, w], { shears: [V, W] }, k) => v * V[k] + w * W[k];
+  const inner = (a, b) => {
+    let s = 0;
+    for (let q = 0; q < n; q++) s += a[q] * b[q];
+    return s;
+  };
+  // K − σ B under the loads that lean so, factorised with the ways held: its solve, or null where it is not positive
+  // definite, which is where the first factor is under σ. With P the vectors `pulled`, it is M − σ P Pᵀ (M: K − σ B held),
+  // positive definite where M is and 1 − σ Pᵀ M⁻¹ P is too, and its inverse is
+  // M⁻¹ + σ M⁻¹ P (1 − σ Pᵀ M⁻¹ P)⁻¹ Pᵀ M⁻¹ (Woodbury's)
+  function shiftedBy(B, sigma, { pulled }) {
     const A = profile(first);
     for (let i = 0; i < A.v.length; i++) A.v[i] = K.v[i] - sigma * B.v[i];
-    return factorise(A, known);
-  };
-
-  // Where the frame is held only by the hold (loose: 'hold'), K v = 0 along the way v it moves unresisted, so
-  // vᵀ (K − λ B) v = −λ vᵀ B v. If the loads lean on that way (vᵀ B v > 0, as a frame on pinned feet with its posts
-  // squeezed leans over), K − λ B loses its positive definiteness at any λ above 0: the frame tips over under any
-  // share of its loads, before anything buckles, and the factor is 0. A way the loads leave alone (B v = 0) does not
-  // change the factors: each shape has one copy with the held freedom at 0, of the same energies, so the hold is
-  // exact. A way the loads hold up (vᵀ B v < 0, a frame hanging from its pins) is stiffer held than it is: the
-  // factors are then at most the true ones' upper bound, and the ways are named as `rests`. alone: the pivots of the
-  // ways the loads leave alone.
-  // (B is a sum of the elements' matrices, so what it does to a way is the sum of what each does, worked out once: a frame
-  // is asked this under many load cases)
-  let leans = null;
-  function leaningOf() {
-    const own = (v) =>
-      els.map((el) => {
-        const G = geometric(el);
-        return Float64Array.from({ length: 12 }, (_, i) =>
-          el.dofs[i] < 0 ? 0 : el.dofs.reduce((t, d, j) => (d < 0 ? t : t + G[12 * i + j] * v[d]), 0),
-        );
-      });
-    return ways.map((w) => ({ w, own: own(w.v), vv: w.v.reduce((t, x) => t + x * x, 0) }));
-  }
-  function leanedOn(axial) {
-    const tipped = [],
-      rests = [],
-      alone = [];
-    if (!ways.length) return { tipped, rests, alone };
-    leans ??= leaningOf();
-    const added = (of) => {
-      const y = new Float64Array(n);
-      els.forEach((el, e) => {
-        for (let i = 0; i < 12; i++) if (el.dofs[i] >= 0) y[el.dofs[i]] -= axial[e] * of(el, e, i);
-      });
-      return y;
+    const M = factorise(A, { held: factor.loose, strict: true }),
+      r = pulled.length;
+    if (!M || !r) return M;
+    const given = pulled.map((p) => M.solve(p)),
+      { values, V } = jacobi(
+        Float64Array.from({ length: r * r }, (_, k) => {
+          const [i, j] = [(k / r) | 0, k % r];
+          return (i === j ? 1 : 0) - (sigma * (inner(pulled[i], given[j]) + inner(pulled[j], given[i]))) / 2;
+        }),
+        r,
+      );
+    if (!values.every((v) => v > 1e-11)) return null;
+    const own = Array.from(values, (_, c) =>
+      summed(
+        given,
+        given.map((_, k) => V[k * r + c]),
+      ),
+    );
+    return {
+      solve: (b) => {
+        const x = M.solve(b);
+        own.forEach((g, c) => {
+          const s = (sigma * inner(g, b)) / values[c];
+          for (let q = 0; q < n; q++) x[q] += s * g[q];
+        });
+        return x;
+      },
     };
-    const bmax = added((el, e, i) => geometric(el)[13 * i]).reduce((t, v) => Math.max(t, Math.abs(v)), 0);
-    for (const { w, own, vv } of leans) {
-      const Bv = added((el, e, i) => own[e][i]);
-      let g = 0,
-        bb = 0;
-      for (let q = 0; q < n; q++) {
-        g += w.v[q] * Bv[q];
-        bb += Bv[q] * Bv[q];
-      }
-      const tol = 1e-6 * bmax * vv;
-      if (g > tol || (g >= -tol && Math.sqrt(bb) > 1e-6 * bmax * Math.sqrt(vv))) tipped.push(w);
-      else if (g < -tol) rests.push({ node: w.node, freedom: w.freedom });
-      else alone.push(w.pivot);
+  }
+
+  // The first factor by the whole of what its loads do to a frame as it swings along the ways that hold it up, or null
+  // where it is no lower than `upTo`. Turned by ω, each element takes its forces with it, while the loads stay as they
+  // are: the swing c pushes the frame aside by λ C c, C the forces at its ends turned (ω × F), and the frame as it has
+  // moved under its loads, λ z, is held up by λ (S + λ S′), S from the elements as drawn and S′ from their movement
+  // (f·d ω·ω − f·ω ω·d, above). So it stands at λ where K − λ B, held, is positive definite and S + λ S′ − λ Cᵀ (K − λ B)⁻¹ C
+  // is not under 0. That never turns up again once it has fallen, so one search finds where it stops standing. A frame
+  // squeezed between the pins it hangs from has S = 0, and what its swing pushes aside comes back as S′: it stands as if
+  // held, and STANDS is how near to 0 counts as that, where the axial forces alone give 1
+  function swungBy(r, B, { turns, swung }, upTo) {
+    const m = turns.length,
+      axial = axialOf(r),
+      shears = shearsOf(r),
+      over = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+      dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      aside = turns.map(() => new Float64Array(n)),
+      [drawn, moved] = [new Float64Array(m * m), new Float64Array(m * m)];
+    els.forEach((el, e) => {
+      const f = [axial[e], ...shears[e]],
+        at = [el.a, el.b].flatMap((p) => [0, 3].map((c) => toLocal3(el.R, r.u, 6 * p + c))),
+        d = at[2].map((x, c) => x - at[0][c]),
+        ends = [0, 3, 6, 9].map((c) =>
+          [0, 1, 2].map((i) => at.reduce((t, x, q) => t + dot(el.k.subarray(12 * (c + i) + 3 * q), x), 0)),
+        ),
+        up = (w, v, by) => dot(f, by) * dot(w, v) - (dot(f, w) * dot(v, by) + dot(f, v) * dot(w, by)) / 2;
+      turns.forEach((w, i) => {
+        ends.forEach((F, q) =>
+          toGlobal3(el.R, over(w[e], F)).forEach((x, c) => {
+            const to = el.dofs[3 * q + c];
+            if (to >= 0) aside[i][to] -= x;
+          }),
+        );
+        turns.forEach((v, j) => {
+          drawn[i * m + j] += up(w[e], v[e], [el.L, 0, 0]);
+          moved[i * m + j] += up(w[e], v[e], d);
+        });
+      });
+    });
+    const at = (sigma) => {
+      const M = shiftedBy(B, sigma, LEFT);
+      if (!M) return null;
+      const given = aside.map((c) => M.solve(c)),
+        { values, V } = jacobi(
+          square(
+            m,
+            (i, j) =>
+              drawn[i * m + j] +
+              sigma * (moved[i * m + j] - (inner(aside[i], given[j]) + inner(aside[j], given[i])) / 2),
+          ),
+          m,
+        ),
+        least = values.indexOf(Math.min(...values));
+      return values[least] < -STANDS ? null : { given, by: turns.map((_, i) => V[i * m + least]) };
+    };
+    if (at(upTo)) return null;
+    let [low, high, last] = [0, upTo, at(0)];
+    while (high - low > 1e-7 * high) {
+      const sigma = (low + high) / 2,
+        stands = at(sigma);
+      if (stands) [low, last] = [sigma, stands];
+      else high = sigma;
     }
-    return { tipped, rests, alone };
+    const along = last?.by ?? turns.map((_, i) => (i ? 0 : 1));
+    return {
+      factors: [low],
+      vectors: [summed([...swung, ...(last?.given ?? [])], [...along, ...(last ? along.map((x) => low * x) : [])])],
+    };
   }
 
   // K φ = λ B φ, B = −Kg, for the smallest λ above 0. B is indefinite: with the loads reversed, whatever is in
@@ -1746,8 +2003,21 @@ export function frame(model, o = {}) {
   // iteration on (K − σ B)⁻¹ B then finds 1 / (λ − σ), where the first factor leads every negative one at least
   // fourfold. (Factors more than about twice the first still have to outlast the negative ones, by a wider block:
   // the first is always quick, the rest only when little is in tension.)
-  function firstFactors(B, count) {
-    const block = 2 * count + 16;
+  function firstFactors(axial, lean, count) {
+    const B = leaning(axial),
+      { pulled, swung } = lean,
+      block = 2 * count + 16,
+      felt = {
+        n,
+        times: (x) => {
+          const y = multiply(B, x);
+          for (const p of pulled) {
+            const s = inner(p, x);
+            for (let q = 0; q < n; q++) y[q] += s * p[q];
+          }
+          return y;
+        },
+      };
     let high = Infinity,
       low = 0,
       shifted = factor;
@@ -1755,7 +2025,7 @@ export function frame(model, o = {}) {
       const b = B.v[diagonal(B, i)];
       if (b > 0) high = Math.min(high, K.v[diagonal(K, i)] / b);
     } // one freedom moved alone: no frame buckles later than that
-    const rough = lowest(factor.solve, B, 1, block, 1e-3, 4);
+    const rough = lowest(factor.solve, felt, 1, block, 1e-3, 4);
     if (rough.values.length) high = Math.min(high, 1 / rough.values[0]); // (a Ritz value is never under the true one)
     if (Number.isFinite(high))
       for (
@@ -1763,32 +2033,42 @@ export function frame(model, o = {}) {
         tries < 60 && low < 0.8 * high;
         tries++, sigma = low ? (low + high) / 2 : high / 2
       ) {
-        const fa = shiftedBy(B, sigma);
-        if (fa.loose.length) high = sigma;
+        const fa = shiftedBy(B, sigma, lean);
+        if (!fa) high = sigma;
         else {
           low = sigma;
           shifted = fa;
         }
       }
-    const { values, vectors } = lowest(shifted.solve, B, count, block);
-    return { factors: values.map((mu) => low + 1 / mu), vectors };
+    const { values, vectors } = lowest(shifted.solve, felt, count, block);
+    return {
+      factors: values.map((mu) => low + 1 / mu),
+      vectors: swung.length
+        ? vectors.map((z) => summed([z, ...swung], [1, ...pulled.map((p) => inner(p, z))]))
+        : vectors,
+    };
   }
 
   // the first `count` factors under these axial forces and their shapes, each vector over the free freedoms too
-  function buckled(axial, count) {
-    const { tipped, rests } = leanedOn(axial),
-      found = tipped.length
-        ? { factors: tipped.slice(0, count).map(() => 0), vectors: tipped.slice(0, count).map((w) => w.v) }
-        : firstFactors(leaning(axial), count);
+  function buckled(r, count) {
+    const axial = axialOf(r),
+      lean = leanedOn(axial, ways.length ? shearsOf(r) : null),
+      { tipped, rests, turns } = lean,
+      over = lean.over.slice(0, count);
+    let found = tipped.length ? { factors: over.map(() => 0), vectors: over } : firstFactors(axial, lean, count);
+    if (turns && found.factors.length) {
+      const sooner = swungBy(r, leaning(axial), lean, found.factors[0]);
+      if (sooner)
+        found = {
+          factors: [...sooner.factors, ...found.factors].slice(0, count),
+          vectors: [...sooner.vectors, ...found.vectors].slice(0, count),
+        };
+    }
     return {
       factors: found.factors,
       modes: found.factors.map((k, i) => ({ factor: k, shape: shapeOf(found.vectors[i]) })),
       vectors: found.vectors,
-      more: tipped.length
-        ? { tipped: tipped.map(({ node, freedom }) => ({ node, freedom })) }
-        : rests.length
-          ? { rests }
-          : {},
+      more: tipped.length ? { tipped } : rests.length ? { rests } : {},
     };
   }
 
@@ -1809,7 +2089,7 @@ export function frame(model, o = {}) {
           'squeezes at least one element along its length',
         { field: 'loads', got: undefined },
       );
-    const { factors, modes, more } = buckled(axial, count);
+    const { factors, modes, more } = buckled(r, count);
     return { factors, modes, statics: readStatics(r, samples), ...more };
   }
 
@@ -1906,10 +2186,9 @@ export function frame(model, o = {}) {
   //   shape's slope, squared), so more squeeze in any element never makes a frame buckle later. So the test is put to the
   //   most any of them squeezes each element: where that passes, each of them does. Where it does not, they are split in
   //   two by the element that tells them most apart, down to a sum by itself, which is then solved in full.
-  // - Where the frame is held only by the hold (leanedOn), a pivot may fail in the test only at a way these loads leave
-  //   alone: that pivot is 0 at any λ, and holding it changes no factor. At a way the loads hold up, K − λ B has a pivot
-  //   of its own, and its failing is the frame buckling: a frame that hangs from its pins swings as it buckles. Where the
-  //   most of them all leans the frame over, they are split.
+  // - Where the frame is held only by the hold (leanedOn), what the most of them all does to the ways it moves unresisted
+  //   is read first: where it leans the frame over, they are split; where it holds it up, the test lets the frame give
+  //   along those ways (shiftedBy), as a frame that hangs from its pins swings as it buckles.
   // - To have a small λ from the start, it climbs first. In the shape x the frame has just been found to buckle into, a
   //   sum's factor is no more than xᵀ K x / xᵀ B x, which is read for every sum at once: the sum with the least is solved
   //   next, for as long as that comes under the least factor so far.
@@ -1917,23 +2196,27 @@ export function frame(model, o = {}) {
   // The sums to judge: those that squeeze something, and of those that squeeze every element alike (loads that only bend
   // the frame, or push where nothing passes them on) the first, as the rest buckle at the same factor. Alike is to a
   // share of the largest force there is, as what a load leaves by rounding is a share of the load
-  function apart(axials) {
+  function apart(axials, shears) {
     const grain = ROUNDING * axials.reduce((t, a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), t), 0),
       seen = new Set();
     return new Set(
       axials.keys().filter((i) => {
         if (!squeezes(axials[i])) return false;
-        const key = axials[i].map((v) => Math.round(v / grain)).join();
+        const key = [...axials[i], ...(shears?.[i] ?? []).flat()].map((v) => Math.round(v / grain)).join();
         return !seen.has(key) && !!seen.add(key);
       }),
     );
   }
   function judging(sums, added) {
-    const axials = sums.map((sum) => axialOf(refuseUnheld(added(sum)))),
+    const solves = sums.map((sum) => refuseUnheld(added(sum))),
+      axials = solves.map(axialOf),
       left = apart(axials),
-      leaned = ways.length ? [...left].map((i) => ({ i, ...leanedOn(axials[i]) })) : [],
+      shears = ways.length ? solves.map(shearsOf) : [],
+      leaned = ways.length ? [...apart(axials, shears)].map((i) => ({ i, ...leanedOn(axials[i], shears[i]) })) : [],
       tipping = leaned.filter((x) => x.tipped.length).map((x) => x.i),
       resting = leaned.filter((x) => x.rests.length).map((x) => x.i),
+      // (sums whose factor the tests, which are of axial forces alone, may put too high: each is solved in full)
+      unsure = leaned.filter((x) => x.turns).map((x) => x.i),
       telling = new Float64Array(els.length), // (how much each element's squeeze counts, in the shapes found so far)
       counted = { solves: 0, tests: 0 };
     // a sum solved in full (its statics solved afresh from its loads, so that its factor is to the last digit what
@@ -1941,7 +2224,7 @@ export function frame(model, o = {}) {
     const solve = (i) => {
       left.delete(i);
       counted.solves++;
-      const r = buckled(axialOf(solvedUnder(added(sums[i]))), 1);
+      const r = buckled(solvedUnder(added(sums[i])), 1);
       if (r.factors[0] === undefined) return null;
       const squeeze = squeezeWork(r.vectors[0]);
       squeeze.forEach((w, e) => (telling[e] = Math.max(telling[e], w)));
@@ -1951,10 +2234,10 @@ export function frame(model, o = {}) {
     const allOver = (list, sigma) => {
       const worst = axials[list[0]].slice();
       for (const i of list) for (let e = 0; e < worst.length; e++) worst[e] = Math.min(worst[e], axials[i][e]);
-      const { tipped, alone } = leanedOn(worst);
-      if (tipped.length) return false;
+      const lean = leanedOn(worst, null);
+      if (lean.tipped.length) return false;
       counted.tests++;
-      return !!shiftedBy(leaning(worst), sigma, alone);
+      return !!shiftedBy(leaning(worst), sigma, lean);
     };
     const split = (list) => {
       let by = { wide: -1, at: 0, e: 0 };
@@ -1975,7 +2258,7 @@ export function frame(model, o = {}) {
     };
     function soonest(from) {
       if (tipping.length) {
-        const { factors, modes, more } = buckled(axials[tipping[0]], 1);
+        const { factors, modes, more } = buckled(solves[tipping[0]], 1);
         return { at: tipping[0], factors, modes, ...more, tipping, solves: 1, tests: 0 };
       }
       let best = null;
@@ -2000,6 +2283,7 @@ export function frame(model, o = {}) {
         return top;
       };
       if (left.has(from)) sooner(from);
+      for (const i of unsure) if (i !== best?.at) sooner(i);
       while (left.size) {
         const top = best ? reaches() : { i: left.values().next().value, most: Infinity };
         if (!best || top.most > (1 + SAME) / best.factors[0]) {
@@ -2023,10 +2307,11 @@ export function frame(model, o = {}) {
     function under(limit, most) {
       for (const i of tipping) left.delete(i);
       const found = [],
-        open = left.size ? [[...left]] : [];
+        alone = new Set(unsure),
+        open = [...(left.size ? [[...left].filter((i) => !alone.has(i))] : []), ...unsure.map((i) => [i])];
       while (open.length && counted.solves < most) {
-        const list = open.pop().filter((i) => left.has(i));
-        if (!list.length || allOver(list, limit)) continue;
+        const list = open.pop();
+        if (!list.length || (!alone.has(list[0]) && allOver(list, limit))) continue;
         // (the first is solved before any list is split, as its shape tells which elements count)
         if (list.length === 1 || !counted.solves) {
           const r = solve(list[0]);
