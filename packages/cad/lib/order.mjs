@@ -12,6 +12,7 @@ import { mul } from '@rulecad/model-link/matrix';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths } from './workspace.mjs';
 import { motorScrews } from './motors.mjs';
+import { framesInside } from './beams.mjs';
 import jscad from '@jscad/modeling';
 import { top, dot } from './helpers.mjs';
 const { geom3 } = jscad.geometries;
@@ -502,6 +503,9 @@ export function assemblyOrder(s) {
   const at = new Map(),
     steps = [];
   // a motor's mounting screws, on the fit that fastens it (motorScrews): counted, with the tool that turns them
+  // (a frame inside is built by itself before it goes on, its screws in already: framebuild.mjs has its steps)
+  const framed = framesInside(s).map((x) => `${x.id}.`),
+    inFrame = (f) => framed.some((way) => [f.a, f.b].flat().every((n) => String(n).startsWith(way)));
   const motorFits = new Map(
     motorScrews(s, { placeItems, jointValues }).map((m) => [
       m.fit,
@@ -530,6 +534,7 @@ export function assemblyOrder(s) {
             (f) =>
               [...names(f.a), ...names(f.b)].includes(p.id) &&
               (f.fastens || f.seat != null || f.fastener) &&
+              !inFrame(f) &&
               [...names(f.a), ...names(f.b)].every((n) => (at.get(n) ?? 0) <= i),
           ),
         ),
@@ -589,7 +594,7 @@ function orderFile(s) {
     .createHash('sha256')
     .update(
       JSON.stringify([
-        9,
+        10,
         s.a?.printInPlace ?? null,
         (s.a?.items || []).filter((x) => x.motor).map((x) => [x.id, x.motor.screw ?? null]),
         s.parts.map((p) => [p.item, p.hash ?? p.shape, Array.from(p.m ?? []).map((x) => +x.toFixed(4))]),

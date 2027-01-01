@@ -273,9 +273,15 @@ racking, tipping, vibration.
   its top buckles at a quarter of it, and the whole frame's solve takes that in. A frame that tips over has a factor of
   0, so none of its beams holds printed.
 
-  Two kinds of frame are not shown to hold, and no beam of them is passed (`refs.notShown`). In one the buckling cannot
-  be solved: the finding says why. In the other only the loads hold the frame one way, as it hangs from its pins: the
-  factor given is then the most it can be. Where the frame as drawn already tips over, or buckles under twice its load,
+  Two kinds of frame are not shown to hold, and no beam of them is passed unless no case squeezes anything with it
+  printed (pure tension cannot buckle). In one the buckling cannot be solved: the finding says why. In the other only
+  the loads hold the frame one way, as it hangs from its pins: the factor given is then the most it can be. Both the
+  beam's finding and the frame's say where to hold it.
+
+  A beam kept back so has `refs.notShown: 'buckling'`. Its `values.margin` is then the least of the margins that are
+  found, and can be over 1; where it is, `refs.governs` is `buckling`, as that is what keeps the beam back.
+
+  Where the frame as drawn already tips over, or buckles under twice its load,
   no beam is passed either, and the findings say that the frame is what to mend first.
 
   Loads on joints are tried in every mix of the ways they can act, up to 256 mixes a pose. Past that (nine such loads or

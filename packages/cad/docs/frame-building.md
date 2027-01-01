@@ -7,6 +7,7 @@ and services.
 **Contents**
 
 - [Building it](#building-it)
+- [A frame inside another assembly](#a-frame-inside-another-assembly)
 <!-- /contents -->
 
 ## Building it
@@ -105,7 +106,8 @@ it.
   that shows something, numbered as the build is.
 
   The build page shows the same as "Building the frame", its one sequence of steps (each a button that shows that step
-  in the viewer), with the torques and the diagonals as tables.
+  in the viewer), with the torques and the diagonals as tables. [A frame inside](#a-frame-inside-another-assembly) has
+  its own build.
 - `assembly.order` is `cad check`'s finding on it, with the count of `cad order`'s steps (a frame's build from bars to
   square where the assembly has joins, failing where that build is refused; `fasten.access` names the same steps, and
   none of a build that is refused): a part no order can reach fails by name, and a part sealed inside another too.
@@ -298,3 +300,25 @@ slotted face, its holes read from its own rule set (@rulecad/frames' README, Ser
 - The other service parts are fitting items by kind: `fan-mount` (`"size": 80`), `drag-chain-end` (`"holes"`,
   the bracket's holes as `[[x, y], ...]` in mm from its middle, and `"screw"`, their thread), `din-rail`, `cable-clip`,
   `tie-anchor` and `spool-holder`.
+
+## A frame inside another assembly
+
+An assembly with `joins` used as an item of another, at any depth, is a frame built by itself: squared on the bench
+before the item it is in goes on. Its beams are cut and drilled with the rest, so they are in the whole's one cut list
+and take its marks and sheets.
+
+- `cad order` gives its steps first, by its own beams' names, then the whole's. The step it goes on in names it
+  (`First, build inner (frame/box) by itself, ...`), and so does the build page, with the command for its steps.
+  In a frame in a frame, the deepest comes first, and each is named in the build it goes on in.
+
+  Items that are one assembly with the same values share one build (`left and right (frame/box)`). `--json` gives each
+  in `frames`: its `items` (the way to each, `cell.box`), its `assembly` and what `frame` has. A frame inside that no
+  order builds is refused, by its name, as it is by itself.
+- Its screws are told in its own steps alone: it goes on with them in. Its beams are in the whole's cut list too, and
+  the whole's cut and drill steps say so, as each beam is cut once.
+- `cad beams --jigs`, `cad plates` and `cad kit` make the squaring corners it takes by itself, each use named by the way
+  to it (`inner: blind join of ...`). Two frames alike share them.
+- `cad kit` gives it a section of its own in `README.md`, with all that its own kit has: where its uprights stand, its
+  steps, the tightening and its diagonals (`frames` in `--json`).
+- `cad check` of the whole does not check it as a frame: how far it bends, its joins, its squareness. A kit says so, and
+  names the command that does (`cad check frame/box`).

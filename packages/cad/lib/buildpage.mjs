@@ -17,7 +17,7 @@ import { cutListOf, sheetFile } from './beams.mjs';
 import { wiresFor } from './assembly.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { withPreload } from './slotnuts.mjs';
-import { frameBuild } from './framebuild.mjs';
+import { frameBuild, buildsInside, withInside } from './framebuild.mjs';
 import { platesOf } from './plates.mjs';
 import { wiringSheet } from './wires.mjs';
 import { readLedger } from './measured.mjs';
@@ -173,7 +173,9 @@ export async function buildData(s) {
   const plates = await guard(() =>
     platesOf(s).then(({ bed, gap, plates: p, findings }) => ({ bed, gap, plates: p, findings })),
   );
-  const order = isBuilt(s) ? await guard(() => withPreload(s, orderOf(s))) : null; // (with the slot nuts to load before a join closes their slot)
+  // (a frame inside this assembly is built by itself first: said at the step it goes on in, with the command for its steps)
+  const told = (made) => withInside(made, buildsInside(s), () => `cad order ${s.project}/${s.name} gives the steps`);
+  const order = isBuilt(s) ? await guard(() => told(withPreload(s, orderOf(s)))) : null; // (with the slot nuts to load before a join closes their slot)
   const machine = s.task ? await guard(() => machineOf(s)) : null;
   // each mark's cut-and-drill sheet, by its file in the exports (cad beams writes them), and whether it is there yet
   const beams = await guard(() => {
@@ -191,7 +193,7 @@ export async function buildData(s) {
   });
   const frame = s.joins?.length
     ? await guard(() => {
-        const { steps, sides, notFlat, bays, torques, stuck } = frameBuild(s);
+        const { steps, sides, notFlat, bays, torques, stuck } = told(frameBuild(s));
         return {
           steps,
           sides: sides.map((x) => ({ beams: x.beams, name: x.name })),

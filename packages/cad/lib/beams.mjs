@@ -26,7 +26,7 @@ import {
   printedBeam,
   printedInPlace,
 } from '@rulecad/frames';
-import { frameMatrix as frame } from '@rulecad/model-link';
+import { frameMatrix as frame, placeItems } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
@@ -354,6 +354,48 @@ export function marksOf(objects) {
       for (const id of m.items) out.set(id, m.mark);
   return out;
 }
+
+/**
+ * The frames inside an assembly: each assembly in it, at any depth, that has joins of its own, the deepest first (the
+ * order they are built in). Joins are between beams of one assembly, so each is built by itself and goes on whole.
+ * @param {object} s a built assembly
+ * @returns {{ id: string, ref: string, set: boolean, s: object, places: number[][] }[]} id: the way to it (cell.box); ref:
+ *   its assembly; set: whether a layout gives values to it or to an assembly it is in; places: where each assembly on that way stands in
+ *   the one it is in, the outermost first, as 12 numbers by rows
+ */
+export function framesInside(s) {
+  const out = [],
+    walk = (at, way, set, places) => {
+      const placed = at.items?.some((it) => it.sub) ? placeItems(at.motion, at.jointValues) : [];
+      for (const it of at.items ?? []) {
+        if (!it.sub) continue;
+        const x = {
+          id: way + it.id,
+          ref: `${it.sub.project}/${it.sub.name}`,
+          set: set || !!it.setInside,
+          s: it.sub,
+          places: [...places, placed[at.motion.items.findIndex((m) => m[0] === it.id)]],
+        };
+        walk(it.sub, `${x.id}.`, x.set, x.places);
+        if (it.sub.joins?.length) out.push(x);
+      }
+    };
+  walk(s, '', false, []);
+  return out;
+}
+
+/** The cut list's marks of one frame inside, its own beams by their own names. @param {object[]} marks cutListOf's @param {string} id the way to it */
+export const marksInside = (marks, id) =>
+  marks
+    .map((m) => ({
+      ...m,
+      items: m.items
+        .filter((x) => x.startsWith(`${id}.`))
+        .map((x) => x.slice(id.length + 1))
+        .filter((x) => !x.includes('.')),
+    }))
+    .filter((m) => m.items.length)
+    .map((m) => ({ ...m, count: m.items.length }));
 
 /** The cut list of an assembly's beams (frames' cutList), or null where it has none. @param {object} s a built assembly */
 export function cutListOf(s) {

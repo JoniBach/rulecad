@@ -398,10 +398,13 @@ function joinsToChange(fm, b) {
 
 const times = (factor) => (factor < 0.005 ? 'under 0.01' : n3(factor, 2));
 
+// what to do where a beam is not shown to hold, as the frame is held by its loads alone or cannot be solved
+const HOLD_IT = 'Hold the frame there (a support, or a pinned one made fixed), then check again';
+
 // the whole frame's buckling with a beam printed, in a few words
 function sayBuckling({ buckle: q, euler, c }) {
   if (q.unfound)
-    return `the whole frame's buckling with it printed is not found, so it is not shown to hold: ${q.unfound}`;
+    return `the whole frame's buckling with it printed is not found, so it is not shown to hold: ${q.unfound}. ${HOLD_IT}`;
   const alone = `Euler's load for it alone, both ends pinned, is ${n3(euler, 0)} N`;
   if (q.tips) return `the whole frame with it printed tips over under its load, so its factor is 0; ${alone}`;
   const lead = q.lead !== c.b.id ? `, ${q.lead} moving most` : '',
@@ -410,7 +413,7 @@ function sayBuckling({ buckle: q, euler, c }) {
         ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
         : ', in a case that hardly squeezes it itself, if at all',
     rests = q.rests
-      ? `. Nothing holds the frame ${q.rests.length ? `at ${freedomsSaid(q.rests)}` : 'one way'} but its loads${q.rests.length ? '' : ', in another case'}, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold`
+      ? `. Nothing holds the frame ${q.rests.length ? `at ${freedomsSaid(q.rests)}` : 'one way'} but its loads${q.rests.length ? '' : ', in another case'}, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold. ${HOLD_IT}`
       : '';
   return `the whole frame with it printed buckles at ${q.rests ? 'no more than ' : ''}${times(q.factor)} times its load${lead}${along}, twice wanted${rests}; ${alone}`;
 }
@@ -420,6 +423,24 @@ const freedomsSaid = (list) =>
   [...list.reduce((m, x) => m.set(x.node, [...(m.get(x.node) ?? []), x.freedom]), new Map())]
     .map(([node, of]) => `${node} (${of.join(', ')})`)
     .join(', ');
+
+// for the whole frame: which beams are not shown to hold, why (a reason once, for all it is given of) and what to do
+function sayNotShown(tried) {
+  const reasons = new Map();
+  for (const { proven, buckle: q, c } of tried) {
+    if (proven) continue;
+    const why = q.unfound
+      ? `the frame's buckling with it printed is not found: ${q.unfound}`
+      : q.rests.length
+        ? `nothing holds the frame at ${freedomsSaid(q.rests)} but its loads, as a hanging frame's do`
+        : "nothing holds the frame one way but its loads in some of its cases, as a hanging frame's do";
+    reasons.set(why, [...(reasons.get(why) ?? []), c.b.id]);
+  }
+  const each = [...reasons].map(
+    ([why, ids]) => `${ids.join(', ')} ${ids.length > 1 ? 'are' : 'is'} not shown to hold printed: ${why}`,
+  );
+  return each.length ? `. ${each.join('. ')}. ${HOLD_IT}` : '';
+}
 
 // what a margin is, in a few words
 function sayMargin(r, k) {
@@ -591,7 +612,8 @@ export function printableCheck(s, fm, f, ctx) {
         pose: c.pose,
         spliced: c.spliced,
         profile: c.profile,
-        governs: r.governs,
+        // (where its buckling is not shown to hold, that keeps it back, whatever the least margin is)
+        governs: r.proven || r.least < 1 ? r.governs : 'buckling',
         alloy: b.alloy,
         joins: change.map((x) => x.join),
         ...(r.proven ? {} : { notShown: 'buckling' }),
@@ -657,7 +679,7 @@ export function printableCheck(s, fm, f, ctx) {
     : '';
   f(
     together.length === all ? holds : 'info',
-    `${text}${changeSaid}${fallsSaid}${missedSaid}. It rests on ${rests}${untried}`,
+    `${text}${changeSaid}${fallsSaid}${sayNotShown([...best.values()])}${missedSaid}. It rests on ${rests}${untried}`,
     null,
     {
       code: 'beam.printable',
