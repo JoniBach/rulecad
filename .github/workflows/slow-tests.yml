@@ -38,6 +38,7 @@ on:
       - examples/bench/rules/leg.json
       - examples/bench/rules/gearbox.json # the leg's gearbox (issue #476)
       - scripts/test.mjs
+      - scripts/started.mjs # examples-sweep.mjs and test.mjs import it
       - .github/workflows/slow-tests.yml
 concurrency:
   group: slow-tests-${{ github.ref }}

@@ -229,6 +229,75 @@ test('Pages is built in one job and deployed in another that needs it, and the d
 // ---------- the test job in parts, and the slow tests nightly ----------
 import { testFiles, shard, quick, slow, options, chosen, MINUTES } from '../scripts/test.mjs';
 
+/** A workflow's `paths:` of one trigger, as a list: in brackets, or one `- path` to a line (comments dropped). */
+function pathsOf(name, trigger) {
+  const on = block(read(name), trigger, 2);
+  const inline = on.match(/^ {4}paths:\s*\[(.*)\]/m);
+  const list = inline
+    ? inline[1].split(',')
+    : block(on, 'paths', 4)
+        .split('\n')
+        .slice(1)
+        .map((l) => l.replace(/^\s*- /, '').replace(/\s+#.*$/, ''));
+  return list.map((p) => p.trim()).filter(Boolean);
+}
+
+/** Whether a list of paths covers a file, by name or by pattern, as GitHub reads one: `**` any depth, `*` one folder. */
+const covers = (paths, file) =>
+  paths.some((p) =>
+    new RegExp(
+      `^${p
+        .split(/(\*\*|\*)/)
+        .map((x) => (x === '**' ? '.*' : x === '*' ? '[^/]*' : x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')))
+        .join('')}$`,
+    ).test(file),
+  );
+
+/** These modules and every one they import by a relative path, however deep, each from the repository's folder. */
+function importsOf(files) {
+  const seen = new Set(files);
+  for (const file of seen) {
+    const text = fs.readFileSync(path.join(DIR, '..', '..', file), 'utf8');
+    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{1,2}\/[^'"]+)\1/g))
+      seen.add(path.posix.join(path.posix.dirname(file), m[2]));
+  }
+  return [...seen];
+}
+
+test('the docs site is rebuilt, and the slow tests run, when a script they are made from changes', () => {
+  assert.ok(covers(['packages/*/CHANGELOG.md'], 'packages/cad/CHANGELOG.md'));
+  assert.ok(!covers(['packages/*'], 'packages/cad/CHANGELOG.md'), '* is one folder');
+  assert.ok(covers(['docs/**'], 'docs/src/demos/a.mjs') && !covers(['docs/**'], 'docsx/a.mjs'));
+  const uncovered = (paths, files) => files.filter((f) => !covers(paths, f)).sort();
+
+  const site = importsOf(['docs/build.mjs', 'packages/viewer/scripts/build.mjs']);
+  // (found through two others: the imports of the imports are followed)
+  assert.ok(site.includes('scripts/release.mjs') && site.includes('scripts/started.mjs'), site.join(', '));
+  const pages = pathsOf('pages.yml', 'push');
+  assert.deepEqual(uncovered(pages, site), [], 'modules the site is built with that pages.yml does not name');
+  // What those modules read by name from the repository: path.join(ROOT, 'examples/...')
+  const readByName = site.flatMap((f) =>
+    [...fs.readFileSync(path.join(DIR, '..', '..', f), 'utf8').matchAll(/path\.join\(ROOT, '([^']+\/[^']+)'/g)].map(
+      (m) => m[1],
+    ),
+  );
+  assert.ok(readByName.includes('examples/thin-picro/projects/thin-picro/objects'), readByName.join(', '));
+  assert.deepEqual(
+    readByName.filter((f) => !covers(pages, f) && !covers(pages, `${f}/x`)),
+    [],
+    'files the site is built from that pages.yml does not name',
+  );
+  // (the versions of what is installed: JSCAD, Manifold, esbuild)
+  assert.ok(covers(pages, 'package-lock.json'), 'pages.yml names package-lock.json');
+
+  const slow = pathsOf('slow-tests.yml', 'pull_request');
+  const scripts = slow.filter((p) => /^scripts\/[^*]+\.mjs$/.test(p));
+  assert.ok(scripts.includes('scripts/examples-sweep.mjs') && scripts.includes('scripts/test.mjs'), scripts.join(', '));
+  assert.deepEqual(uncovered(slow, importsOf(scripts)), [], 'modules its scripts import that slow-tests.yml lacks');
+  // (each script by name: a change to any other would hold four systems for hours)
+  assert.ok(!covers(slow, 'scripts/release.mjs'), 'slow-tests.yml does not name every script');
+});
+
 test('the test job runs in parts side by side on each Node, each part a share of the files, within a limit', () => {
   const job = block(block(read('test.yml'), 'jobs'), 'test', 2);
   assert.ok(job, 'test.yml has a test job');

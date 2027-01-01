@@ -1,7 +1,7 @@
 # The public model page (@rulecad/viewer's site) on GitHub Pages, https://jonibach.github.io/rulecad/, and beside it
 # the libraries' documentation, https://jonibach.github.io/rulecad/docs/ (docs/build.mjs: a page per package, its
 # README as the reference, live demonstrations; and a reference page per package, from scripts/reference.mjs). Deployed
-# from main whenever a package or the docs change.
+# from main whenever a file the site is built from changes ("paths", below).
 # Two jobs: build makes the site and uploads it, deploy (which waits for build) puts it on Pages. The deploy is tried
 # a second time, half a minute later, if the first try fails: about half the deploys up to 2026-11-27 failed with
 # "No artifacts named github-pages were found" just after a good upload, and nothing tried again, so the site lagged
@@ -11,7 +11,17 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [packages/**, docs/**, scripts/reference.mjs, scripts/changelog.mjs, .github/workflows/pages.yml]
+    # Every file the site is built from: test/workflows.test.mjs fails when a module the two builds import, or a file
+    # they read by its name, is not covered here. (The lock file: the versions of JSCAD, Manifold and esbuild.)
+    paths:
+      - packages/**
+      - docs/**
+      - scripts/**
+      - test/browser-promise.mjs
+      - examples/thin-picro/**
+      - examples/bench/package.json # Manifold's range, for the published import map
+      - package-lock.json
+      - .github/workflows/pages.yml
   workflow_dispatch:
 permissions:
   contents: read
