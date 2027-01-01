@@ -485,7 +485,12 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
           `pose ${builtPose}: ${it.id}.${n}`,
           { file, path: `poses.${builtPose}["${it.id}.${n}"]` },
         ]);
-        built.set(key, { key, sub: await component(it, base, bent) });
+        built.set(key, {
+          key,
+          sub: await component(it, base, bent),
+          // (whether what is in it is given values its own file does not have: a kit says so, lib/kit.mjs)
+          setInside: Object.keys({ ...base, ...bent }).length > 0,
+        });
       }
       return built.get(key);
     }
@@ -669,11 +674,25 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     if (src.sub) {
       const inner = src.sub;
       for (const o of inner.objects) objects.push({ ...o, id: `${id}.${o.id}` });
+      // (fasten: which of the inner assembly's own fastens a fit is of, so never the number of one of this assembly's)
       for (const x of inner.fits)
-        fits.push({ ...x, a: `${id}.${x.a}`, b: `${id}.${x.b}`, label: x.label && `${x.label} (${id})` });
+        fits.push({
+          ...x,
+          a: `${id}.${x.a}`,
+          b: `${id}.${x.b}`,
+          label: x.label && `${x.label} (${id})`,
+          ...(x.fasten != null ? { fasten: `${id}.${x.fasten}` } : {}),
+        });
       requires.push(...inner.requires);
       for (const n of inner.seen) seen.add(n);
-      items.push({ ...it, id, sub: inner, role: 'part' });
+      // (setInside: values are given to what is in it: by set, from, a layout or a pose)
+      items.push({
+        ...it,
+        id,
+        sub: inner,
+        role: 'part',
+        ...(src.setInside ? { setInside: true } : {}),
+      });
     } else {
       objects.push({
         id,
