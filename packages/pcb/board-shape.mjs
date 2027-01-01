@@ -288,9 +288,11 @@ export function ringOf(e) {
   if (!(leastDrill(e) > 0) || !copperSized(e)) return null;
   if (e.type === 'pcb_via' || (e.shape === 'circle' && e.hole_diameter != null && !e.hole_offset_x && !e.hole_offset_y))
     return (e.outer_diameter - e.hole_diameter) / 2;
-  const bore = holeShape(e),
-    copper = copperShape(e),
-    n = copper.pts.length;
+  return ringIn(holeShape(e), copperShape(e));
+}
+// The narrowest ring a piece of copper leaves round a hole (holeShape's and copperShape's), as ringOf measures it
+function ringIn(bore, copper) {
+  const n = copper.pts.length;
   // how far a point lies inside the copper: its rounding less the point's distance from the copper's core (a point,
   // a slot's middle line or a polygon; inside a polygon, the distance to its nearest side counts the other way)
   const depth = (q) => copper.r - (n >= 3 && within(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
@@ -298,6 +300,33 @@ export function ringOf(e) {
     dented = n >= 3 && bore.pts.length >= 2 && !convex(copper.pts);
   const between = dented ? sidesDepth(bore.pts, copper.pts, depth) : Infinity;
   return Math.min(atPoints, between) - bore.r;
+}
+/**
+ * The ring round each via's and plated hole's hole, in mm (ringOf), counting the bare lands laid over its pad: copper of
+ * the hole's own pin, one pad with it, as KiCad draws round a mounting hole. Each side of the board by its widest piece
+ * of copper, and the ring is the side's that has less: a land on one side alone does not help the other. own: its own
+ * pad's ring, the lands left out. via: whether it is held to a via's figures, as a plated hole in a surface pad of its
+ * own pin is (a chip's thermal vias under its exposed pad; a bare land makes it no via).
+ * @param {object[]} json @returns {{ e: object, ring: number, own: number, via: boolean }[]} those with a size for both
+ *   the hole and its copper
+ */
+export function ringsOf(json) {
+  const surface = json.filter((e) => e.type === 'pcb_smtpad'),
+    bare = (e) => e.rulecad_paste === false;
+  const padPins = new Set(surface.filter((e) => !bare(e)).map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`));
+  const inPad = (e) =>
+    e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
+  const landsOn = (e, side) =>
+    surface.filter((q) => bare(q) && q.layer === side && q.pcb_port_id && q.pcb_port_id === e.pcb_port_id);
+  const withLands = (e, own) => {
+    const on = (side) => Math.max(own, ...landsOn(e, side).map((q) => ringIn(holeShape(e), copperShape(q))));
+    return Math.min(on('top'), on('bottom'));
+  };
+  return json
+    .filter((e) => e.type === 'pcb_via' || e.type === 'pcb_plated_hole')
+    .map((e) => ({ e, own: ringOf(e), via: e.type === 'pcb_via' || !!inPad(e) }))
+    .filter((h) => h.own != null)
+    .map((h) => ({ ...h, ring: h.e.type === 'pcb_via' ? h.own : withLands(h.e, h.own) }));
 }
 // How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
 // crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
