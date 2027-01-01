@@ -199,7 +199,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `rules.alias` | info | A rule of your set is also read under the vocabulary's name for it. | Nothing to do; rename the rule to the vocabulary's name if you like. |
 | `rules.changed` | info | The kit's rule set has a newer figure than your copy. | Copy the figures you want, or cad rules update <set>. |
 | `rules.draft` | warn, fail | A drafted rule set still has the draft's figures or placeholder names. | Fill each from the maker's sheet, and rename each for what it is. |
-| `rules.estimate` | warn | The design rests on estimates, not measurements. | Measure each and settle it with cad measured. |
+| `rules.estimate` | warn | The design rests on estimates, not measurements. The riskiest come first: a snap, another fit, a strength, then the rest. | Test the first one named on a small print, and settle each with cad measured. |
 | `rules.name` | refused | "printer" names whichever printer a project prints on, so a rule set cannot be named printer. | Give the set a name of its own, as mk3s. |
 | `rules.new` | info | The kit's rule set now has rules your copy lacks. | Copy the ones you want, or cad rules update <set> adds them and keeps yours. |
 | `rules.same` | info | Your copy of a rule set is the kit's as it is: nothing in it is yours. | You can delete it; the next design to use it copies the kit's in. |

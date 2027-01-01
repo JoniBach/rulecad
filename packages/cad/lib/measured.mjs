@@ -29,6 +29,7 @@ import { slotModel, JOIN_SET, joinRuleSet } from '@rulecad/frames';
 import { fixingsContext } from './design.mjs';
 import { fixingsFor, threads } from '@rulecad/fixings';
 import { couponFigure } from './frameprint.mjs';
+import { COUPONS, couponOf } from './coupons.mjs';
 import { springFor } from './joins.mjs';
 import { reason } from './helpers.mjs';
 
@@ -728,84 +729,8 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   return { entries, moved, findings: after };
 }
 
-// The coupons that settle a printer's or a plastic's figures (examples/bench/projects/benchmarks/MEASURE.md): the
-// object printed, its rows there, and the rules it measures (a pattern for one per thread). `names` are the ones it
-// settles that a set may not hold yet, listed for an assembly the coupon is in until each is measured
-const COUPONS = [
-  { object: 'fit-bar', said: 'the fit bar', rows: '4', printer: ['hole_comp'] },
-  { object: 'seats-coupon', said: 'the seats coupon', rows: '21', printer: ['press', 'slip'] },
-  {
-    object: 'fixings-coupon',
-    said: 'the fixings coupon',
-    rows: '22 to 28',
-    printer: [
-      /^pilot_m[\d_]+(_[a-z][a-z0-9]*)?$/,
-      /^insert_m[\d_]+(_[a-z][a-z0-9]*)?$/,
-      'nut_fit',
-      'nut_slip',
-      'thread_gap',
-      'thread_flank',
-    ],
-    names: [
-      'pilot_m2',
-      'pilot_m2_5',
-      'pilot_m3',
-      'pilot_m4',
-      'pilot_m5',
-      'insert_m2',
-      'insert_m3',
-      'nut_fit',
-      'nut_slip',
-      'thread_gap',
-      'thread_flank',
-    ],
-    // (a thread set's pilot and insert hole are the starting figures the coupon's x1c.pilot_m3 and the like replace)
-    other: (set, key) => /^m\d[\d_]*$/.test(set) && ['pilot', 'insert_hole'].includes(key),
-  },
-  {
-    object: 'holds-coupon',
-    said: 'the holds coupon',
-    rows: '40 to 46',
-    printer: ['snap_barb', 'snap_clearance', 'pin_press', 'pin_slip', 'magnet_press', 'magnet_crush'],
-    plastic: ['strength_z'],
-    names: ['snap_barb', 'snap_clearance', 'pin_press', 'pin_slip', 'magnet_press', 'magnet_crush'],
-  },
-  {
-    object: 'slot-coupon',
-    said: 'the slot coupon',
-    rows: '29 to 33',
-    printer: ['slot_fit', 'printed_slot_fit'],
-    names: ['slot_fit', 'printed_slot_fit'],
-  },
-  // (these two are settled through the drops and sags their assemblies predict: cad measured <ref> c1.drop=<mm>)
-  {
-    object: 'joint-hanger',
-    said: 'the joint rig',
-    rows: '34 to 37',
-    other: (set, key, data) =>
-      set === JOIN_SET || (data?.part === 'fitting' && /_stiffness$/.test(key)) || key === 'hold_along',
-  },
-  {
-    said: 'the beam coupon',
-    rows: '38 and 39',
-    plastic: [/^beam_(modulus|strength)(_z)?$/],
-    here: (findings) => findings.some((x) => x.code === 'beam.coupon'),
-  },
-];
 const SETTLED = new Set(['measured', 'spec', 'derived']); // (a derived rule follows others, which are listed themselves)
 const UNSETTLED = ['estimate', 'community', 'default'];
-// the coupon that measures a rule, if one in the kit does
-function couponOf(set, key, data, printer) {
-  const is = (list) => (list ?? []).some((p) => (typeof p === 'string' ? p === key : p.test(key)));
-  return (
-    COUPONS.find(
-      (c) =>
-        (set === printer && is(c.printer)) ||
-        (data?.rules?.density != null && is(c.plastic)) ||
-        c.other?.(set, key, data),
-    ) ?? null
-  );
-}
 // whether an assembly is that coupon: it prints the coupon's object, or makes its predictions
 const isHere = (c, objects, findings) => (c.object ? objects.has(c.object) : !!c.here?.(findings));
 // every rule an assembly's build and checks read: its objects' own (estimates among their variables too), the rules

@@ -2,12 +2,14 @@
 // (shaftBore, bearingSeat, plainBearing, pulleyBore) is reported with its rule and kind, built fresh and from the
 // cache, in the sandbox and in the tool's own process; an object check warns rules.estimate as an assembly's does;
 // and a reference object, which is never printed, has its v.fixings holes drawn without the printer's hole
-// compensation. The shared helpers are in ./helpers.mjs.
+// compensation. And of several estimates the riskiest is said first, beside the count of passes (issue #1190). The shared
+// helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { workspace, object, write } from './helpers.mjs';
+import { estimatesFinding, testFirst, passesRest } from '../lib/estimates.mjs';
 
 const mm = (value, rule = 'A size') => ({ value, unit: 'mm', rule });
 
@@ -187,8 +189,7 @@ test('a reference object, never printed, has its holes drawn without hole compen
 
 test('a seat finding says a press plainly, and the estimate warning gives each seat the way it is settled', async () => {
   const shapes = await import('@rulecad/shapes'),
-    { designShapes } = await import('../lib/designshapes.mjs'),
-    { estimatesFinding } = await import('../lib/estimates.mjs');
+    { designShapes } = await import('../lib/designshapes.mjs');
   const x1c = JSON.parse(fs.readFileSync(new URL('../../rules/x1c.json', import.meta.url), 'utf8')),
     p = Object.fromEntries(Object.entries(x1c.rules).map(([k, r]) => [k, r.value])),
     ds = designShapes(shapes, { printer: { name: 'x1c', rules: x1c.rules } });
@@ -207,4 +208,85 @@ test('a seat finding says a press plainly, and the estimate warning gives each s
   assert.deepEqual(warn.refs.rules, ['x1c.press']);
   assert.match(warn.text, /x1c\.press, shaftBore's SHAFT_FITS\.press\. Measure each and settle it with cad measured/);
   assert.doesNotMatch(warn.text, /bearingSeat's/);
+});
+
+// A build's entries as the checks are given them: each rule an estimate the design read
+const entries = (rules) =>
+  Object.entries(rules).map(([name, rule]) => ({ name, rule, kind: 'estimate', value: 1, used: true }));
+
+test('the riskiest estimate is named first: a snap, another fit, a strength, then the rest', () => {
+  const builds = [
+    {
+      entries: entries({
+        'deck.lid_height': 'How tall the lid is, so that its press fit shows',
+        'pla.poisson': "Poisson's ratio",
+        'deck.hinge_strain': 'The strain the leaf may see',
+        'x1c.line': 'Line width',
+        'x1c.pin_press': 'How much smaller a hole is drawn than a pin pressed into it (a dowel). The pin grips',
+        lip: "How far the lid's lip stands out, so that it clicks shut: a guess",
+      }),
+    },
+  ];
+  const est = estimatesFinding(builds, { ref: 'deck/lid' });
+  assert.equal(est.level, 'warn');
+  assert.match(est.text, /^uses estimates, not measurements: lip, x1c\.pin_press, deck\.hinge_strain and 3 more /);
+  assert.match(est.text, /cad check deck\/lid --json lists them all/);
+  assert.match(
+    estimatesFinding(builds, { ref: 'deck/box', assembly: true }).text,
+    /cad measured deck\/box --table lists them all/,
+  );
+  assert.equal(est.refs.rules.length, 6, 'a program still has every one');
+  assert.deepEqual(est.refs.first, {
+    name: 'lip',
+    sort: 'snap',
+    says: "How far the lid's lip stands out, so that it clicks shut",
+  });
+  assert.equal(
+    testFirst([est]),
+    "Test first, of the 6 estimates it rests on: lip, a snap (How far the lid's lip stands out, so that it clicks shut)" +
+      '. Print a small test piece of that joint alone before the whole part',
+  );
+});
+
+test("the line on what to test first names the kit's test print that measures it, where there is one", () => {
+  const line = (rules) => testFirst([estimatesFinding([{ entries: entries(rules) }], { ref: 'deck/lid' })]);
+  assert.match(
+    line({ 'x1c.line': 'Line width', 'x1c.pin_press': 'How tight a pin is' }),
+    /: x1c\.pin_press, a fit \(How tight a pin is\)\. Print the holds coupon, which measures it: npx cad coupons$/,
+  );
+  assert.match(
+    line({ 'printer.thread_gap': 'The gap' }),
+    /Print the fixings coupon, which measures it: npx cad coupons$/,
+  );
+  assert.match(line({ 'printer.press': 'The press' }), /Print the seats coupon.*examples\/bench\/projects\/benchmarks/);
+  // a set that is no printer's has no coupon of the kit's, whatever its rule is called
+  assert.match(line({ 'deck.press': 'The press' }), /Print a small test piece of that joint alone/);
+  assert.equal(line({ 'petg.poisson': 'The ratio' }), 'Measure first: petg.poisson (The ratio)');
+  assert.equal(testFirst([{ level: 'pass', text: 'sound' }]), null);
+});
+
+test('beside the passes: what names an estimate, and how many the design rests on, each counted once', () => {
+  const est = estimatesFinding([{ entries: entries({ 'x1c.press': 'The press' }) }], { ref: 'a/b' }),
+    screw = { level: 'pass', text: 'holds', refs: { rests: ['fixings.nut_factor'] } };
+  assert.equal(passesRest([{ level: 'pass', text: 'sound', refs: {} }]), '');
+  assert.equal(passesRest([est]), 'the design rests on 1 estimate');
+  assert.equal(passesRest([est, est]), 'the design rests on 1 estimate', 'the same one in two poses');
+  assert.equal(passesRest([est, screw, screw]), '2 say they rest on estimates, the design rests on 1 estimate');
+  assert.equal(passesRest([{ ...screw, level: 'info' }]), '', 'a note is no pass');
+});
+
+test('the last lines of a check say what to test first and what the passes rest on, and the exit code stays', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    board(ws);
+    const r = cad.run('check', 'boardbox/board'),
+      lines = r.out.trimEnd().split('\n');
+    assert.equal(r.code, 0, r.out);
+    assert.match(lines.at(-2), /^ {2}Measure first, of the 4 estimates it rests on: devboard\.\w+ \(/);
+    assert.match(lines.at(-1), /^ {2}\d+ pass \(the design rests on 4 estimates\), .*\d+ warnings$/);
+    const fails = cad.run('check', 'boardbox/board', '--fails').out.trimEnd().split('\n');
+    assert.deepEqual(fails.slice(-2), lines.slice(-2), 'and with --fails');
+  } finally {
+    done();
+  }
 });

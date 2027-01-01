@@ -955,8 +955,9 @@ export const codes = {
   },
   'rules.estimate': {
     levels: ['warn'],
-    meaning: 'The design rests on estimates, not measurements.',
-    fix: 'Measure each and settle it with cad measured.',
+    meaning:
+      'The design rests on estimates, not measurements. The riskiest come first: a snap, another fit, a strength, then the rest.',
+    fix: 'Test the first one named on a small print, and settle each with cad measured.',
   },
   'rules.name': {
     levels: ['refused'],

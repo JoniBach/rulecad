@@ -172,10 +172,13 @@ workspace with AGENTS.md lacks, `cad check` names the command (`agents.topic`, a
 
 `cad check` prints a line for each finding, each with its mark: `✓` a pass, `·` a note, `!` a warning and `✗` a
 failure. It ends with the tally, such as `178 pass, 98 notes, 1 warning, 3 fail` (a level with none is left out), and a check longer than twenty lines
-(an assembly's runs to hundreds) says its warnings and failures again just before the tally, together, so none is lost
+(an assembly's runs to hundreds) says its warnings and failures again near its end, together, so none is lost
 among the passes. `cad check <design> --fails` prints only the warnings, the failures and the tally; with `--json` it
 gives only those findings, and the `tally` still counts them all.
 
+- **A pass is no proof where the design rests on a guess.** The tally says so beside the passes:
+  `20 pass (the design rests on 3 estimates), 2 notes, 1 warning`. The line above it says which to test first, what it
+  decides, and the small test piece to print: `Test first, of the 3 estimates it rests on: printer.pin_press, a fit …`.
 - An overlap between two parts says where it is: the middle of the space they share and that space's size
   (`centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`). With `--json`, each pair in the finding's `refs.overlaps` has
   its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's own `at` and `box` are the largest overlap's.
@@ -641,7 +644,11 @@ another site unseen.
   print, which beats the rest), plus `source` and `checked`; the rules README says what each means.
 
   `cad check` warns (`rules.estimate`) when an object or an assembly rests on an estimate: a rule it reads, or a seat
-  drawn to an estimated fit (a press-fit `shaftBore`), naming each one to measure.
+  drawn to an estimated fit (a press-fit `shaftBore`). It names the riskiest three first and counts the rest.
+
+  The riskiest is the one whose part fails soonest if the guess is wrong: a snap or a catch, then another fit (a press,
+  a slide, a gap, a pilot hole), then a strength or a load, then the rest. With `--json`, `refs.rules` lists them all
+  and `refs.first` is the riskiest: its name, its sort, what it decides and the coupon that measures it.
 
 ## Versions
 
