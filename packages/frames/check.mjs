@@ -1052,7 +1052,7 @@ function joinLinks(joins, beams, mesh) {
       gap = Math.hypot(...sub(nodes[an], nodes[bn]));
     // (one rigid link from b's place to a's end, however many joins hold that end there: a brace beside a blind join)
     if (gap > 1e-6 && !elements.some((q) => q.section === 'link' && q.a === bn && q.b === an))
-      elements.push({ id: `join ${x.j.index + 1}`, a: bn, b: an, section: 'link', material: 'link' });
+      elements.push({ id: `join ${x.j.index + 1}`, a: bn, b: an, section: 'link', material: 'link', whole: true });
     const el = elements.find((q) => q.of === x.A.id && (x.e === 'a' ? q.a === an : q.b === an));
     mesh.springs.push({ x, el, end: x.e === 'a' ? 'a' : 'b' });
   }

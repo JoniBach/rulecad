@@ -70,6 +70,8 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
  * @property {string | number} [of] the member this is a piece of (set by `subdivide`, handed back in the results)
  * @property {(string | number)[]} [cutFrom] the elements it was cut from, by name (set by `subdivide`): a spread load
  *   that names one of them lies on every piece of it. None of them may still be an element of the frame
+ * @property {boolean} [whole] true for an element that `subdivide` leaves in one piece: a short rigid link does not bow,
+ *   and cut it is stiffer still, until a soft sway of the frame is lost in the rounding beside it
  */
 /**
  * @typedef {boolean | number | 'fixed' | 'free'} Hold one freedom of a support: held (true), free, or a spring to
@@ -143,7 +145,7 @@ import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } fr
 
 const FREEDOMS = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
 const MODEL_KEYS = ['nodes', 'elements', 'sections', 'materials', 'supports', 'loads', 'gravity', 'masses', 'loose'];
-const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of', 'cutFrom'];
+const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of', 'cutFrom', 'whole'];
 const NODE_LOAD_KEYS = ['node', 'force', 'moment'],
   SPREAD_LOAD_KEYS = ['element', 'spread', 'axes'];
 const FRAME_OPTIONS = ['shear'];
@@ -2462,7 +2464,8 @@ function freshNames(id, count, taken) {
  * nodes are named "<element>/<k>" (or added to the end of a list of nodes), new elements "<element>/<k>" with `of`
  * naming the element they came from (where the frame has one of those names already, all of that element's take a slash
  * more, "<element>//<k>": no name is given twice); end joints stay at the member's own ends, and spread loads follow their pieces:
- * the model's own, and any given to a solve of it by the name of an element as it was before (`cutFrom`).
+ * the model's own, and any given to a solve of it by the name of an element as it was before (`cutFrom`). An element with
+ * `whole` is left as it is.
  * @param {FrameModel} model @param {number} [pieces] 4
  * @returns {FrameModel}
  */
@@ -2493,6 +2496,13 @@ export function subdivide(model, pieces = 4) {
           got: end,
           node: end,
         });
+    if (e.whole !== undefined && typeof e.whole !== 'boolean')
+      refuse('input', `element ${said(id)}'s whole is ${said(e.whole)}: true (never cut) or false`, {
+        field: `elements[${i}].whole`,
+        got: e.whole,
+        element: id,
+      });
+    if (e.whole) return [e];
     const called = pieces === 1 ? [id] : freshNames(id, pieces, names),
       nodesCalled = list ? [] : freshNames(id, pieces - 1, nodeNames);
     const mid = Array.from({ length: pieces - 1 }, (_, k) => {
