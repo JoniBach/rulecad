@@ -253,7 +253,9 @@ result carries its `axes`, so nothing has to be guessed.
   a sum is how many times it takes each part, `{ weights: 1, push: -1 }`. `statics(sum, { samples })` gives what
   `statics` gives for the sum's loads. `soonest(sums)` gives the sum that buckles the frame soonest: `at`, its place in
   the list, its `factors` and `modes`, and how many `solves` and `tests` that took (`null` where no sum squeezes
-  anything). Where sums tip the frame over, `tipping` gives their places. Buckling is no sum of the parts, so it
+  anything). Where sums tip the frame over, `tipping` gives their places. Where the loads of some sums alone hold the
+  frame up one way, as it hangs from its pins, `resting` gives the places of those: the true factor of each may be
+  lower than is found, and so may be the least. Buckling is no sum of the parts, so it
   solves the sums that could be worst, and rules the rest out many at a time (Buckling many load cases, below).
   `under(sums, limit, { most })` gives every sum that buckles the frame at a factor under `limit`: `found`, each `{
   at, factor }`, one for each way they squeeze it, and apart from them those that tip it over (`tipping`). It stops
