@@ -14,7 +14,7 @@ bump: minor
     could pass. It is now held to twice, as every beam is. The finding says that the frame as drawn falls short, and to
     mend that first.
   - Where only its loads hold a frame one way, as it hangs from its pins, the factor given is the most it can be. No beam
-    is passed on it (`refs.notShown`).
+    is passed on it (`refs.notShown`). The beam's finding and the frame's say where to hold the frame.
 - Where the frame's buckling cannot be solved the finding says why, and the beam is not passed. It was judged as a post
   free to sway instead, whatever the reason was.
 - Of the beams that hold alone and not together, where the frame's buckling decides, the one that weakens the frame most

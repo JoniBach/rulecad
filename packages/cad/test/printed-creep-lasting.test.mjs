@@ -416,7 +416,16 @@ test('no beam is said to be printable in a frame that tips over, or whose factor
       assert.equal(x.refs.printable, false, x.text);
       assert.match(x.text, /Nothing holds the frame at z2\.b \(r[xyz].*\) but its loads, .*so it is not shown to hold/);
       assert.ok(!printedTogether(r.hangs).refs.printable.includes(x.refs.beam));
+      // what to do, and what keeps it back where every margin found is over 1
+      assert.match(x.text, /Hold the frame there \(a support, or a pinned one made fixed\), then check again/);
+      if (x.values.margin >= 1) assert.equal(x.refs.governs, 'buckling');
     }
+    assert.ok(unsure.some((x) => x.values.margin >= 1));
+    // the whole frame's finding says it of those beams, with why and what to do
+    const all = printedTogether(r.hangs).text;
+    assert.match(all, /not shown to hold printed: nothing holds the frame at z2\.b \(r[xyz].*\) but its loads/);
+    assert.match(all, /Hold the frame there \(a support, or a pinned one made fixed\), then check again/);
+    for (const x of unsure) assert.match(all, new RegExp(`\\b${x.refs.beam}\\b.* not shown to hold printed`));
   } finally {
     done();
   }
