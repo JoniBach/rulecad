@@ -26,7 +26,7 @@
     "manifold-3d": "^4.0.0",
     "prettier": "3.10.3",
     "sharp": "^0.35.6",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "sharp": "$sharp",
