@@ -39,12 +39,13 @@ export function sourceEdgeGap(circuit) {
 }
 
 // The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them
-// (inherited: the design-rule errors already said to be the source's)
-export function kicadRules(json, inherited) {
+// (inherited: the design-rule errors already said to be the source's); annular: the fab's least ring round a plated
+// hole, where the caller has the fab's figures
+export function kicadRules(json, inherited, annular) {
   const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map(
     (ref) => ({ ref, edge: 0 }),
   );
-  return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
+  return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt, annular };
 }
 /**
  * A test for a KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest
@@ -187,7 +188,7 @@ export async function boardContext(json, v, matrix, source, o = {}) {
     asSourceVia,
     drilled: drilledHoles(json),
     drc,
-    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc)),
+    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc, v.jlcpcb.annular_min)),
   };
 }
 
@@ -389,9 +390,9 @@ function drilledHoles(json) {
 // clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
 // errors), and its kept tracks as near the edge as the source's, and its parts' courtyards that overlap there too, are
 // taken out of the errors into inherited
-async function kicadOpinion(json, source, inherited, kicadDrc) {
+async function kicadOpinion(json, source, inherited, kicadDrc, annular) {
   const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
-  const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
+  const kicad = await (async () => run(json, kicadRules(json, inherited, annular)))().catch((e) => ({ failed: e }));
   if (!kicad || kicad.failed) return kicad;
   const asSrc = kicadAsSource(json, source);
   return {

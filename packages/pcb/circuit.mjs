@@ -283,6 +283,7 @@ export async function circuitJson(board, o = {}) {
           min_trace_to_pad_edge_clearance: board.fab.gap_min,
           min_pad_edge_to_pad_edge_clearance: board.fab.gap_min,
           min_via_hole_edge_to_via_hole_edge_clearance: board.fab.gap_min,
+          ...(board.fab.annular_min != null ? { rulecad_annular_min: board.fab.annular_min } : {}), // (for KiCad's files)
         }
       : {}), // (the fab's own, when the board names its rules)
     min_via_hole_diameter: board.route_via?.hole ?? board.via_hole ?? 0.3,

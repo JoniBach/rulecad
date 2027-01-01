@@ -200,7 +200,7 @@ const REST = object({
   copper: maybe(keptWith()),
   holes: HOLES,
   route_via: maybe(object({ pad: above0, hole: above0 })),
-  fab: maybe(object(sizes(num, 'track_min', 'gap_min'))),
+  fab: maybe(object(sizes(num, 'track_min', 'gap_min', 'annular_min'))),
   pipeline: maybe(word),
   ...sizes(num, 'thickness', 'track', 'clearance', 'effort', 'neck', 'track_gap', 'via_hole_gap'),
   ...sizes(num, 'plane_clearance', 'plane_edge', 'silk_line', 'silk_text'),

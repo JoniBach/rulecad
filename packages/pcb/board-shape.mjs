@@ -301,6 +301,8 @@ function ringIn(bore, copper) {
   const between = dented ? sidesDepth(bore.pts, copper.pts, depth) : Infinity;
   return Math.min(atPoints, between) - bore.r;
 }
+/** The least ring round a plated hole, in mm, where the fab's own figure (annular_min) is not given: JLCPCB's. */
+export const LEAST_RING = 0.18;
 /**
  * The ring round each via's and plated hole's hole, in mm (ringOf), counting the bare lands laid over its pad: copper of
  * the hole's own pin, one pad with it, as KiCad draws round a mounting hole. Each side of the board by its widest piece

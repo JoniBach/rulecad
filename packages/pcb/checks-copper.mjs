@@ -4,7 +4,7 @@
 import { finding, measured, mm } from './board-finding.mjs';
 import { r4, segmentsGap, traceNets } from './geometry.mjs';
 import { leastDrill } from './board-basics.mjs';
-import { leastCopper, ringsOf, within } from './board-shape.mjs';
+import { LEAST_RING, leastCopper, ringsOf, within } from './board-shape.mjs';
 import { holeGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
@@ -367,7 +367,8 @@ export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
   // is refused by undrillable
   const rings = ringsOf(json);
   if (!rings.length) return [];
-  const leastOf = (h) => (h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? 0.18) : (jlc.annular_min ?? 0.18)),
+  const leastOf = (h) =>
+      h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? LEAST_RING) : (jlc.annular_min ?? LEAST_RING),
     wantOf = (h) => (h.via ? (jlc.via_annular ?? jlc.annular) : jlc.annular);
   // (a via's hole by its narrowest drill and its pad by its smallest copper width, whatever their shapes: a slotted
   // via, or one in a rectangular or oval pad, has no hole_diameter or outer_diameter to read, and used to pass)
