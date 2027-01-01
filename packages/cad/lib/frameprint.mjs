@@ -9,8 +9,8 @@
 // held to the limits the frame's own checks use: every sag (each load's point, each named point, each guide and the
 // beam along its length) against its limit; its stress against its plastic's strength with twice the margin; the whole
 // frame's buckling with it printed (the frame's own buckling solve, so a post fixed at its foot and free at its top
-// buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, or
-// with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against
+// buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, also
+// where no load squeezes the beam, as it may steady those that are squeezed; its sustained stress against
 // the creep limit (beam.creep); its sag as it creeps (the frame solved again with the beam's modulus at
 // PRINTED_DEFAULTS.creep_modulus of it, under the loads that last: no belt's or motor's brief push) against the same
 // limits; and where the task's moves excite the frame, its lowest mode at twice their rate. A sag the frame as drawn already misses
@@ -92,20 +92,6 @@ function casesTried(fm, targets) {
     return b ? dot(sub(fm.nodes[el.a], b.A), b.u) : undefined;
   });
   return { now: distinct(fm.mixes), lasting: distinct(fm.lastingMixes), starts };
-}
-
-// These cases in lots that squeeze and pull every element alike (`forcesOf` a case: every element's force, in each frame
-// that is judged), so that each of a lot buckles the frame alike. To a share of the largest force, as what a load leaves
-// by rounding in an element it does not reach is a share of the load
-function alike(cases, forcesOf) {
-  const lots = new Map(),
-    grain = 1e-8 * Math.max(...cases.flatMap((x) => forcesOf(x).map((a) => Math.max(...a.map(Math.abs)))));
-  for (const x of cases) {
-    const key = JSON.stringify(forcesOf(x).map((a) => a.map((v) => Math.round(v / grain))));
-    if (lots.has(key)) lots.get(key).push(x);
-    else lots.set(key, [x]);
-  }
-  return [...lots.values()];
 }
 
 // each of those cases with its solve in a frame: `read(cs, res, sum)`
@@ -202,23 +188,15 @@ const alongOf = (b, ctx) => ({
   limit: ctx.limitFor(b, null),
 });
 
-// How many cases the frame as drawn is solved in one by one, where it already buckles under twice its load
-const MOST_SOLVED = 64;
-
 const sagKey = (t, cs) => `${t.what}|${cs.label}${cs.lasting ? '|lasting' : ''}`;
 
 // The frame as drawn (no beam printed): its sag at every target, and each beam along its length, in every case and
 // under the loads that last, keyed by sagKey. Where one is past its limit the frame already misses it, printed or not.
 function drawnSags(fm, ctx, targets, tried) {
   const out = new Map(),
-    axial = new Map(), // (each case's force in every element)
     all = [...targets, ...[...fm.beams.values()].map((b) => alongOf(b, ctx))];
   for (const cases of [tried.now, tried.lasting])
     eachCase(fm.model, cases, tried.starts, (cs, res) => {
-      axial.set(
-        cs,
-        res.elements.map((e) => e.axial),
-      );
       for (const t of all)
         out.set(
           sagKey(t, cs),
@@ -231,96 +209,66 @@ function drawnSags(fm, ctx, targets, tried) {
     for (const { cs } of tried.now.list) worst = Math.max(worst, out.get(sagKey(t, cs)));
     if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit, along: !!t.along });
   }
-  return { sags: out, axial, missed };
+  return { sags: out, missed };
 }
 
 // The whole frame's first buckling factor, as frame.buckling's second finding solves it (each element in four, for the
-// bow), in the case of a list that buckles it soonest: `soonest(cases, shares)` gives that case, the factor and the beam
-// that moves most, each case taken at its share of its loads (all of them where none is given). `lost` says that some
-// cases have no factor: they tip the frame over before it buckles, and are left out. The factor is null where nothing is
-// found at all (no compression, or a solve that fails)
-function frameBuckling(model, parts) {
-  let solver = null;
-  const solve = (cases, shares) =>
-    solvable(() => {
-      solver ??= solveFrame(subdivide(model, 4)).combine(parts);
-      return solver.soonest(
-        cases.map((x) => {
-          const share = shares?.get(x.cs) ?? 1;
-          return share === 1
-            ? x.sum
-            : Object.fromEntries(Object.entries(x.sum).map(([k, times]) => [k, times * share]));
-        }),
-      );
-    });
-  return (cases, shares) => {
-    let left = cases,
-      lost = false;
-    while (left.length) {
-      const w = solve(left, shares);
-      if (!w) break;
-      if (w.tipping) {
-        const tips = new Set(w.tipping);
-        left = left.filter((_, i) => !tips.has(i));
-        lost = true;
-        continue;
-      }
-      const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
-        Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
-      );
-      return { of: left[w.at], factor: w.factors[0], lead: lead[0].split(/[.@#/]/)[0], lost };
-    }
-    return { of: null, factor: null, lead: null, lost: true };
+// bow), in the one of these cases that buckles it soonest (the search starts from the one that did in the frame solved
+// before, as it often does again: it spares solves, and changes nothing else). Null where no case squeezes anything, so
+// that nothing can buckle. Else { factor, lead (the beam that moves most), of (the case) }, and with it:
+// - `tips` where a case tips the frame over before anything buckles: the factor is then 0;
+// - `rests` where in any case nothing holds the frame one way but its loads, as a frame hangs from its pins: the true
+//   factor may be lower than the one given, which is with the frame held there. Where it is so in the case given, the
+//   freedoms by name;
+// - or `unfound`, why there is no factor, where the frame cannot be solved. A printed beam is not shown to hold there
+function frameBuckling(model, tried, cases) {
+  const { found: w, why } = solvable(() =>
+    solveFrame(subdivide(model, 4))
+      .combine(tried.now.parts)
+      .soonest(
+        cases.map((x) => x.sum),
+        { from: tried.soonest ?? 0 },
+      ),
+  );
+  if (why) return { factor: null, unfound: why };
+  if (!w) return null;
+  tried.soonest = w.at;
+  const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
+    Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
+  );
+  return {
+    of: cases[w.at],
+    factor: w.tipping ? 0 : w.factors[0],
+    lead: lead[0].split(/[.@#/]/)[0],
+    tips: !!w.tipping,
+    rests: w.rests ?? (w.resting ? [] : null),
   };
 }
-// The frame as drawn in each case that buckles it under `wanted`: its factor there, for MOST_SOLVED lots of cases at the
-// most. A case past those is not in the list, and a printed beam is held to `wanted` in it, which is the more
-function drawnUnder(model, parts, lots, wanted) {
-  const under = new Map(),
-    r = solvable(() =>
-      solveFrame(subdivide(model, 4))
-        .combine(parts)
-        .under(
-          lots.map(([first]) => first.sum),
-          wanted,
-          { most: MOST_SOLVED },
-        ),
-    );
-  for (const { at, factor } of r?.found ?? []) for (const x of lots[at]) under.set(x.cs, factor);
-  return under;
-}
-// The frame's buckling with beams printed (`soonest`) in the case with the least margin: its factor against `wanted`, or
-// against the frame as drawn in the same case where that already buckles sooner (`under`), within DRAWN_SLACK of it. A
-// factor against less is the factor under so much less of the load, so the least margin is of the case that buckles the
-// frame soonest once each has its share
-function worstBuckling(cases, soonest, under, wanted) {
-  const heldTo = (drawn) => (drawn === undefined ? wanted : drawn / (1 + DRAWN_SLACK)),
-    shares = new Map([...under].map(([cs, drawn]) => [cs, heldTo(drawn) / wanted])),
-    w = soonest(cases, shares);
-  if (!w.factor) return { worst: null, lost: true };
-  const drawn = under.get(w.of.cs),
-    held = heldTo(drawn),
-    worst = { factor: (w.factor * held) / wanted, lead: w.lead, axial: w.of.axial, held, drawn: drawn ?? null };
-  return { worst, lost: w.lost };
-}
-// a solve's result, or null where the frame cannot be solved so
-function solvable(solve) {
+
+// The refusals that mean a frame cannot be solved under its loads: it can move with nothing to resist it
+const NOT_SOLVED = ['fea.frame.mechanism', 'fea.frame.unheld'];
+
+/**
+ * What a solve finds, or why the frame cannot be solved. Any other refusal is a fault in what the solve was given, and
+ * is thrown on: taken for a frame that cannot be solved it would change a beam's figures with nothing said.
+ * @template T @param {() => T} solve @returns {{ found: T | null, why?: string }}
+ */
+export function solvable(solve) {
   try {
-    return solve();
+    return { found: solve() };
   } catch (e) {
-    // (a fault in the kit is thrown on, not taken for a frame it cannot solve)
-    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
-    return null;
+    if (!NOT_SOLVED.includes(e.code)) throw e;
+    return { found: null, why: e.message };
   }
 }
 
 /**
  * Every margin of a frame with these beams printed, each 1 where it just holds: the sags against their limits (and
- * each printed beam along its length), as it creeps too (under the loads that last); per printed beam its stress, the
- * whole frame's buckling factor in the case with the least margin, and its sustained stress; and the lowest mode against
- * the task's moves.
+ * each printed beam along its length), as it creeps too (under the loads that last); the whole frame's buckling factor in
+ * the case that buckles it soonest; per printed beam its stress and its sustained stress; and the lowest mode against the
+ * task's moves.
  */
-function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
+function evaluate(s, fm, ctx, cands, targets, tried, drawn) {
   const down = fm.down,
     margin = ctx.margin,
     model = swapped(fm.model, cands),
@@ -372,17 +320,9 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
       if (-e.axial > p.compression) p.compression = -e.axial;
     }
   });
-  // the whole frame's buckling with these beams printed (as frame.buckling's second finding solves the frame as drawn),
-  // against the frame as drawn in the same case. Every case is judged for each beam that any of them squeezes, not only
-  // the one that squeezes it most: another can squeeze it less, or pull it, and buckle the frame far sooner
-  let whole = null;
-  const buckled = () =>
-    (whole ??= worstBuckling(
-      alike(every, (x) => [x.axial, bk.axial.get(x.cs)]).map(([first]) => first),
-      frameBuckling(model, tried.now.parts),
-      bk.under(),
-      margin,
-    ));
+  // The whole frame's buckling with these beams printed. It is each printed beam's, squeezed or not: a beam that no load
+  // squeezes can be what keeps the others upright, and a printed one is far softer
+  const buckles = frameBuckling(model, tried, every);
   // how hard a case squeezes a beam (under 0: it pulls it)
   const squeezeOf = (b, axial) =>
     model.elements.reduce((t, e, i) => (e.of === b.id ? Math.max(t, -axial[i]) : t), -Infinity);
@@ -401,21 +341,13 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
     const p = per.get(c.b.id),
       I = Math.min(c.section.Iy, c.section.Iz),
       Pcr = (Math.PI ** 2 * c.E * I) / c.b.L ** 2;
-    // the frame's factor where it is found; where a case has none (the solve fails, or the frame tips over), Euler's load
-    // with an end free to sway, twice the beam's length: the cautious one. The least margin of the two
-    const buckledWith = () => {
-      const { worst, lost } = buckled(),
-        sway = { factor: Pcr / 4 / p.compression, by: p.compression, held: margin, drawn: null, sway: true };
-      return lost && !(worst && worst.factor / worst.held <= sway.factor / sway.held)
-        ? sway
-        : { ...worst, by: squeezeOf(c.b, worst.axial) };
-    };
-    const buckle = p.compression > 1e-9 ? buckledWith() : null;
+    const buckle = buckles && { ...buckles, by: buckles.of ? squeezeOf(c.b, buckles.of.axial) : null },
+      proven = !buckle?.unfound && !buckle?.rests; // (a factor not found, or that may be lower than it is given)
     const m = {
       deflection: def?.margin ?? Infinity,
       creepSag: creepSag?.margin ?? Infinity,
       stress: p.stress > 0 ? c.strength / p.stress / margin : Infinity,
-      buckling: buckle ? buckle.factor / buckle.held : Infinity,
+      buckling: !buckle ? Infinity : buckle.unfound ? 0 : buckle.factor / margin,
       creep: p.stress > 0 ? c.creepLimit / p.stress : Infinity,
       ...(freq ? { frequency: freq.margin } : {}),
     };
@@ -424,6 +356,8 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
       c,
       margins: m,
       least: governs[1],
+      proven,
+      holds: proven && governs[1] >= 1,
       governs: governs[0],
       stress: p.stress,
       compression: p.compression,
@@ -462,6 +396,52 @@ function joinsToChange(fm, b) {
   return out;
 }
 
+const times = (factor) => (factor < 0.005 ? 'under 0.01' : n3(factor, 2));
+
+// what to do where a beam is not shown to hold, as the frame is held by its loads alone or cannot be solved
+const HOLD_IT = 'Hold the frame there (a support, or a pinned one made fixed), then check again';
+
+// the whole frame's buckling with a beam printed, in a few words
+function sayBuckling({ buckle: q, euler, c }) {
+  if (q.unfound)
+    return `the whole frame's buckling with it printed is not found, so it is not shown to hold: ${q.unfound}. ${HOLD_IT}`;
+  const alone = `Euler's load for it alone, both ends pinned, is ${n3(euler, 0)} N`;
+  if (q.tips) return `the whole frame with it printed tips over under its load, so its factor is 0; ${alone}`;
+  const lead = q.lead !== c.b.id ? `, ${q.lead} moving most` : '',
+    along =
+      q.by >= 0.05
+        ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
+        : ', in a case that hardly squeezes it itself, if at all',
+    rests = q.rests
+      ? `. Nothing holds the frame ${q.rests.length ? `at ${freedomsSaid(q.rests)}` : 'one way'} but its loads${q.rests.length ? '' : ', in another case'}, as a hanging frame's do: the figure is with it held there and the true one may be lower, so it is not shown to hold. ${HOLD_IT}`
+      : '';
+  return `the whole frame with it printed buckles at ${q.rests ? 'no more than ' : ''}${times(q.factor)} times its load${lead}${along}, twice wanted${rests}; ${alone}`;
+}
+
+// freedoms by node: z1.a (rx, ry), z2.a (rx)
+const freedomsSaid = (list) =>
+  [...list.reduce((m, x) => m.set(x.node, [...(m.get(x.node) ?? []), x.freedom]), new Map())]
+    .map(([node, of]) => `${node} (${of.join(', ')})`)
+    .join(', ');
+
+// for the whole frame: which beams are not shown to hold, why (a reason once, for all it is given of) and what to do
+function sayNotShown(tried) {
+  const reasons = new Map();
+  for (const { proven, buckle: q, c } of tried) {
+    if (proven) continue;
+    const why = q.unfound
+      ? `the frame's buckling with it printed is not found: ${q.unfound}`
+      : q.rests.length
+        ? `nothing holds the frame at ${freedomsSaid(q.rests)} but its loads, as a hanging frame's do`
+        : "nothing holds the frame one way but its loads in some of its cases, as a hanging frame's do";
+    reasons.set(why, [...(reasons.get(why) ?? []), c.b.id]);
+  }
+  const each = [...reasons].map(
+    ([why, ids]) => `${ids.join(', ')} ${ids.length > 1 ? 'are' : 'is'} not shown to hold printed: ${why}`,
+  );
+  return each.length ? `. ${each.join('. ')}. ${HOLD_IT}` : '';
+}
+
 // what a margin is, in a few words
 function sayMargin(r, k) {
   const m = r.margins[k],
@@ -476,27 +456,18 @@ function sayMargin(r, k) {
     return `${x(m)} on sag as it creeps (${sagSaid(r.creepSag)} mm at ${r.creepSag.what}${r.creepSag.drawn != null ? ` against ${held(r.creepSag)}` : ''})${r.leftOut}`;
   if (k === 'stress')
     return `${x(m)} on stress (${n3(r.stress, 2)} MPa against ${n3(r.c.strength, 1)} MPa${r.c.spliced ? ' as spliced' : ''}, twice the margin wanted)`;
-  if (k === 'buckling') {
-    const q = r.buckle,
-      wanted =
-        q.drawn != null
-          ? `held to the frame as drawn, which buckles at ${n3(q.drawn, 2)} times, ${DRAWN_SLACK * 100}% less`
-          : 'twice wanted';
-    const how = q.sway
-      ? `the whole frame's buckling is not found, so it is taken free to sway at one end, at a quarter of Euler's load with both ends pinned`
-      : `the whole frame with it printed buckles at ${n3(q.factor, 2)} times its load${q.lead && q.lead !== r.c.b.id ? `, ${q.lead} moving most` : ''}`;
-    const along =
-      q.by >= 0.05
-        ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
-        : ', in a case that hardly squeezes it itself, if at all';
-    return (
-      `${x(m)} on buckling (${how}${along}, ${wanted}; Euler's load for it alone, both ends pinned, is ` +
-      `${n3(r.euler, 0)} N)`
-    );
-  }
+  if (k === 'buckling') return `${r.buckle.unfound ? 'not found' : x(m)} on buckling (${sayBuckling(r)})`;
   if (k === 'creep') return `${x(m)} on creep (${n3(r.stress, 2)} MPa held against ${n3(r.c.creepLimit, 2)} MPa)`;
   return `${x(m)} on its lowest mode (${n3(r.freq.low, 1)} Hz against ${n3(r.freq.need, 1)} Hz, twice the task's moves)`;
 }
+
+// how a beam tried printed falls short, in a few words
+const sayMiss = (r) =>
+  r.margins[r.governs] > 0 && r.least < 1
+    ? `misses by ${r.least < 1e-3 ? 'over 1000' : n3(1 / r.least, 2)} times on ${said[r.governs]}`
+    : r.buckle?.tips
+      ? 'does not hold: the frame tips over'
+      : 'is not shown to hold';
 
 /**
  * beam.printable across a frame: each beam tried printed in the plastic frame.printed names, its margins against the
@@ -538,19 +509,6 @@ export function printableCheck(s, fm, f, ctx) {
     cache = new Map(),
     tried = casesTried(fm, targets),
     drawn = drawnSags(fm, ctx, targets, tried);
-  // the frame as drawn, in each case that already buckles it sooner than twice its load, solved once: a printed beam is
-  // not blamed for that
-  let under = null;
-  const bk = {
-    axial: drawn.axial,
-    under: () =>
-      (under ??= drawnUnder(
-        fm.model,
-        tried.now.parts,
-        alike(tried.now.list, (x) => [drawn.axial.get(x.cs)]),
-        ctx.margin,
-      )),
-  };
   for (const b of fm.beams.values()) {
     let pick = null,
       why = null;
@@ -561,8 +519,8 @@ export function printableCheck(s, fm, f, ctx) {
         why = c.why;
         break;
       }
-      const r = evaluate(s, fm, ctx, [c], targets, tried, drawn.sags, bk).get(b.id);
-      if (!pick || r.least > pick.least * 1.01) pick = r; // (lying down, its stronger way, unless standing is clearly better)
+      const r = evaluate(s, fm, ctx, [c], targets, tried, drawn.sags).get(b.id);
+      if (!pick || r.least > pick.least * 1.01 || (r.holds && !pick.holds)) pick = r; // (lying down, its stronger way, unless standing is clearly better)
     }
     if (!pick) {
       none.push({ b, why: why ?? `${b.id} prints neither way` });
@@ -570,6 +528,18 @@ export function printableCheck(s, fm, f, ctx) {
     }
     best.set(b.id, pick);
   }
+  // what the frame as drawn already does, where a beam misses on its buckling: printing the beam is not the cause.
+  // Solved once, and only where it is asked
+  let drawnBuckles;
+  const short = (r) => {
+    if (!r.buckle || (r.proven && r.margins.buckling >= 1)) return '';
+    drawnBuckles ??= frameBuckling(fm.model, tried, tried.now.list) ?? {};
+    const { factor, tips, unfound } = drawnBuckles;
+    if (tips) return 'tips over under its load (frame.buckling)';
+    return !unfound && factor < ctx.margin
+      ? `buckles at ${times(factor)} times its load, where twice is wanted (frame.buckling)`
+      : '';
+  };
   const plastic = opts.material.toUpperCase(),
     poseSaid = (c) =>
       c.pose === 'lying'
@@ -584,7 +554,7 @@ export function printableCheck(s, fm, f, ctx) {
   for (const r of best.values()) {
     const c = r.c,
       b = c.b,
-      ok = r.least >= 1,
+      ok = r.holds,
       order = Object.keys(r.margins)
         .filter((k) => r.margins[k] !== Infinity)
         .sort((p, q) => r.margins[p] - r.margins[q]);
@@ -595,33 +565,41 @@ export function printableCheck(s, fm, f, ctx) {
     r.change = change;
     // a beam drawn printed is tried as it is drawn, in its own plastic: it stays printed, and has no metal to go back to
     const own = b.m.printed ? (b.m.material?.name ?? opts.material).toUpperCase() : plastic,
-      margins = order.map((k) => sayMargin(r, k)).join('; ');
+      falls = b.m.printed ? '' : short(r), // (one drawn printed is tried as the frame is drawn)
+      margins = `${order.map((k) => sayMargin(r, k)).join('; ')}${falls ? `. As drawn, the frame already ${falls}` : ''}`,
+      // (a frame that falls short as drawn would not be mended by the beam's own material)
+      blameless = falls && order.every((k) => k === 'buckling' || r.margins[k] >= 1),
+      stays = blameless
+        ? `stays ${b.alloy ?? 'as it is'} until the frame itself holds`
+        : r.least < 1 && !r.buckle?.unfound
+          ? `needs ${b.alloy ?? 'its own material'}`
+          : `stays ${b.alloy ?? 'as it is'}`;
     const text = b.m.printed
       ? ok
         ? `${b.id} stays printed (it is drawn printed), in ${own}, ${poseSaid(c)} (${c.profile}, ` +
           `${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ` +
           `${margins}. It rests on ${rests}`
         : `${b.id} stays printed (it is drawn printed): in ${own}, ${poseSaid(c)} (${c.profile}), it ` +
-          `misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}: a deeper section, a shorter ` +
-          `span, or a metal beam. ${margins}. It rests on ${rests}`
+          `${sayMiss(r)}: a deeper section, a shorter span, or a metal beam. ${margins}. It rests on ${rests}`
       : ok
         ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): ` +
           `its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}${joinsSaid}. ` +
           `It rests on ${rests}`
-        : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (` +
-          `${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}` +
-          `. It rests on ${rests}`;
+        : `${b.id} ${stays}: printed in ${plastic}, ${poseSaid(c)} (${c.profile}), it ${sayMiss(r)}. ` +
+          `${margins}. It rests on ${rests}`;
     f(ok ? holds : 'info', `${text}${untried}`, null, {
       code: 'beam.printable',
       at: r4(add(b.A, scale(b.u, b.L / 2))),
       between: [r4(b.A), r4(add(b.A, scale(b.u, b.L)))],
       values: {
-        margin: r3(r.least),
-        misses: ok ? null : r3(1 / r.least),
+        margin: r.buckle?.unfound ? null : r3(r.least),
+        misses: r.least >= 1 ? null : r3(1 / r.least),
         grams: r3(c.grams),
         modulus: c.E,
         strength: r3(c.strength),
-        margins: Object.fromEntries(Object.entries(r.margins).map(([k, v]) => [k, r3(v)])),
+        margins: Object.fromEntries(
+          Object.entries(r.margins).map(([k, v]) => [k, k === 'buckling' && r.buckle?.unfound ? null : r3(v)]),
+        ),
         sag: r3(r.def?.sag),
         limit: r3(r.def?.limit.value),
         creepSag: r3(r.creepSag?.sag),
@@ -634,22 +612,27 @@ export function printableCheck(s, fm, f, ctx) {
         pose: c.pose,
         spliced: c.spliced,
         profile: c.profile,
-        governs: r.governs,
+        // (where its buckling is not shown to hold, that keeps it back, whatever the least margin is)
+        governs: r.proven || r.least < 1 ? r.governs : 'buckling',
         alloy: b.alloy,
         joins: change.map((x) => x.join),
+        ...(r.proven ? {} : { notShown: 'buckling' }),
         ...untriedRefs,
         restsOn: 'estimate',
       },
     });
   }
-  // those that pass alone, printed together: put back the one that misses most until all of them hold
-  let together = [...best.values()].filter((r) => r.least >= 1).map((r) => r.c),
+  // those that pass alone, printed together: put back the one that misses most until all of them hold. The frame's
+  // buckling is the same for each of them, so of those it governs the one that weakens the frame most alone goes first
+  const alone = (r) => best.get(r.c.b.id).margins.buckling,
+    worse = (p, q) => q.least < p.least || (q.least === p.least && q.governs === 'buckling' && alone(q) < alone(p));
+  let together = [...best.values()].filter((r) => r.holds).map((r) => r.c),
     back = [],
     least = null;
   while (together.length) {
-    const rs = evaluate(s, fm, ctx, together, targets, tried, drawn.sags, bk),
-      worst = [...rs.values()].reduce((p, q) => (q.least < p.least ? q : p));
-    if (worst.least >= 1) {
+    const rs = evaluate(s, fm, ctx, together, targets, tried, drawn.sags),
+      worst = [...rs.values()].reduce((p, q) => (worse(p, q) ? q : p));
+    if (worst.holds) {
       least = worst;
       break;
     }
@@ -677,6 +660,10 @@ export function printableCheck(s, fm, f, ctx) {
         `; ${metal.join(', ')} stay${metal.length === 1 ? 's' : ''} as ` +
         `${metal.length === 1 ? 'it is' : 'they are'}` +
         `${back.length ? `, of them ${back.join(', ')} passing alone but not printed with the rest` : ''}`;
+  const drawnFalls = [...best.values()].map(short).find(Boolean),
+    fallsSaid = drawnFalls
+      ? `. As drawn, the frame already ${drawnFalls}: until it holds itself no beam of it is shown to hold printed`
+      : '';
   // where the frame as drawn misses: along a beam, where frame.deflection does not look, or where it fails
   const whereMissed = (x) =>
     x.along
@@ -692,7 +679,7 @@ export function printableCheck(s, fm, f, ctx) {
     : '';
   f(
     together.length === all ? holds : 'info',
-    `${text}${changeSaid}${missedSaid}. It rests on ${rests}${untried}`,
+    `${text}${changeSaid}${fallsSaid}${sayNotShown([...best.values()])}${missedSaid}. It rests on ${rests}${untried}`,
     null,
     {
       code: 'beam.printable',

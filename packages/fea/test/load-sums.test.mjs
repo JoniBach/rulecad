@@ -269,7 +269,17 @@ test('of a frame that hangs from its pins, the mix that buckles it soonest is fo
         each.flatMap((v, i) => (v < limit ? [i] : [])),
         `pushed by ${push} N, under ${limit}`,
       );
+    // each mix that squeezes anything has the weights, and they alone hold the frame from swinging about its pins
+    const squeezing = each.flatMap((v, i) => (Number.isFinite(v) ? [i] : []));
+    assert.deepEqual(w.resting, squeezing, `pushed by ${push} N`);
   }
+  // the mixes that only hold the frame up by their loads are named also where another comes out soonest: two pushes that
+  // squeeze the rail end to end leave the way the frame swings alone
+  const squeeze = [at('B', 200, 0, 0), at('C', -200, 0, 0)],
+    c = f.combine({ squeeze: { loads: squeeze }, weights: { loads: [at('B', 0, 0, -35), at('C', 0, 0, -35)] } }),
+    w = c.soonest([{ squeeze: 1 }, { squeeze: 0.1, weights: 1 }]);
+  assert.deepEqual([w.at, w.rests, w.resting], [0, undefined, [1]]);
+  assert.equal(c.soonest([{ squeeze: 1 }]).resting, undefined);
 });
 
 const limits = {
