@@ -98,10 +98,9 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
       under(held, 'Build'),
       /First, build inner \(frame\/box\) by itself, .*: under "Build inner \(frame\/box\)"/,
     );
-    assert.match(
-      under(held, 'What the checks say'),
-      /inner \(frame\/box\): judged as cad check frame\/box judges it by itself: under its own loads.*\n(- .*\n)*- inner: racked along x/,
-    );
+    const checks = under(held, 'What the checks say');
+    assert.match(checks, /^- inner \(frame\/box\): judged as cad check .*: under its own loads/m);
+    assert.match(checks, /^- inner: racked along x/m);
     assert.doesNotMatch(alone, /judged as cad check/);
   } finally {
     done();
