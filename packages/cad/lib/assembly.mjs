@@ -586,11 +586,25 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     if (src.sub) {
       const inner = src.sub;
       for (const o of inner.objects) objects.push({ ...o, id: `${id}.${o.id}` });
+      // (fasten: which of the inner assembly's own fastens a fit is of, so never the number of one of this assembly's)
       for (const x of inner.fits)
-        fits.push({ ...x, a: `${id}.${x.a}`, b: `${id}.${x.b}`, label: x.label && `${x.label} (${id})` });
+        fits.push({
+          ...x,
+          a: `${id}.${x.a}`,
+          b: `${id}.${x.b}`,
+          label: x.label && `${x.label} (${id})`,
+          ...(x.fasten != null ? { fasten: `${id}.${x.fasten}` } : {}),
+        });
       requires.push(...inner.requires);
       for (const n of inner.seen) seen.add(n);
-      items.push({ ...it, id, sub: inner, role: 'part' });
+      // (setInside: its copy's place in a layout gives values to what is in it, which its own file does not have)
+      items.push({
+        ...it,
+        id,
+        sub: inner,
+        role: 'part',
+        ...(Object.keys(c.extra).length ? { setInside: true } : {}),
+      });
     } else {
       objects.push({
         id,
