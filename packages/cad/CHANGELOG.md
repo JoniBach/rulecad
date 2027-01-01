@@ -513,7 +513,7 @@ finding as before. No printed size moves.
   settles can come out worse at 700 steps than at 300, and past its limit (topopt's note has figures). A run that
   settled comes out the same.
 
-## 0.21.0: an unknown bought part is told the few nearest names; cad's core loads in a browser, reading its files through the host, and Node's host is a module of its own; cad check ends with a tally, says its failures again at the end, takes --fails, and says where each overlap is; --json answers with data on every command that has data, and is refused on the rest; small slips at the command line end in the right result or one plain line; cad stops with a plain message when git, gh or a syntax check it starts does not finish; The workspace is an object a program opens, so one process can hold two, and the library prints nothing; the machine description holds numbers, and drawings with mm lengths plot at their size; a castor's bolts are checked as every other screw is; builds keyed by the rule sets as modules; compare, match, import-kle, kit and animate refuse a slip on the command line, or say what they did; a printed beam is not failed after creep on a push that lasts a moment; the reference split into topic pages; pictures in the README, tutorial and worked examples; every export described; homepage on the docs site; cad order's fastening sentence is shared with the model page; fewer slow finite-element checks, and fewer notes that say so; frame sizing's figures are those of the frame as written; a beam's holes can say they are meant to cross; kit rule sets loaded before a design runs; a gear mesh takes the addendum its tip check advises; a padded STL is read; assembly expressions read names with hyphens; cad plates never takes an object's name for a plate, and a filament's AMS slot is held to 1 to 16; cad's own tests give Chrome longer to make a preview; what print.pieces means, now that breakaway supports are left out of it; printer.<rule> is shown with the printer's name; A refusal from the kit's hardware packages keeps its code; cad remove sees every reader of a variable; a written stability policy; model-link's transform sums from their subpath; fasten.access says when a key's reach is a near key's, and cad's own figures are in degC and deg; cad check says how many of a design's variables are bare numbers
+## 0.21.0: an unknown bought part is told the few nearest names; cad's core loads in a browser, reading its files through the host, and Node's host is a module of its own; cad check ends with a tally, says its failures again at the end, takes --fails, and says where each overlap is; --json answers with data on every command that has data, and is refused on the rest; small slips at the command line end in the right result or one plain line; cad stops with a plain message when git, gh or a syntax check it starts does not finish; the workspace is an object a program opens, so one process can hold two, and the library prints nothing; the machine description holds numbers, and drawings with mm lengths plot at their size; a castor's bolts are checked as every other screw is; builds keyed by the rule sets as modules; compare, match, import-kle, kit and animate refuse a slip on the command line, or say what they did; a printed beam is not failed after creep on a push that lasts a moment; the reference split into topic pages; pictures in the README, tutorial and worked examples; every export described; homepage on the docs site; cad order's fastening sentence is shared with the model page; fewer slow finite-element checks, and fewer notes that say so; frame sizing's figures are those of the frame as written; a beam's holes can say they are meant to cross; kit rule sets loaded before a design runs; a gear mesh takes the addendum its tip check advises; a padded STL is read; assembly expressions read names with hyphens; cad plates never takes an object's name for a plate, and a filament's AMS slot is held to 1 to 16; cad's own tests give Chrome longer to make a preview; what print.pieces means, now that breakaway supports are left out of it; printer.<rule> is shown with the printer's name; a refusal from the kit's hardware packages keeps its code; cad remove sees every reader of a variable; a written stability policy; model-link's transform sums from their subpath; fasten.access says when a key's reach is a near key's, and cad's own figures are in degC and deg; cad check says how many of a design's variables are bare numbers
 
 ### Fixed
 
@@ -764,8 +764,6 @@ Upgrading: a program that counts a check's notes sees one more for each design w
 
 ### Changed
 
-- `nodeHost` is no longer exported by `@rulecad/cad/host`: import it from `@rulecad/cad/host-node`. In Node,
-  `defaultHost` (exported by `@rulecad/cad/host`) is the same host.
 - A host given in part to `useHost` or `openWorkspace`, or as a memory host's `outside`, still takes what it leaves out
   from Node's host, but no longer Node's ways to run, load or hash a design from the disc (`runDesign`,
   `runMemoryDesign`, `loadModule`, `importsOf`, `hashFile`) or Node's name, unless it reads files as Node's host does.
@@ -783,8 +781,9 @@ Upgrading: a program that counts a check's notes sees one more for each design w
   Node's unless given) and where a design's `@jscad/modeling` and `@rulecad/shapes` imports lead (`modules`). It runs
   designs in the sandbox only where that host can.
 
-Upgrading: code that imported `nodeHost` from `@rulecad/cad/host` imports it from `@rulecad/cad/host-node`. The `cad`
-command says and does what it did. No check passes or fails differently, and no printed size moves.
+Upgrading: nothing to change where only the `cad` command is used: it says and does what it did. A program
+that gives cad a host of its own: see the entries above. No check passes or fails differently, and no printed size
+moves.
 
 - **A surface with holes in it now fails `cad check`** (`print.closed`, fail: edges with nothing on their other side).
   It was a warning: a slicer may patch the holes, but it guesses at the shape to do so. `cad release` is refused on it
@@ -852,14 +851,6 @@ Nothing else needs changing. No printed size moves.
 
 Upgrading: nothing to change unless a release of yours relies on git asking for a password at the terminal, or on a
 hook that runs for more than five minutes (see above for both). No printed size moves.
-
-- `configError` is no longer exported by `@rulecad/cad/workspace`: read `workspace().configError` (or an opened
-  workspace's). `VIEW` is no longer exported by `@rulecad/cad/links`: call `viewPage()`, which reads the workspace a
-  call works in. `paths`, `config` and `RULE_DIRS` read whichever workspace a call runs in, the command's unless told
-  otherwise, so code that imports them works as before; `WS` is still the command's workspace.
-
-Upgrading: code that imported `configError` or `VIEW` reads `workspace().configError` or calls `viewPage()`. The `cad`
-command says and does what it did. No check passes or fails differently, and no printed size moves.
 
 - `cad list` counts a castor's bolts, nuts and washers under the fasten that places them, not again as the plate's
   hardware, wherever the fasten says they are and in a component too. The counts are the same. `cad order` has a step for each castor.
@@ -1002,6 +993,22 @@ Upgrading: nothing to change. No finding, figure or printed size moves.
 
 Upgrading: nothing to change, unless a program of yours compares these figures' units as text, or reads the whole
 text of a `fasten.access` finding for a small or an inch key. No printed size moves.
+
+### Removed
+
+- `nodeHost` is no longer exported by `@rulecad/cad/host`: import it from `@rulecad/cad/host-node`. In Node,
+  `defaultHost` (exported by `@rulecad/cad/host`) is the same host.
+
+Upgrading: code that imported `nodeHost` from `@rulecad/cad/host` imports it from `@rulecad/cad/host-node`. The `cad`
+command says and does what it did. No check passes or fails differently, and no printed size moves.
+
+- `configError` is no longer exported by `@rulecad/cad/workspace`: read `workspace().configError` (or an opened
+  workspace's). `VIEW` is no longer exported by `@rulecad/cad/links`: call `viewPage()`, which reads the workspace a
+  call works in. `paths`, `config` and `RULE_DIRS` read whichever workspace a call runs in, the command's unless told
+  otherwise, so code that imports them works as before; `WS` is still the command's workspace.
+
+Upgrading: code that imported `configError` or `VIEW` reads `workspace().configError` or calls `viewPage()`. The `cad`
+command says and does what it did. No check passes or fails differently, and no printed size moves.
 
 ## 0.20.0: AGENTS.md is a short core, with topic notes from cad agents <topic>; Status, releases and links are library calls, and the edits run on a workspace in memory; Joint types and item kinds each come from one table; --json answers have published schemas, a format version and one finding shape; Type declarations for every library subpath; Progress on long checks, lower memory on assemblies; Shipped showcase results and time estimates; The frame's structural check runs in @rulecad/frames; optimise.memory is listed among cad's finding codes; Finding codes listed with their meaning and fix; The README opens on a contents list; v.pcb.mountHole is bound as v.pcb.mount was; the libraries' new names; README examples are run by a test; cad status names the designs a project's project.json does not list
 

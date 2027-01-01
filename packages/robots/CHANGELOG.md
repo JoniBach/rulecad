@@ -73,6 +73,8 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
 
 Upgrading: nothing to change; the code is as it was, and no printed size moves.
 
+### Removed
+
 - `@rulecad/robots` no longer exports `refuse` or `zeros` (#491). `refuse` was `refusal`'s old name, kept for one
   release by 0.4.0; `zeros` (a chain's home pose, a joint value of 0 for each joint) was a helper of the package's own
   that had become public by accident.
