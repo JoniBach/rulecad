@@ -280,6 +280,22 @@ test('a note that files a removal or a deprecation under another heading fails, 
     assert.deepEqual(faultsOf(`### Fixed\n\n${entry}`), [], entry);
 });
 
+test('a note whose title begins with "The", "A" or "An" fails; any other capital passes (#1052)', () => {
+  // Release 15's own six, among 166 that begin with the thing itself
+  for (const title of [
+    'The workspace is an object a program opens',
+    "A refusal from the kit's hardware packages keeps its code",
+    'The screwed-joint check refuses with a code',
+    'A material or a gear refused is said again without a regular expression',
+    "An address past a beam's end is refused with its figures",
+    "A mounting hole's unknown thread keeps @rulecad/fixings' refusal code",
+    '"The README opens on a contents list"',
+  ])
+    assert.match(faultsOf('- x', `title: ${title}`).join(), /its title begins with "(?:The|A|An)"/, title);
+  for (const title of ['Node 24 is the newest tested', 'printed bolts into slot nuts', 'AGENTS.md is shorter', 'Theta'])
+    assert.deepEqual(faultsOf('- x', `title: ${title}`), [], title);
+});
+
 test('an upgrading line in a form the release does not know fails, with the form to use (#1098)', () => {
   const closed = (line) => faultsOf(`### Changed\n\n- x\n\n### Fixed\n\n- y\n\n${line}`);
   for (const line of [

@@ -13,11 +13,12 @@
 //
 // It also fails, whatever the labels, when a note the pull request adds or changes is one the release would refuse: one
 // it cannot read, or one with an upgrading paragraph it could not put beside its change (issue #1007). The message
-// names the note and the paragraph. And it fails a note whose form would mislead a reader of the CHANGELOG (issues #1052
-// and #1098): a heading CONTRIBUTING.md does not name, a removal or a deprecation under another heading than its own
-// ("removals: checked" in the note's front matter passes a false alarm), and an upgrading line in a form the release
-// does not know. Where the release will move an upgrading paragraph to another heading, it says which, and does not
-// fail. Only the notes a pull request adds or changes are read, never the older ones.
+// names the note and the paragraph. And it fails a note whose form would mislead a reader of the CHANGELOG (issues
+// #1052 and #1098): a heading CONTRIBUTING.md does not name, a removal or a deprecation under another heading than its
+// own ("removals: checked" in the note's front matter passes a false alarm), an upgrading line in a form the release
+// does not know, and a title that begins with "The", "A" or "An". Where the release will move an upgrading paragraph to
+// another heading, it says which, and does not fail. Only the notes a pull request adds or changes are read, never the
+// older ones.
 //
 //   node scripts/notes-check.mjs --waiting
 // lists the notes waiting for the next release, as a warning in GitHub's run summary; it never fails. The publish
@@ -178,11 +179,17 @@ function takes(entry) {
 
 /**
  * What is wrong in the form of a change note, one plain sentence each.
- * @param {{ removals?: string, body: string }} note from parseNote
+ * @param {{ title: string, removals?: string, body: string }} note from parseNote
  * @returns {string[]}
  */
-export function formFaults({ removals, body }) {
+export function formFaults({ title, removals, body }) {
   const faults = lineFaults(body);
+  // (titles stand one after another in a release's heading, so each begins with the thing it speaks of)
+  const article = title.match(/^["']?(The|An?) /)?.[1];
+  if (article)
+    faults.push(
+      `its title begins with "${article}": begin with the thing itself, in lower case, as "printed bolts into slot nuts" does`,
+    );
   for (const [heading, parts] of noteSections(body))
     parts.forEach((p, i) => {
       if (p.upgrading && parts[i + 1]?.upgrading)

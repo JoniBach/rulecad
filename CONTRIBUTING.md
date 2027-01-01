@@ -438,7 +438,8 @@ building ([STABILITY.md](STABILITY.md) gives the whole policy, and which package
 bump, STABILITY.md decides, whatever the issue says: when the two differ, say so in the pull request. In the design
 format, a change that breaks an existing design or an earlier print's fit is major, and is a version change made by
 hand.
-`title` is a few words for the release's heading.
+`title` is a few words for the release's heading, where the notes' titles stand one after another: begin it with the
+thing itself, not with "The", "A" or "An".
 
 The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works
 differently), `### Deprecated` (something that still works but will go: say what to use instead, and keep it working
@@ -488,7 +489,8 @@ of this. It fails on a note the release would refuse: one it cannot read, or one
 - an entry, under any heading but `### Removed` or `### Deprecated`, that says a name in backticks is gone, removed,
   taken away or deprecated, or that something is no longer exported. When nothing of the package's was taken away (a
   message that is gone, a file a command removed), add the line `removals: checked` to the note's front matter;
-- an upgrading line written in another form than those above.
+- an upgrading line written in another form than those above;
+- a title that begins with "The", "A" or "An".
 
 Where the release will move an upgrading paragraph to another heading, the job says which, and does not fail.
 `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a release goes out with
