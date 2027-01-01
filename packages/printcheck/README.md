@@ -200,8 +200,10 @@ its own. A part with `role: 'support'` is printed and then removed.
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
 (`{ gaps, tjunctions, hairlines, flipped }`; `seams(triangles, eps, work)` adds to `work.looked` each edge and face an
 open edge was measured against, the work it did), `flipped(triangles)` (the faces turned inside out, by their places),
-`meshPieces(triangles)` (`{ pieces, tips }`; its old name, `shape`, works for one more release), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
-`ledges(polys, held, under)` (how far an underside reaches past its last support).
+`meshPieces(triangles)` (`{ pieces, tips }`; its old name, `shape`, works for one more release), `widest(polys, held, under, bridge, line)`
+(the bridge measurement, the widest circle's diameter to within 0.01 mm) and `ledges(polys, held, under, bridge, line)`
+(how far an underside reaches past its last support). Give these two the printer's `bridge` and `line` and they tell a
+hole from a crack as `check()` does.
 
 To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()` runs them), `PART_CHECKS`
 (those run on each part printed), `printContext(model, printer, options)` (what the checks read; it refuses a printer

@@ -1384,8 +1384,8 @@ const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
  * @returns {number | null} mm, null if nothing holds it up
  */
-export function widest(polys, held = () => true, under = [], bridge = 5) {
-  return spans(polys, held, under, bridge, [], 0, { enough: Infinity })?.span ?? null;
+export function widest(polys, held = () => true, under = [], bridge = 5, line = LINE) {
+  return spans(polys, held, under, bridge, [], 0, { enough: Infinity }, line)?.span ?? null;
 }
 
 // How close to the truth widest() reads, and check() reads an underside's width to tell a ledge from a step no wider
@@ -1407,6 +1407,7 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
     goal = enough / 2;
   /** @type {number[][][]} */
   const cells = [];
+ * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
   for (const p of polys) for (let i = 1; i < p.length - 1; i++) cells.push([p[0], p[i], p[i + 1]]);
   let left = FINER_BUDGET;
   while (cells.length && best < goal && left-- > 0) {
@@ -1444,8 +1445,8 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
  * @returns {number | null} mm
  */
-export function ledges(polys, held = () => true, under = [], bridge = 5) {
-  return spans(polys, held, under, bridge)?.reach ?? null;
+export function ledges(polys, held = () => true, under = [], bridge = 5, line = LINE) {
+  return spans(polys, held, under, bridge, [], 0, null, line)?.reach ?? null;
 }
 
 // bare (check()'s own): for the faces among polys that lie in part over the tops, what is left of them outside the
@@ -1467,6 +1468,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
       edges.push([k, a, b]);
     });
   const outline = edges
+ * @param {number} [line] the print line's width, mm (0.42): a gap in the underside narrower than it is a crack the slicer closes over, not a hole
     .filter(([k]) => count.get(k) === 1)
     .map(([, a, b]) => [a, b])
     .filter(([a, b]) => held(a, b));
