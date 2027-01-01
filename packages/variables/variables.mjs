@@ -932,6 +932,75 @@ function rangeFindings(name, r, range, units, f) {
       { value: r.value, low: range.low, high: range.high },
     );
 }
+// What people write where a rule set's unit is one of the list's: words for a plain number, and units of the same sort
+// as one it has, each under the one to give instead. Read with no regard to case, spaces, dots or raised figures
+const PLAIN_WORDS =
+  'count counts number numbers quantity qty pcs pieces pc items each ea ratio fraction share factor multiplier coefficient scale none unitless dimensionless plain x -'.split(
+    ' ',
+  );
+const SAME_SORT = {
+  mm: 'cm m um µm μm nm km in inch inches ft mil thou millimetre millimetres millimeter millimeters',
+  'mm²': 'cm2 m2 in2',
+  'mm³': 'cm3 m3 ml l litre litres',
+  deg: 'rad rads radian radians mrad grad gradians turn turns rev revs',
+  MPa: 'pa kpa gpa psi ksi bar',
+  g: 'mg oz gram grams',
+  kg: 'lb lbs t tonne tonnes',
+  N: 'kn mn lbf kgf newton newtons',
+  'N m': 'ncm nmm kgcm ozin',
+  s: 'ms us min mins minute minutes h hour hours sec secs second seconds',
+  A: 'ma amp amps',
+  V: 'mv kv volt volts',
+  W: 'mw kw watt watts',
+  degC: 'k f degf °f c celsius kelvin',
+  '%': 'percent pct',
+  Hz: 'khz mhz',
+  ohm: 'ω ohms kohm',
+  'g/cm³': 'kg/m3',
+};
+const plainly = (u) =>
+  u
+    .toLowerCase()
+    .replace(/[\s·.*^]/g, '')
+    .replace(/[²³⁴]/g, (c) => String(SUP[c]));
+// What to write for a unit the list lacks, and always how a count, a ratio and an angle are given (issue #1191: a user
+// who wrote count, ratio and rad was shown forty units, and not the empty one that two of the three wanted). In turn:
+// a word for a plain number (ratio), the same unit written another way (mm2, Nm, N/mm²), a unit of the same sort (cm:
+// its value is then worked out in mm), and the units a letter or two away (tooth: teeth)
+function unitAdvice(r, units) {
+  const unit = typeof r.unit === 'string' ? r.unit : '',
+    got = `unit ${JSON.stringify(r.unit)} is not one a rule set takes`,
+    quoted = (list) => list.map((u) => JSON.stringify(u)).join(', '),
+    as = plainly(unit),
+    power = parseUnit(unit),
+    known = units.filter(Boolean);
+  if (units.includes('') && PLAIN_WORDS.includes(as))
+    return `${got}: give "unit": "", as a count or a ratio is a plain number, and say in its "rule" what it is of`;
+  const same = known.find((u) => plainly(u) === as || (power && parseUnit(u) && sameUnit(parseUnit(u), power)));
+  if (same) return `${got}: it is written ${quoted([same])}`;
+  const sort = known.find((u) => SAME_SORT[u]?.split(' ').includes(as));
+  if (sort === 'deg' && as.startsWith('rad') && finite(r.value))
+    return `${got}: give the angle in "deg" (${r.value} rad is ${fmt((r.value * 180) / Math.PI)} deg)`;
+  if (sort) return `${got}: give its value in ${quoted([sort])}`;
+  const far = (u) =>
+      distance(as, plainly(u)) /
+      (Math.abs(as.length - plainly(u).length) > 2 ? 1 : Math.max(as.length, plainly(u).length)),
+    near = known
+      .filter((u) => far(u) <= 0.4)
+      .sort((a, b) => far(a) - far(b))
+      .slice(0, 3),
+    usual = ['mm', 'deg', 'g', 'kg', 'N', 'N m', 'MPa', 's', 'V', 'A'].filter((u) => known.includes(u)),
+    ways = [
+      units.includes('') ? 'a count or a ratio has the unit ""' : '',
+      known.includes('deg') ? 'an angle has "deg"' : '',
+    ].filter(Boolean);
+  return (
+    got +
+    (near.length ? `: the nearest ${near.length > 1 ? 'are' : 'is'} ${quoted(near)}` : '') +
+    (!near.length && usual.length ? `: the usual ones are ${quoted(usual)}` : '') +
+    (ways.length ? ` (${ways.join(', ')})` : '')
+  );
+}
 /**
  * What is wrong with a rule set, read against the vocabulary it is written in (units, fields, parts and the ranges
  * values must fall in).
@@ -1028,12 +1097,7 @@ export function checkRuleSet(set, vocabulary) {
     }
     const date = badDate(r.checked);
     if (date) f('rules.checked', `${name}: checked is ${date}`, name);
-    if (r.unit != null && !units.includes(r.unit))
-      f(
-        'rules.unit',
-        `${name}: unit ${JSON.stringify(r.unit)} is not one of ${units.filter(Boolean).join(', ')}`,
-        name,
-      );
+    if (r.unit != null && !units.includes(r.unit)) f('rules.unit', `${name}: ${unitAdvice(r, units)}`, name);
     rangeFindings(name, r, vocabulary.ranges?.[name], units, f);
     if (set.part) {
       if ((typeof r.value === 'number' || list) && r.unit == null)

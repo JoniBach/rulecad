@@ -1285,6 +1285,9 @@ What the check says before it builds anything:
   comes to another unit than its variable says (mm × mm with unit mm). Counts (keys, u, rows) are plain numbers.
   Every length is in millimetres: a variable in another length unit (`in`, `inch`, `cm`, `m`) fails the check, which
   says the value in mm to write instead, and a unit one letter off a known one (`mmm`) warns.
+  An object's own variables may give any other unit (`cards`, `ratio`, `rad`). A rule set is shared, so its units are
+  held to one list (`rules.unit`): there a count or a ratio has `"unit": ""` and an angle is in `deg`. The finding says
+  what to write for the unit you gave.
 - **Files are read against their schemas first:** an assembly or problem that does not match its schema
   (`packages/cad/schemas/`: a number out of its range, a list given as one entry, a value of the wrong kind, a key it
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two

@@ -14,5 +14,7 @@ bump: minor
   and a rule. For a part of a turn (`Math.PI / 4`) it says to name the angle in degrees and to write
   `jscad.utils.degToRad(v.<name>)`, or `v.printer.overhang` for the printer's own. For a count it gives the unit `""`.
 - An index into a list (`list[3]`) and the 180 between degrees and radians no longer fail. No design that passed fails.
+- `cad rules check` says what to write for a unit it refuses: `""` for a count or a ratio, `deg` for an angle in
+  radians, and else the nearest units, not the whole list.
 
 No printed size moves.

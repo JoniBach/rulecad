@@ -1073,7 +1073,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `rules.sense` | fail | A rule's value lies outside the range the vocabulary holds sensible for it: likely a slip. | Check the figure and its unit against the source. |
 | `rules.shape` | refused, fail | A rule set has no "rules". | Give the set its rules, as { "rules": { name: { value, unit, rule, source, kind } } }. |
 | `rules.source` | fail | A rule (or a variant) has no source: where its value comes from. | Give the source: a link, a document, or the measurement. |
-| `rules.unit` | fail | A rule's unit is missing, unknown, or not the one the vocabulary gives that name. | Give the unit the finding names ("" for a plain number). |
+| `rules.unit` | fail | A rule's unit is missing, unknown, or not the one the vocabulary gives that name. | Give the unit the finding names: "" for a plain number, such as a count or a ratio, and "deg" for an angle. |
 | `rules.value` | fail | A rule has no value, or a list with an entry that is not a number. | Give the value. |
 | `rules.variant` | fail | A variant changes a rule the set does not have. | Name a rule of the set in the variant, or add the rule. |
 | `set.fixed` | refused | A variable was set that its rule fixes: only variables with a tweak range can be set. | Give the variable a tweak range, or change the rule it reads. |
