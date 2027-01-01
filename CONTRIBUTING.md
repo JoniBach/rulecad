@@ -214,6 +214,11 @@ in the repository is what runs.
   writes (`docs/guides/finding-codes.md`, the copies of `finding-type.mjs`) or a test's fixture. A larger piece
   of work goes in as a series of pull requests, each of which leaves `main` working, rather than as one; say in the
   first what the rest will do.
+- Link the issue: `Fixes #123` when the pull request finishes it, and GitHub closes it on the merge; `Part of #123` when
+  it does not, and then it says on the issue what is left. Never put close, fix or resolve just before an
+  issue's number (nor closes, fixed and the like) in any other sentence, in the pull request's text or in a commit
+  message: GitHub closes the issue on merge, whatever the sentence says. (#970 said that an issue was not finished with
+  one of those words, and its merge closed it.)
 - Each one is based on `main` and goes into `main`, never into another pull request's branch: when that branch merges
   first, a pull request aimed at it never reaches `main`.
 - It merges only when the `tests` check has passed on top of the current `main` (below, "Protecting `main`"). Two pull

@@ -2,7 +2,10 @@
 
 ## What this changes
 
-<!-- What was wrong or missing, and what this does about it, in a few plain sentences. Link the issue: Fixes #123. -->
+<!-- What was wrong or missing, and what this does about it, in a few plain sentences.
+Link the issue: `Fixes #123` when this finishes it, `Part of #123` when it does not, and say what is left. Never put
+close, fix or resolve just before an issue's number in any other sentence, in this text or in a commit message: GitHub
+closes the issue on merge, whatever the sentence says. -->
 
 ## Checklist
 
