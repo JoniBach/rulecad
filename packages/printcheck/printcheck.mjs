@@ -183,9 +183,9 @@ function refuseUnreadable(printer) {
  * @property {number} line the print line's width
  * @property {number} firstGap how far apart two parts printed in place must stand on the first layer (0: not asked)
  * @property {(face: Face) => boolean} rests whether a face rests on another part printed with it
- * @property {{ base: number, support: number, zs: number[], over: Face[], overBox: { lo: number[], hi: number[] }, flatDown: object[], flatUp: object[] }} faces
+ * @property {{ base: number, support: number, zs: number[], over: Face[], overBox: { lo: number[], hi: number[] }, flatDown: object[], flatUp: object[], slopeDown: object[], slopeUp: object[] }} faces
  *   the faces sorted: the area flat on the bed, the sloped overhang (its area, heights, faces and box), the flat undersides
- *   above the bed and the flat tops
+ *   above the bed and the flat tops, and the sloped undersides a support may stand under, with the faces that could be its top
  * @property {{ resting: object[], onBed: object[], heldArea: number, restOf: Map<Face, Face[]>, touchOf: Map<Face, Face[]>, levels: Map<string, Face[]> }} undersides
  *   the flat undersides against the supports' tops: those resting on one (whole or in part), those near the bed, and
  *   the rest by height
@@ -341,6 +341,11 @@ function restsOn(parts, printer, eps) {
   };
 }
 
+// A sloped underside that could want a support leans 45° at the least (and half a degree to spare); what follows it from
+// below may lean NEAR_PARALLEL further
+const SLOPED = Math.cos(((45 + OVERHANG_SLACK) * Math.PI) / 180),
+  SLOPED_UNDER = 0.5;
+
 // The faces sorted, one by one: the area flat on the bed, the flat undersides above it, the flat tops, and the faces
 // overhanging past the limit (their area, heights and box)
 function facesOf({ polys, parts, printer, eps, lo, rests }) {
@@ -350,7 +355,9 @@ function facesOf({ polys, parts, printer, eps, lo, rests }) {
     overBox = emptyBox(),
     over = [],
     flatDown = [],
-    flatUp = [];
+    flatUp = [],
+    slopeDown = [],
+    slopeUp = [];
   // A face overhanging past the limit (measured from vertical) points down by more than its sine; half a degree to
   // spare, since booleans tip a 45° chamfer by hundredths of a degree. (Cosine was used before: the same at 45° only.)
   const limit = Math.sin(((printer.overhang + OVERHANG_SLACK) * Math.PI) / 180);
@@ -376,9 +383,11 @@ function facesOf({ polys, parts, printer, eps, lo, rests }) {
       over.push(p);
       grow(overBox, p);
     }
+    if (nz < -SLOPED && nz >= -1 + eps) slopeDown.push({ p, area, n });
+    if (nz > SLOPED_UNDER) slopeUp.push({ p, n });
     if (nz > 1 - eps) flatUp.push({ p, z: zmax });
   }
-  return { base, support, zs, over, overBox, flatDown, flatUp };
+  return { base, support, zs, over, overBox, flatDown, flatUp, slopeDown, slopeUp };
 }
 
 // Flat undersides: on a breakaway support, near the bed, or left to the bridge, ledge and mid-air measures by height.
@@ -424,7 +433,7 @@ function undersidesOf({ faces: { flatDown, flatUp }, nearBed, eps, lo, layer, ga
 // one-piece check speaks of (or counts as one, where they touch), or two parts printed together, neither a support
 function joinedOf(ctx) {
   const { parts, eps, undersides } = ctx,
-    close = undersides.resting.flatMap((d) => d.close.map((c) => ({ d, ...c })));
+    close = [...undersides.resting, ...slopedClose(ctx)].flatMap((d) => d.close.map((c) => ({ d, ...c })));
   if (!close.length) return [];
   // (faces are matched by their corners, not as objects: parts given on their own may be copies of the model's faces)
   const key = cornersKey(eps),
@@ -439,14 +448,15 @@ function joinedOf(ctx) {
       );
     return pieceOf.get(print).get(key(p));
   };
-  return close.flatMap(({ d, top, area, gap, touches }) => {
+  return close.flatMap(({ d, top, area, gap, touches, angle = 0 }) => {
     // (its share of what is covered: supports that lie over each other hold it once, not once each)
     const share = area * (d.joined / d.close.reduce((s, c) => s + c.area, 0)),
-      found = { whole: d.whole && area > hairOf(d.area), area: share, gap, box: sharedBox(d.p, top) },
+      found = { whole: d.whole && area > hairOf(d.area), area: share, gap, box: sharedBox(d.p, top), sloped: d.sloped },
       [over, under] = [d.p, top].map((p) => partOf.get(key(p)));
     if (several && over !== under) {
       const supports = [over, under].filter((x) => x?.role === 'support').length;
-      if (touches && supports !== 1) return []; // (parts printed together may well touch)
+      // (parts printed together may well touch, and their slopes run close on purpose, as a screw's thread in its nut's)
+      if ((touches || d.sloped) && supports !== 1) return [];
       return [{ ...found, kind: /** @type {'support' | 'parts'} */ (supports === 1 ? 'support' : 'parts') }];
     }
     const part = several ? ctx.prints.find((x) => x.tris === over?.triangles) : ctx.prints[0];
@@ -456,8 +466,68 @@ function joinedOf(ctx) {
       return [
         { ...found, kind: /** @type {'touching' | 'pieces'} */ (touches ? 'touching' : 'pieces'), part, above, below },
       ];
-    // (a slit no wider than a hairline in one solid is a seam a boolean left, as closed() has it)
-    return gap > HAIRLINE ? [{ ...found, kind: /** @type {const} */ ('support') }] : [];
+    // (a slit no wider than a hairline in one solid is a seam a boolean left, as closed() has it; and a slope's two sides
+    // that are not parallel are a notch that comes to a point)
+    return gap > HAIRLINE && angle < NOTCH ? [{ ...found, kind: /** @type {const} */ ('support') }] : [];
+  });
+}
+
+const NOTCH = (2.5 * Math.PI) / 180; // two sides of one solid further than this from parallel are a notch
+
+// Each sloped underside against what lies less than half a support gap under it, as rested() has the flat ones, but with
+// the gap measured square to the slope: straight up it reads wider than it is (#1109). Only faces that follow the slope
+// count, near enough to parallel that they stay that close over a print line: a block's edge that comes near a slope
+// touches it along a line, which snaps. Gives the undersides that have any, each with its close tops
+function slopedClose({ lo, size, eps, gap, line, faces: { slopeDown, slopeUp } }) {
+  if (!slopeDown.length || !slopeUp.length) return [];
+  const half = gap / 2 - eps,
+    reach = gap / 2 / SLOPED,
+    most = Math.atan(gap / 2 / line),
+    boxes = slopeUp.map(({ p, n }) => ({ p, n, box: boxOf([p]) })),
+    hi = size.map((s, k) => lo[k] + s),
+    lengths = boxes.map(({ box }) => Math.max(...box.hi.map((h, k) => h - box.lo[k]))),
+    { file, take } = cubes(boxes, 2 * cubeSide(lengths, lo, hi, line), lo, hi);
+  for (const [n, { box }] of boxes.entries()) file(n, ...box.lo, ...box.hi);
+  const out = [],
+    near = [];
+  for (const d of slopeDown) {
+    const box = boxOf([d.p]),
+      long = Math.hypot(...d.n),
+      down = -d.n[2] / long, // how much of a gap straight up is square to the slope
+      close = [];
+    near.length = 0;
+    take(box.lo[0], box.lo[1], box.lo[2] - reach, box.hi[0], box.hi[1], box.hi[2] + eps, near);
+    for (const u of near) {
+      if ([0, 1].some((k) => u.box.lo[k] >= box.hi[k] || u.box.hi[k] <= box.lo[k])) continue;
+      if (u.box.hi[2] < box.lo[2] - reach || u.box.lo[2] > box.hi[2] + eps) continue;
+      const angle = Math.acos(Math.min(1, -vdot(d.n, u.n) / (long * Math.hypot(...u.n))));
+      if (angle > most) continue;
+      const over = (v) => (heightOn(d, v) - heightOn(u, v)) * down; // the gap at a point seen from above
+      const within = clipped(overlapping(d.p, u.p), (v) => over(v) + eps),
+        shared = clipped(within, (v) => half - over(v));
+      const area = flatArea(shared) / down;
+      if (area <= SPECK) continue;
+      const least = Math.max(0, Math.min(...shared.map(over)));
+      close.push({ top: u.p, area, gap: least, touches: shared.every((v) => over(v) <= eps), angle });
+    }
+    if (!close.length) continue;
+    const covered = close.reduce((s, c) => s + c.area, 0),
+      joined = Math.min(d.area, covered);
+    out.push({ p: d.p, area: d.area, close, joined, whole: d.area - joined <= hairOf(d.area), sloped: true });
+  }
+  return out;
+}
+
+// The height of a face's plane over a point seen from above
+const heightOn = ({ p, n }, v) => p[0][2] - (n[0] * (v[0] - p[0][0]) + n[1] * (v[1] - p[0][1])) / n[2];
+
+// The part of a convex outline where f, which changes evenly across it, is 0 or more
+function clipped(poly, f) {
+  return poly.flatMap((v, k) => {
+    const w = poly[(k + 1) % poly.length],
+      [a, b] = [f(v), f(w)],
+      t = a / (a - b);
+    return [...(a >= 0 ? [v] : []), ...(a >= 0 !== b >= 0 ? [v.map((c, i) => c + t * (w[i] - c))] : [])];
   });
 }
 
@@ -873,7 +943,9 @@ function joinedSum(joined) {
   if (!(area > RESTS || joined.some((x) => x.whole))) return null;
   const drawn = spread(joined.map((x) => x.gap)),
     box = joined.reduce((b, x) => grow(b, [x.box.lo, x.box.hi]), emptyBox());
-  return { area, drawn, box };
+  // (a gap under a slope is less than it reads straight up)
+  const square = joined.some((x) => x.sloped) ? ', measured square to the slope' : '';
+  return { area, drawn, box, square };
 }
 
 // Flat undersides on a breakaway support (one support gap above its top), whole or in part; and those drawn nearer to
@@ -896,7 +968,7 @@ function onBreakaway({ gap, undersides: { held, resting, heldArea }, joined }) {
     out.push(
       finding(
         'warn',
-        `${mm(tooNear.area)} mm² is drawn ${gapWords(tooNear.drawn)} over a support, closer than half the printer's ${mm(gap)} mm support gap (${gapWords([gap / 2, gap / 2])}): the two print joined. Join them into one solid if they should be one, or draw the support a full gap away to snip it off`,
+        `${mm(tooNear.area)} mm² is drawn ${gapWords(tooNear.drawn)} over a support, closer than half the printer's ${mm(gap)} mm support gap (${gapWords([gap / 2, gap / 2])})${tooNear.square}: the two print joined. Join them into one solid if they should be one, or draw the support a full gap away to snip it off`,
         'print.breakaway',
         { area: tooNear.area, gap, drawn: tooNear.drawn },
         tooNear.box,
@@ -1133,7 +1205,7 @@ function onePiece(ctx, part) {
     ? [
         finding(
           'warn',
-          `${new Set(joins.flatMap((x) => [x.above, x.below])).size} pieces are drawn ${gapWords(tooNear.drawn)} apart, one over the other, closer than half the printer's ${mm(ctx.gap)} mm support gap (${gapWords([ctx.gap / 2, ctx.gap / 2])}): they print joined. Join them into one solid if they should be one, or draw them a full gap apart for a support to snip off`,
+          `${new Set(joins.flatMap((x) => [x.above, x.below])).size} pieces are drawn ${gapWords(tooNear.drawn)} apart, one over the other, closer than half the printer's ${mm(ctx.gap)} mm support gap (${gapWords([ctx.gap / 2, ctx.gap / 2])})${tooNear.square}: they print joined. Join them into one solid if they should be one, or draw them a full gap apart for a support to snip off`,
           'print.pieces',
           {
             pieces: pieces.length,
@@ -1442,13 +1514,15 @@ function cutBy(poly, a, b, side) {
   return [inner, outer];
 }
 
-// The area two convex faces share, seen from above, in mm²: the first clipped to the second, edge by edge
-function overlap(p, q) {
+// What two convex faces share, seen from above: the first clipped to the second, edge by edge
+function overlapping(p, q) {
   const side = Math.sign(areaNormal(q)[2]);
   let rest = side ? p : [];
   for (let i = 0; i < q.length && rest.length; i++) rest = cutBy(rest, q[i], q[(i + 1) % q.length], side)[0];
-  return flatArea(rest);
+  return rest;
 }
+// and its area, in mm²
+const overlap = (p, q) => flatArea(overlapping(p, q));
 
 const SPECK = 1e-6, // mm²: less of a face than this is none of it
   CUTS = 2e6; // how many times a check may hold a piece of an underside against a top: past it, undersides stay whole

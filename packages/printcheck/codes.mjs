@@ -30,7 +30,7 @@ export const codes = {
   'print.breakaway': {
     levels: ['pass', 'info', 'warn'],
     meaning:
-      'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap: they print joined. A note says the same of two parts printed together, neither a support.',
+      'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap, measured square to the underside where it slopes: they print joined. A note says the same of two parts printed together, neither a support.',
     fix: "Snip the support off after printing. If it warns, join the two into one solid if they should be one, or draw the support the printer's full gap (printer.support_gap) under the part.",
   },
   'print.bridge': {

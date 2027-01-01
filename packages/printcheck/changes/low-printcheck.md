@@ -20,9 +20,14 @@ Upgrading: nothing to change. Give the two your printer's `line` to have them re
   top is bare and it is bigger than what lies over it (#1044).
 - A support given as a part of its own (`role: 'support'`) that touches what it holds warns that the two print joined
   (`print.breakaway`), as one a hair away does. It was passed, or called a bridge (#1108).
+- A breakaway support drawn nearer than half the `support_gap` to a sloped underside warns that the two print joined, as
+  one under a flat underside does. The gap is measured square to the slope, and the finding says so: straight up, a gap
+  under 45° reads 1.4 times as wide. Two pieces of one part that close along a slope warn in the same way, and two that
+  touch there count as one (#1109).
 
 Upgrading: a pad of your own that is much wider and heavier than what it holds now warns of a loose piece. Make it a
-part of its own with `role: 'support'`. Draw a support part the printer's `support_gap` under what it holds.
+part of its own with `role: 'support'`. Draw a support part the printer's `support_gap` under what it
+holds, square to the slope where that slopes.
 
 ### Fixed
 
