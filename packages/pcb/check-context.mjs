@@ -38,9 +38,12 @@ export function sourceEdgeGap(circuit) {
   return gaps.length && edges.length ? Math.min(...gaps) : null;
 }
 
-// The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them
-// (inherited: the design-rule errors already said to be the source's); annular: the fab's least ring round a plated
-// hole, where the caller has the fab's figures
+/**
+ * The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them.
+ * @param {object[]} json @param {{ message?: string }[]} inherited the design-rule errors already said to be the
+ *   source's @param {number} [annular] the fab's least ring round a plated hole, where the caller has the fab's figures
+ * @returns {{ clearance?: number, edgeExempt: { ref: string, edge: number }[], annular?: number }}
+ */
 export function kicadRules(json, inherited, annular) {
   const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map(
     (ref) => ({ ref, edge: 0 }),

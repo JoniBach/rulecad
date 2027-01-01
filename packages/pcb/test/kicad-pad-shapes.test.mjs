@@ -80,11 +80,13 @@ test('a square through-hole pad stays square, and a rect pad keeps its square co
   assert.match(fab['t.GTL'], /%ADD\d+R,1\.7\d*X1\.7\d*/, 'a 1.7 mm square aperture on the copper');
 });
 
-test('a square through-hole pad turned by other than a quarter turn is refused, by name', () => {
-  assert.throws(
-    () => fromKicad(mod('  (pad "1" thru_hole rect (at 0 0 45) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask"))')),
-    /pad "1" is turned 45°/,
+test('a square through-hole pad turned by other than a quarter turn is read turned (#1151; it was refused)', async () => {
+  const data = fromKicad(
+    mod('  (pad "1" thru_hole rect (at 0 0 45) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask"))'),
   );
+  assert.deepEqual(data.pads[0].rect, { w: 1.7, h: 1.7, offset: [0, 0], turn: 45, corner: 0 });
+  const [hole] = ofType(await render(board([footprint('J1', data, 0, 0)])), 'pcb_plated_hole');
+  assert.deepEqual([hole.rect_pad_width, hole.rect_ccw_rotation, hole.rect_border_radius], [1.7, 45, 0]);
 });
 
 // A board whose header has a square pin 1 and a resistor turned 30 degrees, for clone

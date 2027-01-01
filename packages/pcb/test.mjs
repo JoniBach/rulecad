@@ -705,7 +705,7 @@ test('a clone puts every pad where the source has it: turned, on the back, at 45
   );
   assert.deepEqual(
     k.notes.map((n) => n.split(' ').slice(0, 3).join(' ')),
-    ['castellated pads on'],
+    ['surface pads with', 'castellated pads on'], // (the source's pads are on F.Cu alone: no paste)
     'B is filled on an outer layer only: still routed',
   );
   assert.deepEqual(Object.keys(clone(c, { planes: ['B'] }).nets), ['A', 'C']);

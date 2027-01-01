@@ -83,8 +83,9 @@ export function main(v) {
   keeps its turn. An SMD pad's copper set off its place is where KiCad draws it. An unplated
   slot (a socket's locating peg) has its own sizes in `slot` and its turn in `turn`, and is drilled as a slot. These
   are the pads and holes the same footprint gives on a whole board (below), but for a castellated pad, which is a whole
-  one here. A through-hole pad that isn't round can turn only by quarter turns: one at another angle is refused by
-  name. A slide switch's oval pad, as `fromKicad` gives it:
+  one here. A through-hole pad that isn't round keeps any other turn in `rect.turn`. A surface pad is on the side its
+  layers say: on the other side of the board it has `other_side: true`, and `paste: false` where KiCad gives it none
+  there. A slide switch's oval pad, as `fromKicad` gives it:
 
   <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
@@ -92,6 +93,11 @@ export function main(v) {
   { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }
   // placed on a board: footprint('SW1', v.parts.footprints.switch, 10, 5)
   ```
+- **What is left out or changed in reading a footprint** is said in `notes`, by `fromKicad` and, for a whole board, by
+  `clone` (and so by `cad clone`). Pads with no name are left out, a plated one with its hole. So are pads with no copper
+  (openings for paste alone). A surface pad on its part's own side with no paste in KiCad's file gets paste. A pad of
+  KiCad's `custom` or `trapezoid` shape is drawn by its plain size. A castellated pad is a whole pad from `fromKicad`,
+  and a round half hole on a cloned board. A pad of a kind KiCad hasn't (`conect`) is refused by name.
 - **Solder paste and bare copper:** every SMD pad gets a paste opening of its own shape (round, oval, rounded,
   rectangular or any outline), turned with it and kept inside its copper: 90% of its size each way. (Where KiCad plots
   the fab files, for a board with slots or with rounded plated pads beside a plane, the paste is KiCad's: the pad's own

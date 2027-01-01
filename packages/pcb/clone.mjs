@@ -1,7 +1,7 @@
 // A clone: a board read from KiCad (kicad-board.mjs) made into a design's board, and whether a clone with its parts
 // moved is still the source's circuit (sameCircuit).
 import { turnOf, unionFind } from './geometry.mjs';
-import { platedPad, surfacePad } from './kicad-pads.mjs';
+import { holeInPad, platedPad, surfacePad } from './kicad-pads.mjs';
 import { finding } from './board-finding.mjs';
 import { circuitGiven, circuitWith, given, listOf, maybe, num, object, optionsGiven, word } from './given.mjs';
 
@@ -38,6 +38,18 @@ function courtyardOn({ w, h, x = 0, y = 0 }, deg) {
   const t = (deg * Math.PI) / 180;
   return { w, h, x: x * Math.cos(t) - y * Math.sin(t), y: x * Math.sin(t) + y * Math.cos(t), turn: deg };
 }
+// The slots of a rule set read before a slot's turn was, in words: each hole is round here, wide enough for the whole slot
+function unturnedSlots(circuit) {
+  const slots = [
+    ...circuit.parts.flatMap((p) => (p.holes || []).map((h) => ({ of: p.ref, ...h }))),
+    ...(circuit.holes || []).map((h) => ({ of: 'the board', ...h })),
+  ].filter((h) => h.slot && h.turn == null);
+  if (!slots.length) return [];
+  const all = slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ');
+  return [
+    `unplated slots are drilled here as round holes as wide as the slot is long: ${all}. This circuit was read before a slot's turn was: read the KiCad board again to have them as slots`,
+  ];
+}
 // The same with nothing checked, for sameCircuit, which reads its nets
 function cloned(circuit, o) {
   const inner = (l) => /^In\d+\.Cu$/.test(l),
@@ -47,7 +59,7 @@ function cloned(circuit, o) {
     Object.entries(circuit.planes || {})
       .filter(([, ls]) => ls.some(inner))
       .map(([n]) => n);
-  const notes = [],
+  const notes = [...(circuit.notes ?? [])], // (what reading the board left out or changed)
     castellated = new Set();
   const parts = circuit.parts
     .map((p) => {
@@ -68,17 +80,8 @@ function cloned(circuit, o) {
         }
         // A hole's offset (the source's, in the part's frame) turns with the part, as the pad's place does; for a pad
         // kept turned, it is given in the pad's own frame, as its sides are
-        const off = q.hole_offset || [0, 0],
-          unturn = (-q.angle * Math.PI) / 180,
-          offset =
-            turn % 90 !== 0
-              ? [
-                  off[0] * Math.cos(unturn) - off[1] * Math.sin(unturn),
-                  off[0] * Math.sin(unturn) + off[1] * Math.cos(unturn),
-                ]
-              : quarterTurn
-                ? off
-                : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
+        const off = holeInPad(q, turn),
+          offset = turn % 90 !== 0 || quarterTurn ? off : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
         return { pin, hint: q.pin, ...platedPad(q, turn, at, offset) };
       });
       const holes = (p.holes || []).map((h) =>
@@ -167,17 +170,9 @@ function cloned(circuit, o) {
     );
   if (castellated.size)
     notes.push(
-      `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`,
+      `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering), each drawn round, as wide as its pad's shorter side`,
     );
-  // (a rule set read before a slot's turn was: its hole is round here, wide enough for the whole slot)
-  const slots = [
-    ...circuit.parts.flatMap((p) => (p.holes || []).map((h) => ({ of: p.ref, ...h }))),
-    ...(circuit.holes || []).map((h) => ({ of: 'the board', ...h })),
-  ].filter((h) => h.slot && h.turn == null);
-  if (slots.length)
-    notes.push(
-      `unplated slots are drilled here as round holes as wide as the slot is long: ${slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ')}. This circuit was read before a slot's turn was: read the KiCad board again to have them as slots`,
-    );
+  notes.push(...unturnedSlots(circuit));
   if (dropped.size)
     notes.push(
       `${dropped.size} pins with no pad left on this board are out of their nets: ${[...dropped].slice(0, 5).join(', ')}`,

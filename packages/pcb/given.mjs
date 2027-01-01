@@ -224,6 +224,7 @@ export function circuitWith({ part = '', pad = '', all = '', kept, drills = fals
     outline: POINTS,
     cutouts: listOf(POINTS),
     holes: listOf(HOLE(drills)),
+    notes: listOf(word, 'a list of notes, in words'),
     placement: PLACEMENT,
     routing: object({
       tracks: maybe(listOf(object({ a: point, b: point, width: num, layer: maybe(word) }, 'a track'))),
