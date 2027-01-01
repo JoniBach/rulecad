@@ -104,7 +104,9 @@ What it checks:
   support drawn nearer than half a `support_gap` under the part gets no tick: no printer leaves a gap that small, so
   the two print joined, and a warning says so with the gap drawn. It is `print.breakaway` for a support that is a part
   of its own or is built into the part, and `print.pieces` for one that is a separate piece of the part's mesh. Join
-  the two into one solid if they should be one, or draw the support a full gap away. Between two parts neither of
+  the two into one solid if they should be one, or draw the support a full gap away. A solid of the same part that
+  touches the underside holds it, and the two are one piece; a support that is a part of its own and touches warns, as
+  it would not snip off. Between two parts neither of
   which is a support, it is a note. A rim left bare all round that is nowhere half a print line from the support is
   not spoken of. A support drawn in the same mesh is not joined to what
   it holds, and is not called a loose piece for that (**One piece**, below). The bridge is the widest circle that

@@ -270,6 +270,42 @@ test('what the warning says to do clears it: one solid, or the support a full ga
   );
 });
 
+// A support drawn as its own solid and up against what it holds prints as one with it, as the same drawn as one solid
+// does: it was not seen at all, and the slab on it was called a bridge (#1108)
+const faults = (found) => found.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.code);
+test('a slab on a pad that touches it is held by it, in one piece, and nothing is to snip off', () => {
+  for (const pads of [[under(0)], [box([-20, -20, 0], [0, 20, 10]), box([0, -20, 0], [20, 20, 10])]]) {
+    const found = check([slab, ...pads].flat(), printer);
+    assert.deepEqual(faults(found), [], said(found));
+    assert.deepEqual(firstByCode(found, 'print.pieces').values, { pieces: 1 });
+    assert.equal(firstByCode(found, 'print.breakaway'), undefined, said(found));
+  }
+  assert.deepEqual(faults(look([...slab, ...under(0.01)])), ['print.pieces']); // (a hair apart it still warns: #1009)
+});
+
+test('what lies past a smaller pad that touches is measured from it: a rim hangs, a gap between two is bridged', () => {
+  const rim = look([...slab, ...box([-14, -14, 0], [14, 14, 10])]);
+  assert.deepEqual(faults(rim), ['print.ledge'], said(rim));
+  assert.ok(Math.abs(firstByCode(rim, 'print.ledge').values.reach - Math.hypot(6, 6)) < 0.01, said(rim));
+  const legs = look([...slab, ...box([-20, -20, 0], [-2, 20, 10]), ...box([2, -20, 0], [20, 20, 10])]);
+  assert.deepEqual(faults(legs), [], said(legs));
+  assert.ok(Math.abs(firstByCode(legs, 'print.bridge').values.span - 4) < 0.01, said(legs));
+});
+
+test("a top at an underside's height, off to the side of it, holds nothing of it", () => {
+  // (a shelf 4 mm out from a wall, and a block 1 mm past its edge whose top is level with the shelf's underside)
+  const shelf = [...box([0, 0, 0], [5, 20, 10]), ...box([0, 0, 10], [9, 20, 12])],
+    beside = [...shelf, ...box([10, 0, 0], [30, 20, 10])];
+  for (const mesh of [shelf, beside])
+    assert.ok(Math.abs(firstByCode(look(mesh), 'print.ledge').values.reach - 4) < 0.01, said(look(mesh)));
+});
+
+test('a support that is a part of its own and touches what it holds is said to print joined to it', () => {
+  const found = FORMS['as a part of its own'](0);
+  assert.deepEqual(faults(found), ['print.breakaway'], said(found));
+  assert.deepEqual(firstByCode(found, 'print.breakaway').values.drawn, [0, 0]);
+});
+
 test('two parts that are no support, touching or nearly, stay without a warning', () => {
   // (a legend let into a keycap)
   for (const gap of [0, 0.01, 0.02, 0.07]) {

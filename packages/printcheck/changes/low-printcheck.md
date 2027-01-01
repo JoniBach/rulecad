@@ -15,6 +15,13 @@ Upgrading: nothing to change. Give the two your printer's `line` to have them re
 - A bit drawn one support gap over the highest face of a bigger part is called a loose piece again. The part was taken
   for the bit's breakaway support, and the two passed as one piece. Now a piece is no support when more than half of its
   top is bare and it is bigger than what lies over it (#1044).
+- A support given as a part of its own (`role: 'support'`) that touches what it holds warns that the two print joined
+  (`print.breakaway`), as one a hair away does. It was passed, or called a bridge (#1108).
 
 Upgrading: a pad of your own that is much wider and heavier than what it holds now warns of a loose piece. Make it a
-part of its own with `role: 'support'`.
+part of its own with `role: 'support'`. Draw a support part the printer's `support_gap` under what it holds.
+
+### Fixed
+
+- A solid that touches the underside of another in the same part holds it, and the two count as one piece. A slab on a
+  touching pad was called a bridge as wide as the slab, and a smaller pad a loose piece (#1108).

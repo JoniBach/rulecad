@@ -186,12 +186,13 @@ function refuseUnreadable(printer) {
  * @property {{ base: number, support: number, zs: number[], overBox: { lo: number[], hi: number[] }, flatDown: object[], flatUp: object[] }} faces
  *   the faces sorted: the area flat on the bed, the sloped overhang (its area, heights and box), the flat undersides
  *   above the bed and the flat tops
- * @property {{ resting: object[], onBed: object[], heldArea: number, restOf: Map<Face, Face[]>, levels: Map<string, Face[]> }} undersides
+ * @property {{ resting: object[], onBed: object[], heldArea: number, restOf: Map<Face, Face[]>, touchOf: Map<Face, Face[]>, levels: Map<string, Face[]> }} undersides
  *   the flat undersides against the supports' tops: those resting on one (whole or in part), those near the bed, and
  *   the rest by height
- * @property {{ kind: 'support' | 'pieces' | 'parts', part?: object, above?: object, below?: object, whole: boolean, area: number, gap: number, box: object }[]} joined
+ * @property {{ kind: 'support' | 'pieces' | 'parts' | 'touching', part?: object, above?: object, below?: object, whole: boolean, area: number, gap: number, box: object }[]} joined
  *   where an underside lies nearer than half a support gap over a top, so that the two print joined: how much of it,
- *   how far apart they are drawn, and whether the top is a support's, another piece of the same part or another part's
+ *   how far apart they are drawn, and whether the top is a support's, another piece of the same part (touching, where
+ *   the two are drawn up against each other) or another part's
  * @property {{ z: number, bridges: object[], midAir: object[], ledges: object[], judged: Face[] }[]} levels
  *   each height's undersides measured: its bridges, what starts in mid-air, its ledges
  * @property {Face[]} judged the flat undersides a finding judges: the sliced overhang leaves the layer over each alone
@@ -385,7 +386,8 @@ function facesOf({ polys, parts, printer, eps, lo, rests }) {
 // the tops' edges as well as to the walls, across what is left of it outside the tops (d.rest).
 // (rested marks each underside with that, here, the once: no check marks anything)
 // A top nearer than half a gap holds what is over it too, but not to be snipped off (d.close; joinedOf says which are
-// what): it is no breakaway support, and what is over it is no bridge, ledge or start in mid-air either (#1009)
+// what): it is no breakaway support, and what is over it is no bridge, ledge or start in mid-air either (#1009). So
+// does one that touches: two solids drawn up against each other print as one
 function undersidesOf({ faces: { flatDown, flatUp }, nearBed, eps, lo, layer, gap }) {
   rested(flatDown, flatUp, nearBed, eps, gap / 2);
   // (whole, but for a hairline round its edge: a support a boolean cut a hair smaller still holds all of it)
@@ -409,12 +411,15 @@ function undersidesOf({ faces: { flatDown, flatUp }, nearBed, eps, lo, layer, ga
       if (!levels.has(k)) levels.set(k, []);
       levels.get(k).push(d.p);
     }
-  return { held, onBed, resting, heldArea, restOf, levels };
+  const touchOf = new Map(
+    partly.filter((d) => d.joined).map((d) => [d.p, d.close.filter((c) => c.touches).map((c) => c.top)]),
+  );
+  return { held, onBed, resting, heldArea, restOf, touchOf, levels };
 }
 
 // Where an underside lies over a top nearer than half a support gap (d.close), what the two are to each other: a
 // support and what it holds (a part of its own, or built into the same solid), two pieces of one part, which the
-// one-piece check speaks of, or two parts printed together, neither a support
+// one-piece check speaks of (or counts as one, where they touch), or two parts printed together, neither a support
 function joinedOf(ctx) {
   const { parts, eps, undersides } = ctx,
     close = undersides.resting.flatMap((d) => d.close.map((c) => ({ d, ...c })));
@@ -432,20 +437,23 @@ function joinedOf(ctx) {
       );
     return pieceOf.get(print).get(key(p));
   };
-  return close.flatMap(({ d, top, area, gap }) => {
+  return close.flatMap(({ d, top, area, gap, touches }) => {
     // (its share of what is covered: supports that lie over each other hold it once, not once each)
     const share = area * (d.joined / d.close.reduce((s, c) => s + c.area, 0)),
       found = { whole: d.whole && area > hairOf(d.area), area: share, gap, box: sharedBox(d.p, top) },
       [over, under] = [d.p, top].map((p) => partOf.get(key(p)));
     if (several && over !== under) {
       const supports = [over, under].filter((x) => x?.role === 'support').length;
+      if (touches && supports !== 1) return []; // (parts printed together may well touch)
       return [{ ...found, kind: /** @type {'support' | 'parts'} */ (supports === 1 ? 'support' : 'parts') }];
     }
     const part = several ? ctx.prints.find((x) => x.tris === over?.triangles) : ctx.prints[0];
     if (!part) return []; // (within a support: it is all snipped off together)
     const [above, below] = [d.p, top].map((p) => pieceIn(part, p));
     if (above !== below && above?.volume > 0 && below?.volume > 0)
-      return [{ ...found, kind: /** @type {const} */ ('pieces'), part, above, below }];
+      return [
+        { ...found, kind: /** @type {'touching' | 'pieces'} */ (touches ? 'touching' : 'pieces'), part, above, below },
+      ];
     // (a slit no wider than a hairline in one solid is a seam a boolean left, as closed() has it)
     return gap > HAIRLINE ? [{ ...found, kind: /** @type {const} */ ('support') }] : [];
   });
@@ -470,7 +478,7 @@ function sharedBox(p, q) {
 function levelsOf(ctx) {
   const { polys, printer, eps, nearBed, bridgeMax, line, layer } = ctx,
     { flatUp } = ctx.faces,
-    { levels, restOf } = ctx.undersides;
+    { levels, restOf, touchOf } = ctx.undersides;
   // The top edges of walls that reach a level from below: an underside's edge lying along one is held up there (see
   // wallEdgesAt)
   const steep = Math.cos(((90 - printer.overhang - 1) * Math.PI) / 180);
@@ -485,8 +493,16 @@ function levelsOf(ctx) {
       const wide = spans(group, () => true, [], bridgeMax, [], Infinity, { enough: line })?.span ?? 0;
       if (wide < line - eps) continue; // no wider than a line anywhere (a step of a slope cut in layers, a chamfer's tread): one layer's overhang, which the perimeter takes in its stride
       found.judged.push(...group);
-      const held = (a, b) => walls.some(([c, d]) => alongEdge(a, b, c, d, eps));
-      const under = flatUp.filter((u) => z - u.z > eps && z - u.z <= nearBed + eps).map((u) => u.p); // breakaway supports' tops, and what a part printed in place rests on
+      // (breakaway supports' tops, and what a part printed in place rests on; and those that touch this underside. Not
+      // any top at its height, which may be another part of the same solid, off to the side of it. The wall under a
+      // touching top is left to that top: an edge of the underside that only begins along it is not held past it)
+      const touching = group.flatMap((p) => touchOf.get(p) || []),
+        rims = touching.flatMap((p) => p.map((a, i) => [a, p[(i + 1) % p.length]])),
+        sides = rims.length ? walls.filter(([c, d]) => !rims.some(([a, b]) => alongEdge(a, b, c, d, eps))) : walls;
+      const held = (a, b) => sides.some(([c, d]) => alongEdge(a, b, c, d, eps));
+      const under = [
+        ...new Set([...flatUp.filter((u) => z - u.z > eps && z - u.z <= nearBed + eps).map((u) => u.p), ...touching]),
+      ];
       const bare = group.flatMap((p) => restOf.get(p) || []);
       const measured = spans(group, held, under, bridgeMax, bare, line, null, line),
         span = measured?.span ?? null,
@@ -977,7 +993,8 @@ const topArea = (faces, z) =>
 // One piece: an assembly's parts are apart on purpose, so each part is held to it on its own. Its breakaway supports are
 // apart on purpose too: they are left out, and counted
 // Two pieces drawn nearer than half a support gap, one over the other, are neither loose nor a support: they print
-// joined, which is said as that, once, and they count as one (#1009)
+// joined, which is said as that, once, and they count as one (#1009). Two that touch, face to face, count as one too, and
+// nothing is said (#1108)
 function onePiece(ctx, part) {
   const { shape } = part,
     { supports, wide } = supportPieces(ctx, shape),
@@ -985,7 +1002,7 @@ function onePiece(ctx, part) {
     tooNear = joinedSum(joins),
     pieces = joinedUp(
       shape.pieces.filter((p) => !supports.has(p)),
-      tooNear ? joins : [],
+      [...(tooNear ? joins : []), ...touchingPieces(ctx, part)],
     ),
     loose = pieces.slice(1),
     counted = supports.size ? { supports: supports.size } : {},
@@ -1028,7 +1045,18 @@ function onePiece(ctx, part) {
   return pieces.length ? [finding('pass', text, 'print.pieces', { pieces: 1, ...counted })] : [];
 }
 
-// Pieces, those that print joined to one another taken as one ({ volume, box } together), in the order they came
+// The pieces of a part that touch, face to face, over enough to hold them together: each two once
+function touchingPieces(ctx, part) {
+  const pairs = new Map();
+  for (const x of ctx.joined)
+    if (x.kind === 'touching' && x.part === part) {
+      const of = pairs.get(x.above) ?? pairs.set(x.above, new Map()).get(x.above);
+      of.has(x.below) ? of.get(x.below).push(x) : of.set(x.below, [x]);
+    }
+  return [...pairs.values()].flatMap((of) => [...of.values()].filter(joinedSum).map(([x]) => x));
+}
+
+// Pieces, those that print joined to one another taken as one ({ volume, box } together), the biggest first
 function joinedUp(pieces, joins) {
   const groups = pieces.map((p) => ({ of: new Set([p]), volume: p.volume, box: p.box }));
   for (const { above, below } of joins) {
@@ -1039,7 +1067,7 @@ function joinedUp(pieces, joins) {
     first.volume += other.volume;
     first.box = grow(grow(boxOf([[first.box.lo, first.box.hi]]), [other.box.lo]), [other.box.hi]);
   }
-  return groups;
+  return groups.sort((a, b) => b.volume - a.volume);
 }
 
 // Tips hanging down whose lowest point has nothing below to print on (but the bed, or another part printed with it)
@@ -1332,9 +1360,10 @@ function outside(p, tops, budget) {
 // (whole, but for a hairline: a thousandth of the face, or of a square millimetre)
 const hairOf = (area) => Math.max(1e-3, 1e-3 * area);
 
-// Each flat underside against the flat tops a support gap below it (no more than `near` mm), seen from above. Sets on
+// Each flat underside against the flat tops a support gap below it (no more than `near` mm), or touching it, as another
+// solid drawn up against it does (#1108), seen from above. Sets on
 // each: covered, the area of it that lies over a top (mm²); tops, those tops' faces; close, those nearer than `half`
-// a gap, each { top, area, gap }; joined, how much of what is covered lies over those; gaps, how far off the others
+// a gap, each { top, area, gap, touches }; joined, how much of what is covered lies over those; gaps, how far off the others
 // are; whole, whether all of it is over a top (but for a hairline); and, where it is held in part, rest: what is left
 // of it outside every top, as convex pieces, for the bridge and ledge checks to measure. The tops' shares of it are summed first, which is right while they lie
 // side by side, as one solid's faces do. Where the sum leaves some of it bare, or comes to more than all of it (tops
@@ -1357,14 +1386,14 @@ function rested(downs, ups, near, eps, half) {
       level = 0; // the tops at its height, over it or not
     for (const u of ups) {
       const dz = d.z - u.z;
-      if (dz <= eps || dz > near + eps) continue;
+      if (dz < -eps || dz > near + eps) continue;
       level++;
       if (apart(box, u.box)) continue;
       const a = overlap(d.p, u.p);
       if (a > SPECK) {
         sum += a;
         tops.push(u.p);
-        if (dz < half - eps) d.close.push({ top: u.p, area: a, gap: dz });
+        if (dz < half - eps) d.close.push({ top: u.p, area: a, gap: Math.max(0, dz), touches: dz <= eps });
         else d.gaps.push(dz);
       }
     }
