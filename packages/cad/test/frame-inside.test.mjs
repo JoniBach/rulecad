@@ -93,7 +93,7 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
     assert.equal(steps(held, 'Steps'), steps(alone, 'Build').replace(/^From bars[^]*?2\. /, '2. '));
     assert.match(under(held, 'Steps'), /^1\. Cut the beams, with the rest of frame\/outer's: 1 × A at /);
     assert.match(under(held, 'Steps'), /Then screw foot-pad/);
-    // the step the box goes on in names its own build, and the checks say what they do not cover and what does
+    // the step the box goes on in names its own build, and the checks say what it was judged at
     assert.match(
       under(held, 'Build'),
       /First, build inner \(frame\/box\) by itself, .*: under "Build inner \(frame\/box\)"/,
