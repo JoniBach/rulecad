@@ -20,6 +20,7 @@ import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet, resolve } from './rules.mjs';
 import { figuresFor } from './printer.mjs';
 import { partMaterials, judgedIn } from './materials.mjs';
+import { hubWall } from './hub-wall.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
@@ -1398,51 +1399,12 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
   );
 }
 
-// How near a ray an edge's end lies to be on it (mm): past what a sum rounds off, and far under any real edge
-const ON_RAY = 1e-9;
-// How far to the side of a corner a ray passes it (mm, at the shaft's face). A gap of less than two of them is where two
-// parts meet, rounded apart, not a slit
-const HAIR = 0.0005;
-// The way from the axis to the nearest point of a slice's outline (segments [p, q]), an angle: 0 where there is no outline
-function nearestWall(segs) {
-  let least = Infinity,
-    way = 0;
-  for (const [p, q] of segs) {
-    const ex = q[0] - p[0],
-      ey = q[1] - p[1],
-      l2 = ex * ex + ey * ey,
-      u = l2 > 0 ? Math.min(1, Math.max(0, -(p[0] * ex + p[1] * ey) / l2)) : 0,
-      x = p[0] + u * ex,
-      y = p[1] + u * ey,
-      d = Math.hypot(x, y);
-    if (d < least - 1e-9) [least, way] = [d, Math.atan2(y, x)]; // (of facets as near as each other, the first)
-  }
-  return way;
-}
-// The ways to look out from the axis for a slice's thinnest wall and for a gap right through it: just each side of every
-// corner of its outline, `hair` (an angle) off it, and at most `step` apart between two corners. They are read from the
-// outline alone, so a narrow groove or slit is met however the part is turned (issue #1080)
-function outlineWays(segs, hair, step) {
-  const corners = segs
-      .flat()
-      .map(([x, y]) => Math.atan2(y, x))
-      .sort((a, b) => a - b),
-    ways = [];
-  corners.forEach((c, i) => {
-    const from = c + hair,
-      to = (corners[i + 1] ?? corners[0] + 2 * Math.PI) - hair;
-    if (to < from) return; // (the same corner, met by its other edge)
-    const n = Math.max(1, Math.ceil((to - from) / step));
-    for (let k = 0; k <= n; k++) ways.push(from + ((to - from) * k) / n);
-  });
-  return ways;
-}
 // Why a fit on a shaft is not judged where the printer's rule set gives no number for hole_comp
 const noHoleComp = (P) => `${P.broken}: how much smaller across a hole prints`;
 
 // What pressing a hub on does to it, by its thinnest wall (Lamé's thick ring): the wall's stress against what the
 // plastic takes. A stress that is no number is over no limit and under none, so it is never a pass (issue #1080)
-function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, printer: P }) {
+function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, sprung, printer: P }) {
   if (!mat)
     return f('info', `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`, null, extra);
   const cannot = (why) =>
@@ -1465,18 +1427,19 @@ function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, ga
     printed = `with the bore ${n3(holeComp, 3)} mm smaller across as printed (${P.hole_comp.rule})`;
   if (!Number.isFinite(sigma) || !Number.isFinite(limit))
     return cannot('no thickness of wall was read round the shaft');
-  const values = { stress: sigma, strength: limit, wall, holeComp };
+  const values = { stress: sigma, strength: limit, wall, holeComp },
+    tongue = sprung ? '. The tongue in its bore springs aside: the ring round it is judged, and the tongue is not' : '';
   if (sigma > limit)
     f(
       'fail',
-      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa, ${printed}: it splits. A thicker hub or a slide fit${P.instead}`,
+      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa, ${printed}: it splits. A thicker hub or a slide fit${tongue}${P.instead}`,
       `${label}: hub splits`,
       { ...extra, values },
     );
   else
     f(
       'pass',
-      `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa), ${printed}${P.instead}`,
+      `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa), ${printed}${tongue}${P.instead}`,
       null,
       { ...extra, values },
     );
@@ -1529,38 +1492,19 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName }) {
   const flatFrom = S.flats ? S.tip - S.flatLength : S.tip,
     flatOn = Math.max(0, to - Math.max(from, flatFrom)),
     z = S.flats && flatOn > 0.2 ? (Math.max(from, flatFrom) + to) / 2 : (from + to) / 2;
-  // The slice at z, as segments
+  // The slice at z, as segments, each from where its face comes down through z to where it goes up: the solid on its left
   const segs = [];
   for (const t of tris) {
-    const c = [];
+    const ends = [];
     for (let i = 0; i < 3; i++) {
       const a = t[i],
         b = t[(i + 1) % 3];
-      if ((a[2] - z) * (b[2] - z) < 0) {
-        const u = (z - a[2]) / (b[2] - a[2]);
-        c.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
-      }
+      if (a[2] <= z === b[2] <= z) continue;
+      const u = (z - a[2]) / (b[2] - a[2]);
+      ends[a[2] <= z ? 1 : 0] = [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
     }
-    if (c.length === 2) segs.push(c);
+    if (ends.length) segs.push(/** @type {[number[], number[]]} */ (ends));
   }
-  // Each ray: the nearest wall out from the axis, and the part's outside beyond it. An edge is crossed where its two ends
-  // lie on different sides of the ray, and an end on the ray itself counts as on one side, always the same one: so a
-  // corner two edges share is crossed once, not twice, which read as a wall of no thickness (issue #1080)
-  const hits = (ang) => {
-    const dx = Math.cos(ang),
-      dy = Math.sin(ang),
-      off = (p) => dx * p[1] - dy * p[0],
-      out = [];
-    for (const [p, q] of segs) {
-      const a = off(p),
-        b = off(q);
-      if (a > -ON_RAY === b > -ON_RAY) continue;
-      const u = Math.min(1, Math.max(0, a / (a - b))),
-        t = dx * (p[0] + u * (q[0] - p[0])) + dy * (p[1] + u * (q[1] - p[1]));
-      if (t > 1e-6) out.push(t);
-    }
-    return out.sort((a, b) => a - b);
-  };
   // The shaft's section at an angle, its flat turned to psi: the shaft turns to meet the bore as it goes on, so the flat is
   // read from the bore. Rays at every 5°; the best angle is the one that leaves the most room at the closest point.
   const flatY = S.flats === 2 ? S.across / 2 : S.across - r;
@@ -1570,22 +1514,17 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName }) {
     if (S.flats === 1 && a > 0) return Math.min(r, flatY / a);
     return r;
   };
-  // (the rays, and the turns tried, are counted from where the bore comes nearest the axis: the middle of its flat, or of a
-  // facet. So they lie the same way on the hub however it is turned, and a flat between two of them is not read as tight)
-  const N = 72,
-    first = nearestWall(segs),
-    even = Array.from({ length: N }, (_, k) => first + (2 * Math.PI * k) / N),
-    walls = [...even, ...outlineWays(segs, HAIR / r, (2 * Math.PI) / N)].map(hits),
-    inner = even.map((ang, k) => [ang, walls[k][0]]);
+  const { inner, walls, wall, ring } = hubWall(segs, r);
   if (walls.some((h) => !h.length))
     return f('fail', `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`, `${label}: no bore`, {
       code: 'shaft.bore',
     });
-  // (a ray that only grazes the tip of a corner goes in and out at one point: no wall is there)
-  let minWall = Infinity;
-  for (const h of walls) if (h.length > 1 && h[1] - h[0] > 1e-6) minWall = Math.min(minWall, h[1] - h[0]);
-  const gapAt = (psi) => Math.min(...inner.map(([a, h]) => h - section(a, psi)));
-  const turned = S.flats ? inner.map(([psi]) => gapAt(psi)) : [gapAt(0)],
+  // (the closest point at each turn of the flat tried, over the rays: the solid's distance from the axis, less the shaft's)
+  const roomAt = (rays) => {
+    const gapAt = (psi) => Math.min(...rays.map(([a, h]) => h - section(a, psi)));
+    return S.flats ? rays.map(([psi]) => gapAt(psi)) : [gapAt(0)];
+  };
+  const turned = roomAt(inner),
     gap = Math.max(...turned);
   const code = (c) => ({ code: c, refs: { item: d.id, part: other } }),
     press = x.shaft === 'press' || (x.shaft !== 'slide' && gap < 0);
@@ -1672,8 +1611,10 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName }) {
     pressSays(f, label, printedCode('shaft.hoop'), {
       ...judgedIn(parts, partMaterials(s, materialName)),
       radius: r,
-      wall: minWall,
-      gap,
+      wall,
+      // (a tongue springs aside, so the shaft stretches the ring round it only as far as the ring itself is tight)
+      gap: ring ? Math.max(...roomAt(ring)) : gap,
+      sprung: !!ring,
       printer: P,
     });
 }

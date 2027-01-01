@@ -264,6 +264,102 @@ test('a gap between two walls of a hub is still a gap: the wall held is the one 
   relClose(found.values.wall, 0.6, 0.02, found.text);
 });
 
+// What the press check says of a hub drawn as these solids, standing 13 to 17 mm up an SG90's shaft, turned by `turn` degrees
+const pressOn = (solids, turn = 0) => {
+  const g = gather(),
+    parts = solids.map((x) => ({
+      item: 'hub',
+      triangles: trianglesOf(jscad.transforms.translateZ(15, jscad.transforms.rotateZ((turn * Math.PI) / 180, x))),
+    }));
+  shaftFit({ a: 'hub', b: 'm', shaft: 'press' }, onShaft(parts), g.f, { ...helpers, materialName: 'pla' });
+  return firstByCode(g.found, 'shaft.hoop') ?? assert.fail(JSON.stringify(g.found));
+};
+const ringOf = (from, to, sides = 72) => {
+  const { cylinder } = jscad.primitives;
+  return jscad.booleans.subtract(
+    cylinder({ radius: to, height: 4, segments: sides }),
+    cylinder({ radius: from, height: 6, segments: sides }),
+  );
+};
+
+test('a hub drawn as several bodies gives the finding of the one hub (issue #1097)', () => {
+  const { cuboid } = jscad.primitives,
+    { intersect } = jscad.booleans;
+  for (const [level, ring] of [
+    ['pass', ringOf(2.38, 8)],
+    ['fail', ringOf(2.355, 2.9)],
+  ]) {
+    const one = pressOn([ring]);
+    assert.equal(one.level, level, one.text);
+    // two halves that overlap by 0.02 mm, that meet, and that lie a rounding apart, each drawn with its own facets
+    const other = jscad.transforms.rotateZ((2 * Math.PI) / 180, ring);
+    for (const over of [0.02, 0, -1e-7])
+      for (const turn of TURNS) {
+        const half = (g, way) => intersect(g, cuboid({ size: [40, 20, 10], center: [0, way * (10 - over / 2), 0] })),
+          x = pressOn([half(ring, 1), half(other, -1)], turn);
+        assert.equal(x.level, level, `${over} mm over each other, turned ${turn}: ${x.text}`);
+        relClose(x.values.wall, one.values.wall, 0.01, x.text);
+        relClose(x.values.stress, one.values.stress, 0.05, x.text);
+      }
+  }
+});
+
+test('a springy tongue in the bore is not read as the wall of the hub (issue #1097)', () => {
+  const { polygon } = jscad.primitives,
+    { subtract, union } = jscad.booleans,
+    // the piece of a ring from a to b degrees round
+    arc = (from, to, a, b) => {
+      const at = (r, k) => [r * Math.cos(k), r * Math.sin(k)],
+        ways = Array.from({ length: 25 }, (_, k) => ((a + ((b - a) * k) / 24) * Math.PI) / 180);
+      const points = [...ways.map((k) => at(to, k)), ...ways.map((k) => at(from, k)).reverse()];
+      return jscad.extrusions.extrudeLinear({ height: 8 }, polygon({ points }));
+    },
+    down = (g) => jscad.transforms.translateZ(-4, g),
+    within = (g) => jscad.booleans.intersect(g, jscad.primitives.cuboid({ size: [40, 40, 4] }));
+  // a pocket in the bore's wall, 3.6 mm out from the axis, and in it a tongue 0.3 mm thick with a nub that bears on the
+  // shaft, held at one end or at both
+  const pocket = subtract(ringOf(2.385, 8), down(arc(1, 3.6, 0, 100))),
+    hubWith = (end) => union(pocket, within(down(arc(2.385, 2.685, -4, end))), within(down(arc(2.3, 2.6, 60, 78))));
+  for (const turn of TURNS) {
+    const x = pressOn([hubWith(80)], turn);
+    assert.equal(x.level, 'pass', x.text);
+    relClose(x.values.wall, 4.4, 0.01, x.text);
+    assert.match(x.text, /tongue in its bore springs aside/);
+  }
+  // held at both ends it is no tongue: it is stretched with the rest, and it is what splits
+  const held = pressOn([hubWith(104)]);
+  assert.equal(held.level, 'fail', held.text);
+  relClose(held.values.wall, 0.3, 0.03, held.text);
+  assert.doesNotMatch(held.text, /tongue/);
+  assert.doesNotMatch(pressOn([pocket]).text, /tongue/);
+});
+
+test('the press check of a hub drawn in 8,000 pieces is quick (issue #1097)', () => {
+  // (drawn face by face: JSCAD's own subtract would take a minute over it)
+  const N = 4000,
+    at = (r, k, z) => [r * Math.cos((2 * Math.PI * k) / N), r * Math.sin((2 * Math.PI * k) / N), z],
+    quad = (a, b, c, d) => [
+      [a, b, c],
+      [a, c, d],
+    ],
+    fine = Array.from({ length: N }, (_, k) => [
+      ...quad(at(8, k, 13), at(8, k + 1, 13), at(8, k + 1, 17), at(8, k, 17)),
+      ...quad(at(2.38, k + 1, 13), at(2.38, k, 13), at(2.38, k, 17), at(2.38, k + 1, 17)),
+    ]).flat(),
+    s = onShaft([{ item: 'hub', triangles: fine }]),
+    look = () => {
+      const g = gather(),
+        from = process.cpuUsage();
+      shaftFit({ a: 'hub', b: 'm', shaft: 'press' }, s, g.f, { ...helpers, materialName: 'pla' });
+      const { user } = process.cpuUsage(from);
+      relClose(firstByCode(g.found, 'shaft.hoop').values.wall, 5.62, 0.001);
+      return user / 1000;
+    };
+  // (the best of three, as the machine may be busy with other work: 30 ms of it, where it was 600)
+  const least = Math.min(look(), look(), look());
+  assert.ok(least < 250, `${Math.round(least)} ms`);
+});
+
 test('a press and a slide are not passed on a hole_comp that is not a number', () => {
   // (a name the printer's rules do not have is left as it is written)
   for (const holeComp of [NaN, 'lines / 4']) {

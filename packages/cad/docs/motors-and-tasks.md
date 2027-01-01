@@ -124,7 +124,7 @@ into a nonsense finding.
 - A `"shaft": true` fit (or `"press"`) between a motor and what it drives reads the bore from the part as drawn: that
   it's on the shaft (`shaft.seat`), that its flat is there (`shaft.flat`; the shaft turns to meet it, so where the
   flat faces doesn't matter), how much of the flat it grips (`shaft.grip`), and, pressed on, the hoop stress in the
-  hub (`shaft.hoop`).
+  hub (`shaft.hoop`). A hub drawn as several bodies is read as one, and a springy tongue in the bore is left out.
 
   `"slide"` holds the bore to a slide fit as printed (`shaft.slide`): the drawn gap less half the `hole_comp` of the
   printer the project names must leave the shaft clear, as a part printed in place needs, since it can't be pressed on.
