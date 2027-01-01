@@ -3,7 +3,7 @@
 // larger, so the template's box changes), then a third time with only package-lock.json changed. The row is printed,
 // --fail exits 1, --md prints the table, an unknown commit exits 0 with its message, an object failing at both commits
 // is listed as not compared, the summary says when a commit was not built with its own dependencies, and --clean
-// removes the copies it made.
+// removes the copies it made. And --help prints the usage, where any word the script does not know is refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -169,4 +169,50 @@ test('the dimension diff as a command, on two real commits of the template', (t)
   assert.equal(cleaned.status, 0);
   assert.match(cleaned.out, /^Removed \d+ kept copies from /);
   assert.deepEqual(fs.readdirSync(copies), []);
+});
+
+test('--help prints the usage, and a command line it does not know is refused by name, before anything is done', (t) => {
+  // A copy a day past its use: a run's first act is to remove it, so it is still there when the run did nothing
+  const copies = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-dd-help-'));
+  t.after(() => fs.rmSync(copies, { recursive: true, force: true }));
+  const old = path.join(copies, '0123456789abcdef');
+  const marker = path.join(old, '.complete');
+  const ask = (...args) => {
+    fs.mkdirSync(old, { recursive: true });
+    fs.writeFileSync(marker, '');
+    fs.utimesSync(marker, new Date(0), new Date(0));
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/dimension-diff.mjs'), ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, DIMENSION_DIFF_TMP: copies },
+      timeout: 60_000,
+      killSignal: 'SIGKILL',
+    });
+    assert.ok(fs.existsSync(marker), `${args.join(' ')}: nothing was removed`);
+    return r;
+  };
+  for (const help of ['--help', '-h']) {
+    const r = ask(help);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^node scripts\/dimension-diff\.mjs \[from\] \[to\]/);
+    for (const option of ['--md', '--json', '--only', '--skip', '--jobs', '--out', '--status', '--fail', '--clean'])
+      assert.match(r.stdout, new RegExp(`^ +${option} `, 'm'), `${help} tells of ${option}`);
+    assert.doesNotMatch(r.stdout + r.stderr, /objects compared/, 'nothing was compared');
+  }
+  for (const [args, said] of [
+    [['--olny', 'home/box'], /does not know "--olny"/],
+    [['--job', '1'], /does not know "--job"/],
+    [['HEAD', '.', '--fial'], /does not know "--fial"/],
+    [['--only=home/box'], /does not know "--only=home\/box"/],
+    [['--clean', '--olny'], /does not know "--olny"/],
+    [['--jobs'], /--jobs needs a value after it/],
+    [['--only', '--md'], /--only needs a value after it/],
+    [['--jobs', 'two'], /--jobs is how many builds at once.*"two"/],
+    [['HEAD~1', 'HEAD', 'home/box'], /compares two commits.*"home\/box"/],
+  ]) {
+    const r = ask(...args);
+    assert.equal(r.status, 3, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, said);
+    assert.match(r.stderr, /^node scripts\/dimension-diff\.mjs \[from\] \[to\]/m, 'and the usage follows');
+    assert.equal(r.stdout, '');
+  }
 });

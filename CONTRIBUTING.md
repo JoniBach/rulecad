@@ -398,9 +398,9 @@ in the repository is what runs.
   new example design goes on the list the same way: a quick test, on every pull request, fails until it is there and
   every entry has its reason. Fix the design instead where the new finding is right and the fix is small.
 - **The dimension diff.** Every pull request's checks include a table of what the change moves in the kit's own
-  designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does). Run it yourself with
-  `node scripts/dimension-diff.mjs main .` (your working tree against `main`; `--only <text>` for some objects, `--md`
-  for the table). Its first lines say how many of how many objects were compared and how the rest divide: made from
+  designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does, and whose `--help` prints
+  its options). Run it yourself with `node scripts/dimension-diff.mjs main .` (your working tree against `main`;
+  `--only <text>` for some objects, `--md` for the table). Its first lines say how many of how many objects were compared and how the rest divide: made from
   the same files at both, built again alike, differing, or not compared; each one not compared is listed with why
   (left out, stopped for its memory, or its build fails the same way at both commits). When `package-lock.json`
   differs, each commit is built with the dependencies its own lock names (installed once with `npm ci` into the
