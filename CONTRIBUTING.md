@@ -400,13 +400,14 @@ in the repository is what runs.
 - **The dimension diff.** Every pull request's checks include a table of what the change moves in the kit's own
   designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does, and whose `--help` prints
   its options). Run it yourself with `node scripts/dimension-diff.mjs main .` (your working tree against `main`;
-  `--only <text>` for some objects, `--md` for the table). Its first lines say how many of how many objects were compared and how the rest divide: made from
-  the same files at both, built again alike, differing, or not compared; each one not compared is listed with why
-  (left out, stopped for its memory, or its build fails the same way at both commits). When `package-lock.json`
-  differs, each commit is built with the dependencies its own lock names (installed once with `npm ci` into the
-  temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy of each commit it builds in
-  the system's temporary folder: copies unused for a day go at its next run, and `--clean` removes them all. A
-  pull request labelled "no size change" fails when the table has a row. Its tests are `test/dimension-diff*.test.mjs`.
+  `--only <text>` for some objects, `--md` for the table). Its first lines say how many of how many objects were
+  compared and how the rest divide: made from the same files at both, built again alike, differing, or not compared;
+  each one not compared is listed with why (left out, stopped for its memory, or its build fails the same way at both
+  commits). When `package-lock.json` differs, each commit is built with the dependencies its own lock names (installed
+  once with `npm ci` into the temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy
+  of each commit it builds in the system's temporary folder: copies unused for a day go at its next run, and `--clean`
+  removes them all. A pull request labelled "no size change" fails when the table has a row. Its tests are
+  `test/dimension-diff*.test.mjs`.
 
 ## Releasing
 
@@ -426,8 +427,10 @@ bump: minor
 
 `bump` is `patch` (the default) for fixes and `minor` for anything new, and for any change that newly fails a design
 that passed or refuses input that was taken, even when it is the fix for a fault: a patch never stops a design
-building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). In the design format, a
-change that breaks an existing design or an earlier print's fit is major, and is a version change made by hand.
+building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). Where an issue names a
+bump, STABILITY.md decides, whatever the issue says: when the two differ, say so in the pull request. In the design
+format, a change that breaks an existing design or an earlier print's fit is major, and is a version change made by
+hand.
 `title` is a few words for the release's heading.
 
 The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works

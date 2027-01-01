@@ -9,8 +9,10 @@
 - [ ] A fix comes with a test that fails without the fix and passes with it; new behaviour comes with a test.
 - [ ] New tests are in a file of their own (`packages/<name>/test/<topic>.test.mjs`, or `test/<topic>.test.mjs`), not
       added to the end of an existing one.
-- [ ] Each package changed has a change note, a new file in `packages/<name>/changes/` (`bump: patch` for a fix,
-      `minor` for anything new), saying what someone upgrading needs to know and whether any printed size moves.
+- [ ] Each package changed has a change note, a new file in `packages/<name>/changes/`, saying what someone upgrading
+      needs to know and whether any printed size moves. `bump: minor` for anything new, and for any change that newly
+      fails a design that passed or refuses input that was taken, even when it is the fix for a fault; `bump: patch`
+      for any other fix. Where an issue names another bump, STABILITY.md decides: say so here.
       Tests-only and CI-only changes need none. The `change-notes` check fails without one; for a change nobody
       installing the package would notice (a comment, a typo), label the pull request `no change note` instead.
 - [ ] No `version` in a package.json, no CHANGELOG and no `package-lock.json` is edited (a release pull request does those).
