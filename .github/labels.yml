@@ -1,9 +1,19 @@
-# The labels the issue forms put on a new report (each form's "labels:" in .github/ISSUE_TEMPLATE). When a form names
-# a label the repository does not have, GitHub leaves it off without a word, and the report arrives unlabelled and is
-# easy to miss. So a label goes on this list and in the repository together (on GitHub: Issues, Labels, New label; or
-# `gh label create <name> --description "<description>"`), and test/community-labels.test.mjs fails on a form that
-# names a label this list lacks. One "- name:" to a label, with its description, as the repository has it, below it.
+# The labels the issue forms and the workflows name. A form puts its labels on a new report (its "labels:" in
+# .github/ISSUE_TEMPLATE): when it names a label the repository does not have, GitHub leaves it off without a word, and
+# the report arrives unlabelled and is easy to miss. A workflow, or a script it runs, looks for a label on a pull
+# request: one the repository does not have is never there, and the guard it stands for stays quiet. So a label goes on
+# this list and in the repository together (on GitHub: Issues, Labels, New label; or `gh label create <name>
+# --description "<description>"`), and test/community-labels.test.mjs fails on a form, a workflow or a page for authors
+# that names a label this list lacks. One "- name:" to a label, with its description, as the repository has it, below it.
+# A label people alone use (lead-merge, the priorities, the sizes) is not here: no form or workflow names it, so nothing
+# goes quiet without it.
 - name: bug
   description: Something isn't working
 - name: rules
   description: A rule set's figure or source to correct
+- name: every platform
+  description: Run every test file on macOS and Windows for this pull request
+- name: no change note
+  description: "Nobody installing the package would notice this change: needs no change note"
+- name: no size change
+  description: "This pull request must move no printed size: the tests fail if one moves"

@@ -10,23 +10,9 @@
 //   - in an assembly (in its default pose), where each part it places sits and which way it faces: its box's lowest
 //     corner, its centre and its spread as placed, so a part slid or turned in the assembly is a row.
 //
-//   node scripts/dimension-diff.mjs [from] [to]   from: a commit (HEAD by default); to: a commit, or . for the working
-//                                                  tree (the default). Prints the table at the end
-//     --md              the table as Markdown, for a pull request
-//     --json            every difference as JSON
-//     --only <text>     only objects whose name (workspace/project/object) holds the text
-//     --skip <text>     objects whose name holds the text are not built, and are listed as not measured (given more
-//                       than once, each); one made from the same files at both commits is still known to be the same
-//     --jobs <n>        builds at once (4)
-//     --out <file>      the Markdown summary, written afresh each time an object is compared, and when the run is
-//                       stopped (SIGTERM, SIGINT): a run that does not finish still leaves the rows it compared
-//     --status <file>   the same as JSON: { state, compared, total, differ, notMeasured, ... }
-//     --fail            exit 1 when anything differs (a step that must move nothing)
-//     --clean           remove every copy of a commit and every set of dependencies this script keeps in the system's
-//                       temporary folder, and stop (copies untouched for a day are removed at every run's start)
-//   Exit 2 when an object that was meant to be compared was not (stopped for its memory, or the run stopped before it
-//   got there); objects left out with --skip, and objects whose build fails the same way at both commits, don't count.
-//   Exit 1 with --fail when anything differs; else 0. A commit that is not there (a first push) exits 0, and says so.
+//   node scripts/dimension-diff.mjs [from] [to]
+// USAGE, below, gives the options and the exit codes, and --help prints it. Anything else on the command line is refused
+// before a file is read, built or removed: a misspelt --only once read its value as a commit and compared nothing.
 //
 // The summary's counts add up: every object is made from the same files at both commits, built again alike, differs,
 // or is not compared; each one not compared is listed with why (left out with --skip, not measured at a commit, stopped
@@ -75,6 +61,72 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { startedDirectly } from './started.mjs';
+
+export const USAGE = `node scripts/dimension-diff.mjs [from] [to]
+
+  from              the commit to compare with (HEAD, if not given)
+  to                the commit under test, or . for the working tree (.). The table is printed at the end
+  --md              the table as Markdown, for a pull request
+  --json            every difference as JSON
+  --only <text>     only objects whose name (workspace/project/object) holds the text
+  --skip <text>     objects whose name holds the text are not built, and are listed as not measured (given more than
+                    once, each); one made from the same files at both commits is still known to be the same
+  --jobs <n>        builds at once (4)
+  --out <file>      the Markdown summary, written afresh each time an object is compared, and when the run is stopped
+                    (SIGTERM, SIGINT): a run that does not finish still leaves the rows it compared
+  --status <file>   the same as JSON: { state, compared, total, differ, notMeasured, ... }
+  --fail            exit 1 when anything differs (a step that must move nothing)
+  --clean           remove every copy of a commit and every set of dependencies this script keeps in the system's
+                    temporary folder, and stop (copies untouched for a day are removed at every run's start)
+  --help            print this, and do nothing else
+
+Exit 1  with --fail, when anything differs.
+Exit 2  when an object that was meant to be compared was not (stopped for its memory, or the run stopped before it got
+        there). Objects left out with --skip, and those whose build fails the same way at both commits, don't count.
+Exit 3  when the command line holds something this does not know: nothing was compared.
+Exit 0  otherwise. A commit that is not there (a first push) exits 0, and says so.`;
+
+/**
+ * The command line, read strictly: an option it does not know is refused, never passed over.
+ * @param {string[]} args
+ */
+export function parseArgs(args) {
+  const o = {
+    from: 'HEAD',
+    to: '.',
+    only: /** @type {string | undefined} */ (undefined),
+    skip: /** @type {string[]} */ ([]),
+    jobs: 4,
+    out: /** @type {string | undefined} */ (undefined),
+    status: /** @type {string | undefined} */ (undefined),
+    md: false,
+    json: false,
+    fail: false,
+    clean: false,
+    help: false,
+  };
+  const commits = [];
+  const refuse = (why) => {
+    throw new Error(`${why}, so the dimension diff stopped before it began. Its usage:`);
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--help' || a === '-h') o.help = true;
+    else if (['--md', '--json', '--fail', '--clean'].includes(a)) o[a.slice(2)] = true;
+    else if (['--only', '--skip', '--jobs', '--out', '--status'].includes(a)) {
+      const v = args[++i];
+      if (!v || v.startsWith('-')) refuse(`${a} needs a value after it`);
+      if (a === '--skip') o.skip.push(v);
+      else if (a !== '--jobs') o[a.slice(2)] = v;
+      else if (/^[1-9]\d*$/.test(v)) o.jobs = Number(v);
+      else refuse(`--jobs is how many builds at once, a whole number from 1 (got ${JSON.stringify(v)})`);
+    } else if (a.startsWith('-')) refuse(`this script does not know ${JSON.stringify(a)}`);
+    else if (commits.length === 2) refuse(`it compares two commits, and ${JSON.stringify(a)} would be a third`);
+    else commits.push(a);
+  }
+  const [from = o.from, to = o.to] = commits;
+  return { ...o, from, to };
+}
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const LOCK = 'package-lock.json';
@@ -1307,13 +1359,6 @@ export function startDiff(
   };
 }
 
-const flag = (f) => process.argv.includes(f);
-const opt = (f) => {
-  const i = process.argv.indexOf(f);
-  return i > 0 ? process.argv[i + 1] : undefined;
-};
-const every = (f) => process.argv.filter((_, i, all) => all[i - 1] === f);
-const VALUED = ['--only', '--jobs', '--skip', '--out', '--status'];
 // Whether a commit is there to compare with ("." is the working tree; all noughts is what a first push names)
 const known = (r) => {
   if (r === '.') return true;
@@ -1326,12 +1371,12 @@ const known = (r) => {
   }
 };
 // A commit that is not there: said, in the summary files too, and the run exits 0 (nothing to diff is no failure)
-function noCommit(r, from, to) {
+function noCommit(r, { from, to, out, status: file }) {
   const said = `No commit ${r} to compare with: nothing to diff.`;
   console.log(said);
-  if (opt('--out')) writeWhole(opt('--out'), said + '\n');
+  if (out) writeWhole(out, said + '\n');
   const status = { from, to, state: 'finished', compared: 0, total: 0, differ: 0, rows: 0, unfinished: 0 };
-  if (opt('--status')) writeWhole(opt('--status'), JSON.stringify(status) + '\n');
+  if (file) writeWhole(file, JSON.stringify(status) + '\n');
   process.exit(0);
 }
 // The summary as plain text: each row, each object not compared with why, the dependencies, then the counts
@@ -1350,19 +1395,27 @@ function clean() {
 }
 
 async function main() {
-  if (flag('--clean')) return clean();
-  const pos = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !VALUED.includes(all[i - 1]));
-  const [from = 'HEAD', to = '.'] = pos;
-  for (const r of [from, to]) if (!known(r)) noCommit(r, from, to);
+  let o;
+  try {
+    o = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`${e.message}\n\n${USAGE}`);
+    process.exitCode = 3;
+    return;
+  }
+  if (o.help) return console.log(USAGE);
+  if (o.clean) return clean();
+  const { from, to } = o;
+  for (const r of [from, to]) if (!known(r)) noCommit(r, o);
   // (copies and installs not made or used for a day: a developer's temporary folder would otherwise fill)
   cleanCopies();
   const job = startDiff(from, to, {
-    only: opt('--only'),
-    skip: every('--skip'),
-    jobs: Number(opt('--jobs') || 4),
+    only: o.only,
+    skip: o.skip,
+    jobs: o.jobs,
     say: (s) => console.error(s),
-    out: opt('--out'),
-    status: opt('--status'),
+    out: o.out,
+    status: o.status,
   });
   // a run stopped from outside (a CI step past its time: SIGINT, then SIGTERM) says so in its summary, with what it
   // compared, stops its workers and exits 2
@@ -1376,10 +1429,10 @@ async function main() {
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
   const t = await job.finished;
-  if (flag('--json')) console.log(JSON.stringify(t, null, 2));
-  else if (flag('--md')) console.log(markdown(t));
+  if (o.json) console.log(JSON.stringify(t, null, 2));
+  else if (o.md) console.log(markdown(t));
   else printText(t);
-  if (flag('--fail') && t.rows.length) process.exitCode = 1;
+  if (o.fail && t.rows.length) process.exitCode = 1;
   else if (t.unfinished) process.exitCode = 2;
 }
 

@@ -54,12 +54,6 @@ Upgrading: nothing to change unless you made models of no parts. No link, file o
 
 Upgrading: nothing to change; the code is as it was, and no printed size moves.
 
-- `mul`, `inv` and `turn` from `@rulecad/model-link` itself are marked deprecated: the main entry still gives them for
-  one release, the same functions, and then no longer will.
-
-Upgrading: import `mul`, `inv` and `turn` from `@rulecad/model-link/matrix`. Nothing else changes; no link, file or
-printed size moves.
-
 ### Fixed
 
 - `VERSION`, `filename`, `fabName`, `thingOf`, `mendMesh`, `fromTriangles`, `partsOf`, `posesOf`, `frameMatrix`,
@@ -102,6 +96,14 @@ Upgrading: nothing to change. No link reads differently, and no printed size mov
 
 - `@rulecad/model-link/matrix` gives the sums on 3 × 4 transforms that place an assembly's items: `mul`, `inv` and
   `turn` (#491). `@rulecad/cad` and the model page import them from there.
+
+### Deprecated
+
+- `mul`, `inv` and `turn` from `@rulecad/model-link` itself are marked deprecated: the main entry still gives them for
+  one release, the same functions, and then no longer will.
+
+Upgrading: import `mul`, `inv` and `turn` from `@rulecad/model-link/matrix`. Nothing else changes; no link, file or
+printed size moves.
 
 ## 0.7.0: One table of joint types, JOINTS, and jointType to look a type up safely; Finding codes listed with their meaning and fix; mesh is mendMesh and frame is frameMatrix; README examples run as written
 

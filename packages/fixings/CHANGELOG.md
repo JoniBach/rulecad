@@ -92,7 +92,7 @@ to the new torque the finding gives. A snapped lid you print again may click mor
 - The screw check knows a pilot, or an insert's hole, that `v.fixings` drew from a figure measured for the part's own
   plastic (`x1c.pilot_m3_petg`). It failed the hole as none for the screw. No printed size moves.
 
-## 0.9.0: a mistyped choice or depth gets a did-you-mean; loads from CDNs; every export described; homepage on the docs site; refusals name the right unit, and a named length, a pause and an odd printer figure are spoken of; a key the hexkey set does not list is named, and the check's angles are in deg; rule sets load on demand; The screwed-joint check refuses with a code; a written stability policy
+## 0.9.0: a mistyped choice or depth gets a did-you-mean; loads from CDNs; every export described; homepage on the docs site; refusals name the right unit, and a named length, a pause and an odd printer figure are spoken of; a key the hexkey set does not list is named, and the check's angles are in deg; rule sets load on demand; the screwed-joint check refuses with a code; a written stability policy
 
 ### Fixed
 

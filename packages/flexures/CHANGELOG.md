@@ -120,7 +120,7 @@ Upgrading: if your code looks for `gear.input` from a split tooth gear, look for
 
 - Takes @rulecad/fixings 0.10.0.
 
-## 0.16.0: loads from CDNs; a lamina's physics is solved in a fraction of the time; every export described; homepage on the docs site; the frame finding names each face a part pushes on; a friction past printed plastic's warns; two impossible shapes are refused; a lamina with many booleans no longer holds gigabytes of memory; the split-tooth gear drawn to the print tolerance; A material or a gear refused is said again without a regular expression; the package ships its CHANGELOG.md; a written stability policy; the buckled switch's default frame is deep enough to pass its own check; imports by topic; need moves to /inputs
+## 0.16.0: loads from CDNs; a lamina's physics is solved in a fraction of the time; every export described; homepage on the docs site; the frame finding names each face a part pushes on; a friction past printed plastic's warns; two impossible shapes are refused; a lamina with many booleans no longer holds gigabytes of memory; the split-tooth gear drawn to the print tolerance; a material or a gear refused is said again without a regular expression; the package ships its CHANGELOG.md; a written stability policy; the buckled switch's default frame is deep enough to pass its own check; imports by topic; need moves to /inputs
 
 ### Fixed
 
@@ -205,13 +205,6 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
   quarter the check allows. The 12 mm bar gives 0.082 mm, about a fifth, so a first switch no longer warns. The check
   itself is unchanged: a switch given `base: 10` still warns as before.
 
-- `need` is no longer exported by `@rulecad/flexures`: it is a helper rather than a flexure, and now comes from
-  `@rulecad/flexures/inputs` alone (#491). `said` and `printerOf` stay in the main entry too.
-
-Upgrading: a design that imports `need` from `@rulecad/flexures` stops with "does not provide an export named need";
-import it from `@rulecad/flexures/inputs` instead. It is the same function. No printed size moves and no finding
-changes.
-
 - `splitToothGear` draws its teeth to 0.01 mm of the true ones, as the gears of `@rulecad/gears` are, where it took the
   fine outline its stiffness is read off. One of 24 teeth, module 2, goes from 8,252 polygons to 6,332 and builds in
   about half the time. `splitToothGearModel` still reads the fine outline, so its figures are the same (#881).
@@ -240,6 +233,15 @@ changes.
   1.39%). A design whose strain was close to its material's limit can newly warn or fail `flexure.strain`.
 
 Upgrading: to keep the frame you printed before, give `base: 10`. A design that already gives a `base` is untouched.
+
+### Removed
+
+- `need` is no longer exported by `@rulecad/flexures`: it is a helper rather than a flexure, and now comes from
+  `@rulecad/flexures/inputs` alone (#491). `said` and `printerOf` stay in the main entry too.
+
+Upgrading: a design that imports `need` from `@rulecad/flexures` stops with "does not provide an export named need";
+import it from `@rulecad/flexures/inputs` instead. It is the same function. No printed size moves and no finding
+changes.
 
 ## 0.15.0: The seal function's type matches shapes; Finding codes listed with their meaning and fix; The README opens on a contents list; printable(part, printer), with the material and model in the part; shapedBeamModel; README examples run as written; The types of beamSystem() and the body stage match what they take
 

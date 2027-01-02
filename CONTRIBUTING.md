@@ -36,9 +36,11 @@ full, and a test holds every published value to these.
   printer, the plastic, and what you measured against what the design says.
 
 Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
-the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
-forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
-GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. A label a workflow
+looks for on a pull request (`every platform`, `no change note`, `no size change`: each is told of below) does nothing
+at all while it does not exist. So the labels the forms and the workflows name are kept in one list,
+`.github/labels.yml`: a new label goes on the list and in the repository together (on GitHub: Issues, Labels, New
+label), and `test/community-labels.test.mjs` fails on a form, a workflow or this page when it names a label the list
 lacks.
 
 ## Code
@@ -214,6 +216,11 @@ in the repository is what runs.
   writes (`docs/guides/finding-codes.md`, the copies of `finding-type.mjs`) or a test's fixture. A larger piece
   of work goes in as a series of pull requests, each of which leaves `main` working, rather than as one; say in the
   first what the rest will do.
+- Link the issue: `Fixes #123` when the pull request finishes it, and GitHub closes it on the merge; `Part of #123` when
+  it does not, and then it says on the issue what is left. Never put close, fix or resolve just before an
+  issue's number (nor closes, fixed and the like) in any other sentence, in the pull request's text or in a commit
+  message: GitHub closes the issue on merge, whatever the sentence says. (#970 said that an issue was not finished with
+  one of those words, and its merge closed it.)
 - Each one is based on `main` and goes into `main`, never into another pull request's branch: when that branch merges
   first, a pull request aimed at it never reaches `main`.
 - It merges only when the `tests` check has passed on top of the current `main` (below, "Protecting `main`"). Two pull
@@ -398,15 +405,16 @@ in the repository is what runs.
   new example design goes on the list the same way: a quick test, on every pull request, fails until it is there and
   every entry has its reason. Fix the design instead where the new finding is right and the fix is small.
 - **The dimension diff.** Every pull request's checks include a table of what the change moves in the kit's own
-  designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does). Run it yourself with
-  `node scripts/dimension-diff.mjs main .` (your working tree against `main`; `--only <text>` for some objects, `--md`
-  for the table). Its first lines say how many of how many objects were compared and how the rest divide: made from
-  the same files at both, built again alike, differing, or not compared; each one not compared is listed with why
-  (left out, stopped for its memory, or its build fails the same way at both commits). When `package-lock.json`
-  differs, each commit is built with the dependencies its own lock names (installed once with `npm ci` into the
-  temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy of each commit it builds in
-  the system's temporary folder: copies unused for a day go at its next run, and `--clean` removes them all. A
-  pull request labelled "no size change" fails when the table has a row. Its tests are `test/dimension-diff*.test.mjs`.
+  designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does, and whose `--help` prints
+  its options). Run it yourself with `node scripts/dimension-diff.mjs main .` (your working tree against `main`;
+  `--only <text>` for some objects, `--md` for the table). Its first lines say how many of how many objects were
+  compared and how the rest divide: made from the same files at both, built again alike, differing, or not compared;
+  each one not compared is listed with why (left out, stopped for its memory, or its build fails the same way at both
+  commits). When `package-lock.json` differs, each commit is built with the dependencies its own lock names (installed
+  once with `npm ci` into the temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy
+  of each commit it builds in the system's temporary folder: copies unused for a day go at its next run, and `--clean`
+  removes them all. A pull request labelled "no size change" fails when the table has a row. Its tests are
+  `test/dimension-diff*.test.mjs`.
 
 ## Releasing
 
@@ -426,15 +434,19 @@ bump: minor
 
 `bump` is `patch` (the default) for fixes and `minor` for anything new, and for any change that newly fails a design
 that passed or refuses input that was taken, even when it is the fix for a fault: a patch never stops a design
-building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). In the design format, a
-change that breaks an existing design or an earlier print's fit is major, and is a version change made by hand.
+building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). Where an issue names a
+bump, STABILITY.md decides, whatever the issue says: when the two differ, say so in the pull request. In the design
+format, a change that breaks an existing design or an earlier print's fit is major, and is a version change made by
+hand.
 `title` is a few words for the release's heading.
 
 The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works
 differently), `### Deprecated` (something that still works but will go: say what to use instead, and keep it working
-for at least one minor), `### Removed` (something deprecated in an earlier minor, now gone) and `### Fixed`, with
-`### Printed sizes that moved` where a size moved. The release groups every note's entries under these headings in
-the package's CHANGELOG, and the version's GitHub Release opens with that section.
+for at least one minor), `### Removed` (anything taken away, whether it was deprecated first or not: a name no longer
+exported, an option, a field or a command that is gone) and `### Fixed`, with `### Printed sizes that moved` where a
+size moved. A note uses these six, written so, and no other: a figure that moved and is not a printed size goes under
+`### Changed` or `### Fixed`. The release groups every note's entries under these headings in the package's CHANGELOG,
+and the version's GitHub Release opens with that section.
 
 **The upgrading line.** What someone upgrading has to do, or that there is nothing to do, is a paragraph of its own that
 begins `Upgrading:`. It belongs to the entries above it under the same heading, so write it as one paragraph, after the
@@ -446,6 +458,9 @@ entry with none would read as covered by the next note's "nothing to change".
   what changed, and moves it to the end of the note's `### Changed` entries (or `### Deprecated`, or `### Removed`,
   whichever the note has). If you mean what is under the last heading, write one under `### Changed` too.
 - It stays where you wrote it under `### Printed sizes that moved`, and in a note with none of those three headings.
+- Written any other way (`*Upgrading:*`, `To upgrade:`, a heading `#### Upgrading`, two such paragraphs in a row), the
+  release does not know it for one, or does not move it. `**Upgrading:**`, and `- Upgrading:` as the last item of a
+  list, are read too.
 - The release cannot place one that closes a note with two of those three headings, one with no entry above it, or one
   with entries below it under the same heading. It refuses to run, and the change-note check (below) fails first, on
   the pull request, naming the note and the paragraph.
@@ -463,10 +478,26 @@ of the tests, and with it the `tests` check: without a note no release carries t
 unpublished. Tests, the `changes` folder's README and files outside `packages/` need no note, and neither does a release
 pull request or a new package (their versions change). For a change nobody installing the package would notice (a
 comment, a typo in a README), label the pull request `no change note` and re-run the failed jobs: the job reads the
-labels when it runs. The job also fails on a note the release would refuse: one it cannot read, or one whose upgrading
-line it cannot place (above); the label does not excuse that. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
-release goes out with notes still waiting (a pull request merged after the release branch was made), the publish run
-warns and names them: their changes went out in the release's files, and the next release's CHANGELOG names them.
+labels when it runs.
+
+The job also reads each note the pull request adds or changes (older ones are left alone), and the label excuses none
+of this. It fails on a note the release would refuse: one it cannot read, or one whose upgrading line it cannot place
+(above). And it fails on one whose form would mislead a reader of the CHANGELOG:
+
+- a heading other than the six above;
+- an entry, under any heading but `### Removed` or `### Deprecated`, that says a name in backticks is gone, removed,
+  taken away or deprecated, that something is no longer exported, or that a name works for one more release (in its
+  upgrading paragraph too). When nothing of the package's was taken away (a message that is gone, a file a command
+  removed), add the line `removals: checked` to the note's front matter;
+- `bump: patch` on a note with a `### Removed` heading: a removal is a minor ([STABILITY.md](STABILITY.md));
+- a heading with no entry in the whole note, or a line in a block of code at the margin that begins `##` or `###`,
+  which the release would take for a heading: indent the block under its entry;
+- an upgrading line written in another form than those above.
+
+Where the release will move an upgrading paragraph to another heading, the job says which, and does not fail.
+`node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a release goes out with
+notes still waiting (a pull request merged after the release branch was made), the publish run warns and names them:
+their changes went out in the release's files, and the next release's CHANGELOG names them.
 
 When a batch of pull requests has merged, a maintainer makes the release on a branch from `main`:
 

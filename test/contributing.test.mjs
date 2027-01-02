@@ -96,6 +96,48 @@ test('CONTRIBUTING.md says how big a pull request should be, and the template as
   assert.match(template, /review in one sitting/, 'the size');
 });
 
+// Pull request #970 did part of an issue and said so with one of GitHub's closing words: the merge closed it (#1060)
+test('the template and CONTRIBUTING.md say how to link an issue that is finished, and one that is done in part', () => {
+  const words = (/** @type {string} */ text) => text.replace(/\s+/g, ' ');
+  const pages = {
+    'the template': words(read('.github/pull_request_template.md')),
+    'CONTRIBUTING.md': words(section('### Pull requests')),
+  };
+  for (const [name, text] of Object.entries(pages)) {
+    assert.match(text, /`Fixes #123`/, `${name}: an issue it finishes`);
+    assert.match(text, /`Part of #123`/, `${name}: an issue it does part of`);
+    assert.match(
+      text,
+      /Never put close, fix or resolve just before an issue's number/,
+      `${name}: and the slip to avoid`,
+    );
+    assert.match(text, /commit message/, `${name}: in a commit message too`);
+  }
+  assert.match(pages['CONTRIBUTING.md'], /says on the issue what is left/);
+});
+
+// Ten issues of one review asked for a patch note where the policy makes the change a minor, and the template gave
+// only the short form of the rule (issue #1023)
+test("the template and CONTRIBUTING.md give the stability policy's rule for a change note's bump, and say it decides", () => {
+  const words = (/** @type {string} */ text) => text.replace(/\s+/g, ' ');
+  const pages = {
+    'STABILITY.md': words(read('STABILITY.md')),
+    'the template': words(read('.github/pull_request_template.md')),
+    'CONTRIBUTING.md': words(section('## Releasing')),
+  };
+  for (const [name, text] of Object.entries(pages)) {
+    assert.match(text, /newly fails a design that passed/, `${name}: a design that newly fails is a minor`);
+    assert.match(text, /refuses input that was taken/, `${name}: so is input newly refused`);
+    assert.match(text, /even when it is the fix for a fault/, `${name}: and a fix is no exception`);
+  }
+  for (const name of ['the template', 'CONTRIBUTING.md'])
+    assert.match(
+      pages[name],
+      /issue[^.]*\bbump\b[^.]*STABILITY\.md[^.]* decides/,
+      `${name}: the policy outranks an issue`,
+    );
+});
+
 test('the test script takes the names of test files, and passes the rest to node --test', () => {
   assert.deepEqual(options(['packages/gears/test.mjs', '--test-name-pattern=a yoke'], {}).files, [
     'packages/gears/test.mjs',

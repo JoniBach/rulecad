@@ -155,7 +155,7 @@ fail `frame.tip`, and one that a second brief push steadied may now be warned. W
 or bolt it down and say so with its `supports`. A frame with no `brief` load gives every finding as before. No printed
 size moves.
 
-## 0.10.0: the angles among the working figures are in deg; a castor's top plate, and its bolts said by the generator; loads from CDNs; a printed beam's sag after creep is worked out under the loads that last; pointers to cad's frames page; every export described; homepage on the docs site; holes from two faces are checked where they meet; one way to find a part's rule set; rule sets load on demand; strained gaskets fail, and a wheel plate comes as it prints; An address past a beam's end is refused with its figures; a written stability policy; imports by topic, /guides, /panels and /joints
+## 0.10.0: the angles among the working figures are in deg; a castor's top plate, and its bolts said by the generator; loads from CDNs; a printed beam's sag after creep is worked out under the loads that last; pointers to cad's frames page; every export described; homepage on the docs site; holes from two faces are checked where they meet; one way to find a part's rule set; rule sets load on demand; strained gaskets fail, and a wheel plate comes as it prints; an address past a beam's end is refused with its figures; a written stability policy; imports by topic, /guides, /panels and /joints
 
 ### Changed
 
