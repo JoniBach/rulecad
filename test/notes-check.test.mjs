@@ -181,7 +181,8 @@ test('a note whose upgrading paragraph the release could not place fails, naming
   const r = repo();
   try {
     r.write('packages/fit/fit.mjs', 'export const fit = 2;\n');
-    const note = (body) => r.write('packages/fit/changes/fit-2.md', `---\ntitle: fit is 2\n---\n${body}\n`);
+    const note = (body) =>
+      r.write('packages/fit/changes/fit-2.md', `---\ntitle: fit is 2\nbump: minor\n---\n${body}\n`);
     note('### Changed\n\n- fit refuses 1\n\n### Removed\n\n- `loose`\n\nUpgrading: give fit a 2.');
     r.commit();
     const out = check(r.root);
@@ -217,7 +218,7 @@ test('a note whose upgrading paragraph the release could not place fails, naming
 });
 
 // What a note's form is told: each fault of one note, from its body (and its front matter)
-const faultsOf = (body, head = 'title: x') =>
+const faultsOf = (body, head = 'title: x\nbump: minor') =>
   noteFaults([{ status: 'A', file: 'packages/fit/changes/a.md' }], () => `---\n${head}\n---\n${body}\n`).map(
     (f) => f.fault,
   );
@@ -278,6 +279,64 @@ test('a note that files a removal or a deprecation under another heading fails, 
     '- `cad plates` names each part. The names nobody read are gone.',
   ])
     assert.deepEqual(faultsOf(`### Fixed\n\n${entry}`), [], entry);
+});
+
+test('a note with a removal is a minor, and one with a heading and no entry fails (#1052)', () => {
+  for (const head of ['title: x\nbump: patch', 'title: x'])
+    assert.match(faultsOf('### Removed\n\n- `a` is gone', head).join(), /a removal is a minor \(STABILITY\.md\)/, head);
+  assert.deepEqual(faultsOf('### Deprecated\n\n- `a` will go: use `b`', 'title: x\nbump: patch'), []);
+  assert.match(faultsOf('### Fixed').join(), /has no entry/);
+  assert.match(faultsOf('### Changed\n\n### Fixed').join(), /has no entry/);
+});
+
+test('a name that works for one more release is a deprecation, in an entry or its upgrading paragraph (#1052)', () => {
+  for (const body of [
+    '- `foo` is now `bar`. The old name works for one release.',
+    '- `foo` is now `bar`.\n\nUpgrading: write `bar`; `foo` still works for one more release.',
+    '- `foo` is now `bar`, and the main entry gives one more release of it.',
+    '- `fit` keeps `a` for one minor.',
+    '- **Removed** `foo`.',
+    '- We removed `foo`.',
+    '- `foo` no longer exists.',
+    '- `foo` is no longer available.',
+  ]) {
+    const said = faultsOf(`### Changed\n\n${body}`);
+    assert.equal(said.length, 1, `${body}: ${said.join('\n')}`);
+    assert.match(said[0], /"### Deprecated"/);
+    assert.deepEqual(faultsOf(`### Deprecated\n\n${body}`), []);
+  }
+  // (an upgrading paragraph is read for that alone: it may speak of what an upgrade clears away)
+  assert.deepEqual(faultsOf('### Changed\n\n- x\n\nUpgrading: nothing to do. Old files in `.cache/` are removed.'), []);
+});
+
+test('a heading the release would misread, in a block of code or slipped in its writing, fails (#1052)', () => {
+  for (const line of ['### run it', '## the whole tree'])
+    assert.match(
+      faultsOf(`### Added\n\n- So:\n\n\`\`\`sh\n${line}\ncad check\n\`\`\``).join(),
+      /in a block of code.*indent the block/,
+      line,
+    );
+  assert.deepEqual(
+    faultsOf('### Added\n\n- So:\n\n  ```sh\n  ### run it\n  cad check\n  ```'),
+    [],
+    'indented, it is read as code',
+  );
+  for (const line of ['###Removed', ' ### Removed', '  ## Fixed', '##Fixed'])
+    assert.match(faultsOf(`### Changed\n\n- x\n\n${line}\n\n- y`).join(), /is not one of a note's headings/, line);
+  assert.deepEqual(faultsOf('- x\n  #1052 asked for it\n#1098 too'), [], "an issue's number is no heading");
+});
+
+test('a change note whose name is not plain ASCII is found (#1052)', () => {
+  const r = repo();
+  try {
+    r.write('packages/fit/fit.mjs', 'export const fit = 2;\n');
+    r.write('packages/fit/changes/caf\u00e9.md', '---\ntitle: fit is 2\n---\n### Changed\n\n- 2\n');
+    r.commit();
+    const out = check(r.root);
+    assert.equal(out.status, 0, out.stderr);
+  } finally {
+    fs.rmSync(r.root, { recursive: true, force: true });
+  }
 });
 
 test('an upgrading line in a form the release does not know fails, with the form to use (#1098)', () => {

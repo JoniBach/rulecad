@@ -94,11 +94,16 @@ export const HEADINGS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', '
 // Words that say a name was taken away or will be: "`a` is gone", "no longer exports `a`", "Removed `a`". A name in
 // backticks stands as NAME here, so that a dot inside it ends no sentence
 const NAME = '\u0001';
+// The kit's usual way to deprecate a name: "the old one works for one more release"
+const ONE_MORE = '\\b(?:for|gives?) (?:one|another) (?:more )?(?:release|minor)\\b';
+const KEPT = new RegExp(ONE_MORE, 'i');
 const TAKEN = new RegExp(
   [
+    ONE_MORE,
     '\\bno longer export(?:s|ed)?\\b',
+    `${NAME}[^.;:!?]*?\\bno longer (?:exists?|available)\\b`,
     `${NAME}[^.;:!?]*?\\b(?:is|are|has|have|was|were|been) (?:now |marked (?:as )?)?(?:removed|gone|taken away|deprecated)\\b`,
-    `^(?:remove[sd]?|deprecate[sd]?)\\b:?[^.;:!?]*${NAME}`,
+    `^(?:we )?(?:remove[sd]?|deprecate[sd]?)\\b:?[^.;:!?]*${NAME}`,
   ].join('|'),
   'i',
 );
@@ -110,14 +115,19 @@ const UPGRADE_HEADING = /^#{1,6} +[*_]*(?:(?:how )?to upgrade|upgrad(?:e|es|ing)
 const UPGRADE_RUN_ON = /^[*_]*Upgrading[*_]*:/;
 const UPGRADE_FORM = 'write it as a paragraph of its own that begins "Upgrading:", with a blank line above it';
 
-/** A note's lines outside its blocks of code, each with whether a blank line (or a heading, or nothing) is above it. */
+// A heading slipped in its writing, which the release would leave as words under the heading above: " ### Removed",
+// "###Removed". And a line in a block of code at the margin that the release would take for a heading
+const SLIPPED = /^(?: {1,3}#{1,6}\s|#{2,6}[A-Za-z])/;
+const IN_CODE = /^#{2,3}\s/;
+
+/** A note's lines, each with whether it is in a block of code, and a blank line (a heading, nothing) is above it. */
 function linesOf(body) {
   const out = [];
   let code = false,
     blank = true;
   for (const line of body.split('\n')) {
     if (/^\s*(?:```|~~~)/.test(line)) code = !code;
-    else if (!code) out.push({ line, blank });
+    else out.push({ line, blank, code });
     blank = !line.trim() || /^#{1,6} /.test(line);
   }
   return out;
@@ -126,11 +136,18 @@ function linesOf(body) {
 // The headings, and the upgrading lines, in a form the release does not know
 function lineFaults(body) {
   const faults = [];
-  for (const { line, blank } of linesOf(body)) {
+  for (const { line, blank, code } of linesOf(body)) {
+    if (code) {
+      if (IN_CODE.test(line))
+        faults.push(
+          `${quoted([line])} is in a block of code, and the release would take it for a heading: indent the block under its entry`,
+        );
+      continue;
+    }
     const heading = line.match(/^(#{1,6}) +(.+?) *$/);
     if (UPGRADE_HEADING.test(line))
       faults.push(`${quoted([line])} is a heading, and no upgrading line: ${UPGRADE_FORM}`);
-    else if (heading && !(heading[1] === '###' && HEADINGS.includes(heading[2])))
+    else if (SLIPPED.test(line) || (heading && !(heading[1] === '###' && HEADINGS.includes(heading[2]))))
       faults.push(
         `${quoted([line])} is not one of a note's headings: use ${HEADINGS.map((h) => `"### ${h}"`).join(', ')}, written so`,
       );
@@ -140,36 +157,38 @@ function lineFaults(body) {
   return faults;
 }
 
-// The entries of a note, each with its heading, its upgrading paragraphs left out
+// The entries of a note and its upgrading paragraphs, each with its heading, without their blocks of code
 function* entriesOf(body) {
   for (const [heading, parts] of noteSections(body))
     for (const { upgrading, lines } of parts) {
-      if (upgrading) continue;
       let entry = [];
-      for (const { line, blank } of linesOf(lines.join('\n'))) {
+      for (const { line, blank, code } of linesOf(lines.join('\n'))) {
+        if (code) continue;
         if ((blank || ENTRY.test(line)) && entry.length) {
-          yield { heading, entry };
+          yield { heading, upgrading, entry };
           entry = [];
         }
         if (line.trim()) entry.push(line);
       }
-      if (entry.length) yield { heading, entry };
+      if (entry.length) yield { heading, upgrading, entry };
     }
 }
 
-// The words of an entry that say a name is gone, or will go, as written (their end, where they run long), or null
-function takes(entry) {
+// The words of an entry that say a name is gone, or will go, as written (their end, where they run long), or null. An
+// upgrading paragraph is read for a name kept one more release only: it may say what else an upgrade clears away
+function takes(entry, upgrading) {
   const names = [];
   const text = entry
     .join(' ')
     .replace(ENTRY, '')
+    .replace(/\*\*/g, '')
     .replace(/`[^`]*`/g, (name) => {
       names.push(name);
       return NAME;
     })
     .replace(/\s+/g, ' ')
     .trim();
-  const said = text.match(TAKEN);
+  const said = text.match(upgrading ? KEPT : TAKEN);
   if (!said) return null;
   const before = text.slice(0, said.index).split(NAME).length - 1;
   const words = said[0].split(NAME).reduce((all, part, i) => all + names[before + i - 1] + part);
@@ -178,12 +197,18 @@ function takes(entry) {
 
 /**
  * What is wrong in the form of a change note, one plain sentence each.
- * @param {{ removals?: string, body: string }} note from parseNote
+ * @param {{ bump: string, removals?: string, body: string }} note from parseNote
  * @returns {string[]}
  */
-export function formFaults({ removals, body }) {
+export function formFaults({ bump, removals, body }) {
   const faults = lineFaults(body);
-  for (const [heading, parts] of noteSections(body))
+  const sections = noteSections(body);
+  if (!sections.size) faults.push('it has no entry under its heading, so the release would write nothing for it');
+  if (bump === 'patch' && sections.has('Removed'))
+    faults.push(
+      'it has entries under "### Removed" and is a patch: a removal is a minor (STABILITY.md), so write "bump: minor"',
+    );
+  for (const [heading, parts] of sections)
     parts.forEach((p, i) => {
       if (p.upgrading && parts[i + 1]?.upgrading)
         faults.push(
@@ -193,8 +218,8 @@ export function formFaults({ removals, body }) {
   if (removals !== undefined && removals !== 'checked')
     faults.push(`its front matter says "removals: ${removals}", and "removals: checked" is all it can say there`);
   if (removals !== 'checked')
-    for (const { heading, entry } of entriesOf(body)) {
-      const said = /^(?:removed|deprecated)$/i.test(heading) ? null : takes(entry);
+    for (const { heading, upgrading, entry } of entriesOf(body)) {
+      const said = /^(?:removed|deprecated)$/i.test(heading) ? null : takes(entry, upgrading);
       if (said)
         faults.push(
           `${quoted(entry)} says ${said}, under "### ${heading}": what was taken away, deprecated first or not, goes under "### Removed", and what still works but will go under "### Deprecated". If it is neither, add the line "removals: checked" to the note's front matter`,
@@ -325,7 +350,9 @@ if (startedDirectly(import.meta.url)) {
   };
   // measured from where the branch left the base, so that commits made on the base since are not read as its changes
   const from = git(['merge-base', o.base, o.head]).trim();
-  const changes = parseNameStatus(git(['diff', '--name-status', '-M', from, o.head, '--', 'packages']));
+  const changes = parseNameStatus(
+    git(['-c', 'core.quotepath=off', 'diff', '--name-status', '-M', from, o.head, '--', 'packages']),
+  );
   const faults = noteFaults(changes, show(o.head));
   for (const { file, fault } of faults) {
     const text = `${file}: ${fault}. How a note is written: CONTRIBUTING.md, Releasing.`;

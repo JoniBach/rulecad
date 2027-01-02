@@ -486,8 +486,12 @@ of this. It fails on a note the release would refuse: one it cannot read, or one
 
 - a heading other than the six above;
 - an entry, under any heading but `### Removed` or `### Deprecated`, that says a name in backticks is gone, removed,
-  taken away or deprecated, or that something is no longer exported. When nothing of the package's was taken away (a
-  message that is gone, a file a command removed), add the line `removals: checked` to the note's front matter;
+  taken away or deprecated, that something is no longer exported, or that a name works for one more release (in its
+  upgrading paragraph too). When nothing of the package's was taken away (a message that is gone, a file a command
+  removed), add the line `removals: checked` to the note's front matter;
+- `bump: patch` on a note with a `### Removed` heading: a removal is a minor ([STABILITY.md](STABILITY.md));
+- a heading with no entry in the whole note, or a line in a block of code at the margin that begins `##` or `###`,
+  which the release would take for a heading: indent the block under its entry;
 - an upgrading line written in another form than those above.
 
 Where the release will move an upgrading paragraph to another heading, the job says which, and does not fail.
