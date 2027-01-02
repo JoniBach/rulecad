@@ -73,6 +73,19 @@ function surfaceCopper(q, turn, at) {
 }
 
 /**
+ * Where a plated pad's hole is from its copper's centre, as platedPad takes it for a pad turned by other than a quarter
+ * turn: in the pad's own frame, its turn (q.angle) taken off. By a quarter turn, as it is.
+ * @param {ReadPad & { angle: number }} q @param {number} [turn] the pad's turn where it is laid, its part's with it
+ * @returns {number[]}
+ */
+export function holeInPad(q, turn = q.angle) {
+  const [x, y] = q.hole_offset ?? [0, 0],
+    t = (-q.angle * Math.PI) / 180;
+  if (turn % 90 === 0) return [x, y];
+  return [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
+}
+
+/**
  * A plated pad: a ring round its hole, or an oval, rectangular or square pad, a slotted hole or a hole off its centre,
  * as a rectangle round the hole (rect). A quarter turn swaps the rectangle's sides (and its slot's); any other angle is
  * kept as rect.turn, its sides, slot and offset as the pad gives them, turned together where it is drawn.

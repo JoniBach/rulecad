@@ -15,7 +15,7 @@
 //            A surface pad gets solder paste of its own shape (paste.mjs), or none with paste: false (bare copper, as
 //            an edge connector's contacts are), and with other_side: true is on the side of the board its part isn't.
 //            Bare copper over a plated pad of its own pin (the land round a mounting hole) is one pad with it,
-//            holes: [{ x, y, d }], courtyard: { w, h, x, y, turn } | null (the room kept round it, which may pass
+//            holes: [{ x, y, d }] (a slot: { x, y, slot: [w, h], turn }), courtyard: { w, h, x, y, turn } | null (the room kept round it, which may pass
 //            the board's edge: x, y its middle, the part's own unless given; turn: its own on the part, in degrees),
 //            body: { w, h, x, y } (its body on the board, which may not: x, y its middle, as the courtyard's),
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
@@ -33,7 +33,7 @@
 //   effort how hard the autorouter searches (default its own, 1): more for a crowded board, at more time
 //   pipeline the autorouter's pipeline to try first (a class it exports, e.g. 'AutoroutingPipelineSolver4'); unset, its
 //            own. If one fails, the next in PIPELINES is tried
-//   holes  [{ x, y, d, keepout }] in the board (mounting holes; keepout: a radius the router keeps tracks out of, for a screw head)
+//   holes  [{ x, y, d, keepout }] in the board (mounting holes; a slot has slot: [w, h] and turn, in degrees; keepout: a radius the router keeps tracks out of, for a screw head)
 //   layers 2 (default), 4 or 6 copper layers: tracks on the outer two, planes inside
 //   clearance (mm) the router keeps from everything in its way (a clone: the source's); unset, the router's own
 //   route_via { pad, hole } (mm): the vias the router makes, when not via_pad and via_hole (the planes' vias)
@@ -66,6 +66,7 @@ import {
   SUB,
   outlineBox,
   checkBoard,
+  drillOf,
   leastDrill,
   platedBox,
   quarter,
@@ -283,6 +284,7 @@ export async function circuitJson(board, o = {}) {
           min_trace_to_pad_edge_clearance: board.fab.gap_min,
           min_pad_edge_to_pad_edge_clearance: board.fab.gap_min,
           min_via_hole_edge_to_via_hole_edge_clearance: board.fab.gap_min,
+          ...(board.fab.annular_min != null ? { rulecad_annular_min: board.fab.annular_min } : {}), // (for KiCad's files)
         }
       : {}), // (the fab's own, when the board names its rules)
     min_via_hole_diameter: board.route_via?.hole ?? board.via_hole ?? 0.3,
@@ -300,8 +302,9 @@ export async function circuitJson(board, o = {}) {
             : platedBox(p, part, at, mirror, size),
       ),
       ...(part.holes || []).map((h) => {
-        const q = at(h.x, h.y);
-        return [q.x - h.d / 2, q.y - h.d / 2, q.x + h.d / 2, q.y + h.d / 2];
+        const q = at(h.x, h.y),
+          r = (h.d ?? Math.max(...h.slot)) / 2; // (a slot by a circle round it, as the part's place has always been)
+        return [q.x - r, q.y - r, q.x + r, q.y + r];
       }),
     ];
     const box = [
@@ -431,8 +434,7 @@ export async function circuitJson(board, o = {}) {
       const q = at(h.x, h.y);
       add('pcb_hole', {
         ...own,
-        hole_shape: 'circle',
-        hole_diameter: h.d,
+        ...drillOf(h, part.rotation ?? 0, mirror),
         x: q.x,
         y: q.y,
         is_covered_with_solder_mask: false,
@@ -647,8 +649,7 @@ export async function circuitJson(board, o = {}) {
   }
   for (const h of board.holes || [])
     add('pcb_hole', {
-      hole_shape: 'circle',
-      hole_diameter: h.d,
+      ...drillOf(h),
       x: h.x,
       y: h.y,
       is_covered_with_solder_mask: false,

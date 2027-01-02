@@ -207,3 +207,63 @@ test('a slot whose middle crosses a notch in its pad breaks out of the pad, thou
   delete round.hole_height;
   absClose(ringOf(round), 0.35, 1e-9, 'a round hole near the left side');
 });
+
+// A mounting hole as KiCad draws one with a land (issue #1159): a 3.2 mm hole in a 3.6 mm plated pad, and bare copper of
+// its own pin over it, 6 mm across, on the sides named
+const mounting = (lands, more = {}) =>
+  render({
+    center: { x: 0, y: 0 },
+    width: 20,
+    height: 20,
+    thickness: 1.6,
+    track: 0.25,
+    parts: [
+      {
+        name: 'H1',
+        x: 0,
+        y: 0,
+        layer: 'top',
+        courtyard: null,
+        pads: [
+          { pin: '1', x: 0, y: 0, hole: 3.2, outer: 3.6, ...more },
+          ...lands.map((land) => ({ pin: '1', hint: '1', smd: true, x: 0, y: 0, w: 6, h: 6, paste: false, ...land })),
+        ],
+      },
+    ],
+    nets: {},
+  });
+const ringSaid = async (json) => {
+  const f = await checks(json, { jlcpcb }),
+    ring = f.find((x) => x.code === 'pcb.ring');
+  assert.ok(ring, `a ring finding (the check said: ${said(f)})`);
+  return [ring.level, ring.values.plated_ring ?? ring.values.ring];
+};
+const ROUND = { circle: true },
+  BACK = { ...ROUND, other_side: true };
+
+test("a mounting hole's ring is counted with the bare land on each side, by the side with less (#1159)", async () => {
+  assert.deepEqual(await ringSaid(await mounting([])), ['warn', 0.2], 'no land: the plated pad alone');
+  assert.deepEqual(await ringSaid(await mounting([ROUND, BACK])), ['pass', 1.4], 'a land on each side');
+  // a land on one side alone does not help the other, whichever side it is on
+  assert.deepEqual(await ringSaid(await mounting([ROUND])), ['warn', 0.2], "a land on the part's side alone");
+  assert.deepEqual(await ringSaid(await mounting([BACK])), ['warn', 0.2], 'a land on the other side alone');
+  // two lands on one side are one side still
+  assert.deepEqual(await ringSaid(await mounting([ROUND, {}])), ['warn', 0.2], 'two lands on one side');
+  // the side with less copper is the ring: a land 3.8 mm across on the back leaves 0.3 mm there
+  assert.deepEqual(await ringSaid(await mounting([ROUND, { ...BACK, w: 3.8, h: 3.8 }])), ['pass', 0.3], 'less behind');
+  // a land set off the hole counts for its copper where that is thinnest: 1 mm to one side leaves 0.4 mm on the other
+  const off = [ROUND, BACK].map((land) => ({ ...land, x: 1 }));
+  assert.deepEqual(await ringSaid(await mounting(off)), ['pass', 0.4], 'lands off the hole');
+});
+
+test('a land does not hide a hole with no copper of its own, and a thin one still fails', async () => {
+  // no plated pad round the hole to speak of (KiCad allows a pad as wide as its drill): the lands are its ring
+  assert.deepEqual(await ringSaid(await mounting([ROUND, BACK], { outer: 3.2 })), ['pass', 1.4]);
+  assert.deepEqual(await ringSaid(await mounting([ROUND], { outer: 3.2 })), ['fail', 0], 'no copper on the back');
+  const thin = { ...ROUND, w: 3.5, h: 3.5 };
+  assert.deepEqual(
+    await ringSaid(await mounting([thin, { ...thin, other_side: true }], { outer: 3.2 })),
+    ['fail', 0.15],
+    'lands of 0.15 mm',
+  );
+});

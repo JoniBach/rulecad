@@ -383,36 +383,114 @@ export function padOf(p, { deg, bottom }, whose) {
   return pad;
 }
 
+// The layers of a kind (Cu, Paste) a surface pad is on, on its part's own side and on the other. KiCad always writes a
+// pad's layers: one with none (a file made by hand) is taken as its part's own side's
+function sidesOn(p, { bottom }, kind) {
+  const layers = kidOf(p, 'layers')?.slice(1);
+  if (!layers) return { own: true, other: false };
+  const on = (side) => layers.some((l) => [`${side}.${kind}`, `*.${kind}`, `F&B.${kind}`].includes(l));
+  return bottom ? { own: on('B'), other: on('F') } : { own: on('F'), other: on('B') };
+}
+const KINDS = ['smd', 'thru_hole', 'np_thru_hole', 'connect'];
+/** A pad of a kind KiCad has, or a refusal by its name. @param {List} p @param {string} whose */
+export function ofAKind(p, whose) {
+  if (!KINDS.includes(p[2]))
+    refuse(
+      'pcb.file',
+      `${whose} is of kind ${whole(p[2])}, and a KiCad pad is of kind smd, thru_hole, np_thru_hole or connect`,
+      { field: 'text', got: p[2] },
+    );
+  return p;
+}
 /**
- * A named pad as a part's pads here: one, as padOf reads it, or for KiCad's "connect" kind (copper that takes no solder
- * paste: an edge connector's contacts, the bare land round a mounting hole) a bare surface pad (paste: false) on each
- * side of the board it has copper on, its own (other_side: the side its part isn't on). The rest as padOf's.
+ * A named pad as a part's pads here: a plated one as padOf reads it; a surface pad on each side of the board it has
+ * copper on, its part's own, or the other (other_side), and none where it has no copper (an opening for paste alone).
+ * KiCad's "connect" kind (copper that takes no solder paste: an edge connector's contacts, the bare land round a
+ * mounting hole) is bare (paste: false), and so is a surface pad on the other side with no paste there. One on its
+ * part's own side gets paste whatever its layers say: a chip's centre pad has its paste in openings of their own, which
+ * are not read. gapsOf says what is left out and what is changed.
  * @param {List} p @param {Stand} stand @param {string} whose
  * @returns {(ReturnType<typeof padOf> & { paste?: boolean, other_side?: boolean })[]}
  */
 export function padsOf(p, stand, whose) {
   const pad = padOf(p, stand, whose);
-  if (p[2] !== 'connect') return [pad];
-  const layers = kidOf(p, 'layers')?.slice(1),
-    on = (side) => layers.some((l) => [`${side}.Cu`, '*.Cu', 'F&B.Cu'].includes(l)),
-    bare = { ...pad, smd: true, paste: false };
-  if (!layers) return [bare]; // (KiCad always writes them: a file made by hand)
-  const [own, other] = stand.bottom ? ['B', 'F'] : ['F', 'B'];
-  return [...(on(own) ? [bare] : []), ...(on(other) ? [{ ...bare, other_side: true }] : [])];
+  if (p[2] === 'thru_hole') return [pad];
+  const copper = sidesOn(p, stand, 'Cu'),
+    connect = p[2] === 'connect',
+    bare = { smd: true, paste: false },
+    dry = connect || !sidesOn(p, stand, 'Paste').other;
+  return [
+    ...(copper.own ? [{ ...pad, ...(connect ? bare : {}) }] : []),
+    ...(copper.other ? [{ ...pad, ...(dry ? bare : {}), other_side: true }] : []),
+  ];
+}
+
+// What is left out of a footprint or changed in it, in words: each kind of gap, with the pads it is about
+const GAPS = {
+  unnamed: (l) => `left out, as they have no name and join nothing: ${l}`,
+  dry: (l) => `left out, as they have no copper (openings for solder paste or in the mask alone): ${l}`,
+  paste: (l) =>
+    `surface pads with no solder paste of their own in KiCad's file get it here, in one opening each: ${l}. Give a pad paste: false to leave it bare`,
+  plain: (l) => `pads of a shape that isn't read are drawn by their plain size, as rectangles or rings: ${l}`,
+  half: (l) => `pads cut by the board's edge (castellated) are read as whole pads: ${l}`,
+};
+/**
+ * What reading a footprint's pads leaves out or changes: each kind of gap (GAPS), and the pads it is about, by their
+ * names, or on a board by its part's (ref) and theirs.
+ * @param {List[]} pads @param {{ bottom: boolean }} stand @param {string} [ref] @returns {[string, string][]}
+ */
+export function gapsOf(pads, stand, ref) {
+  const named = (name) => (ref == null ? name : `${ref}.${name}`),
+    nameless = (what) => (ref == null ? `a ${what}` : `${ref}'s ${what}`),
+    drillOf = (p) =>
+      (kidOf(p, 'drill') ?? [])
+        .slice(1)
+        .filter((x) => !Array.isArray(x) && x !== 'oval')
+        .join(' x ');
+  return pads.flatMap((p) => {
+    const [, name, kind, shape] = p;
+    if (kind === 'np_thru_hole') return [];
+    const plated = kind === 'thru_hole',
+      copper = sidesOn(p, stand, 'Cu');
+    if (!plated && !copper.own && !copper.other) return [['dry', name ? named(name) : nameless('pad with no name')]];
+    if (!name) return [['unnamed', nameless(plated ? `plated hole of ${drillOf(p)} mm` : 'surface pad')]];
+    return [
+      ...(kind === 'smd' && copper.own && !sidesOn(p, stand, 'Paste').own ? [['paste', named(name)]] : []),
+      ...(['custom', 'trapezoid'].includes(shape) ? [['plain', `${named(name)} (${shape})`]] : []),
+      ...(kidsOf(p, 'property').some((x) => x[1] === 'pad_prop_castellated') ? [['half', named(name)]] : []),
+    ];
+  });
+}
+/**
+ * gapsOf's, as notes: one for each kind, its pads named alike counted once, and the first twelve of them named.
+ * @param {[string, string][]} gaps @returns {string[]}
+ */
+export function gapNotes(gaps) {
+  return Object.entries(GAPS).flatMap(([kind, say]) => {
+    const count = new Map();
+    for (const [k, pad] of gaps) if (k === kind) count.set(pad, (count.get(pad) ?? 0) + 1);
+    if (!count.size) return [];
+    const all = [...count].map(([pad, n]) => (n > 1 ? `${n} × ${pad}` : pad)),
+      more = all.length > 12 ? ` and ${all.length - 12} more` : '';
+    return [say(all.slice(0, 12).join(', ') + more)];
+  });
 }
 
 /**
- * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
- * round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so.
+ * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot has its
+ * two sizes (slot) and its turn in that frame, and d is its longer side.
  * @param {List} p @param {Stand} stand @param {string} whose the pad, as a refusal starts
- * @returns {{ x: number, y: number, d: number, slot?: number[], at: { x: number, y: number } }}
+ * @returns {{ x: number, y: number, d: number, slot?: number[], turn?: number, at: { x: number, y: number } }}
  */
-export function pegOf(p, { bottom, place }, whose) {
+export function pegOf(p, { deg, bottom, place }, whose) {
   const [x, y] = sizes(p, whose, '(at x y)', 2),
     drill = need(p, whose, '(drill d)'),
     ds = drilled(drill, whose);
   if (!ds.length) fault(whose, '(drill d)', drill);
-  const cut = { d: Math.max(...ds), ...(isSlot(drill, ds) ? { slot: [ds[0], ds[1]] } : {}) };
+  const turn = num(kidOf(p, 'at')[3] || 0);
+  if (!Number.isFinite(turn)) fault(whose, '(at x y)', kidOf(p, 'at'));
+  const slot = isSlot(drill, ds) ? { slot: [ds[0], ds[1]], turn: turnOf((turn - deg) * (bottom ? -1 : 1)) % 180 } : {},
+    cut = { d: Math.max(...ds), ...slot };
   return { x: r4(bottom ? -x : x), y: r4(-y), ...cut, at: place(x, y) };
 }
 
@@ -492,23 +570,33 @@ function modelOf(f) {
   };
 }
 
+// A footprint's hole (pegOf's) as the board's own: where it is there, and a slot turned as it lies there
+const onTheBoard = ({ at, x, y, ...cut }, { deg, bottom }) => ({
+  ...at,
+  ...cut,
+  ...(cut.slot ? { turn: turnOf(cut.turn * (bottom ? -1 : 1) + deg) % 180 } : {}),
+});
+
 // A footprint read: its lines on Edge.Cuts (edges), and its part with its pads or, where it has none that join
 // anything (a mounting hole, a logo), no part, only the board's holes it makes
 function footprintOf(f) {
   const stand = standOf(f),
     edges = [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')].flatMap((l) => edgePieces(l, stand.place));
   const unplated = (p) => p[2] === 'np_thru_hole',
-    all = kidsOf(f, 'pad'),
+    all = kidsOf(f, 'pad').map((p) => ofAKind(p, `the KiCad board: footprint ${whole(f[1])}'s pad ${whole(p[1])}`)),
     whose = (p) => `the KiCad board: footprint ${whole(f[1])}'s pad ${whole(p[1])}`,
     own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
     pads = all.filter((p) => !unplated(p) && p[1]).flatMap((p) => padsOf(p, stand, whose(p)));
-  if (!pads.length) return { edges, part: null, holes: own.map(({ at, x, y, ...cut }) => ({ ...at, ...cut })) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
-    courtyard = courtyardOf(f, stand, `the KiCad board: footprint ${whole(f[1])}'s courtyard`),
+    ref = props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2],
+    // (a pad cut by the board's edge is a half hole there: clone says so)
+    gaps = gapsOf(all, stand, String(ref ?? whole(f[1]))).filter(([kind]) => kind !== 'half');
+  if (!pads.length) return { edges, part: null, holes: own.map((h) => onTheBoard(h, stand)), gaps };
+  const courtyard = courtyardOf(f, stand, `the KiCad board: footprint ${whole(f[1])}'s courtyard`),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
   const part = {
-    ref: props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2],
+    ref,
     footprint: f[1],
     value: props.Value,
     mpn: props.MPN ?? props['Manufacturer Part Number'],
@@ -524,7 +612,7 @@ function footprintOf(f) {
     ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
     ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}),
   };
-  return { edges, part, holes: [] };
+  return { edges, part, holes: [], gaps };
 }
 
 // The board's outline from the pieces on Edge.Cuts: its size, to() (a point taken into the circuit's frame: centred, y
@@ -575,13 +663,14 @@ function planesOf(root) {
  * board ({ ref, footprint, value, mpn, lcsc, x, y, rotation, layer }) and its pads in its own frame, as seen from
  * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated; bare
  * copper, KiCad's connect pads, with paste: false, and other_side: true where it is on the other side), and its
- * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
- * is long, with its own sizes in slot: [w, h]). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
+ * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot has its own sizes in slot: [w, h],
+ * its turn in the part's frame, and d, its longer side). Its courtyard, where it draws one ({ w, h, x, y }: the box round it, x and
  * y its middle in the part's frame, left out where that is the part's own). The board's own holes (a mounting
  * hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
- * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
+ * area: moveGroup with keep). notes: what of the pads is left out or read otherwise, in words, where anything is
+ * (clone says them). source: what the file says beyond the circuit (counts, its commonest via and clearance).
  * Text of more than 64 MB is refused, with that limit said: a large board is a few MB. So is text that holds more than
  * 4 million bracketed lists (a large board has a few hundred thousand).
  * @param {string} text @returns {object}
@@ -602,6 +691,7 @@ export function fromKicadPcb(text) {
   const footprints = kidsOf(root, 'footprint').map(footprintOf),
     edges = [...boardEdges(root), ...footprints.flatMap((f) => f.edges)],
     { to, width, height, outline, cutouts } = outlineOf(edges, text);
+  const notes = gapNotes(footprints.flatMap((f) => f.gaps));
   const parts = footprints.flatMap((f) => (f.part ? [{ ...f.part, ...to(f.part) }] : [])),
     holes = footprints.flatMap((f) => f.holes.map((h) => ({ ...h, ...to(h) })));
   return {
@@ -617,6 +707,7 @@ export function fromKicadPcb(text) {
     planes: planesOf(root),
     holes,
     routing: sourceCopper(root, to),
+    ...(notes.length ? { notes } : {}),
     source: {
       generator: kidOf(root, 'generator')?.[1],
       version: kidOf(root, 'version')?.[1],

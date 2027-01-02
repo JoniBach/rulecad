@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { leastDrill } from './board-basics.mjs'; // (a hole's narrowest drill: a slot's narrow side)
+import { LEAST_RING, ringsOf } from './board-shape.mjs';
 import { unionFind } from './geometry.mjs';
 import { refuse } from './given.mjs';
 
@@ -297,14 +298,36 @@ export function patchKicadPcb(text, json) {
   return text;
 }
 
+const CURVE_ERROR = 0.005; // how far inside a curve KiCad's straight pieces of it may run (mm)
+/**
+ * The least copper round a hole that KiCad is told of (its one figure for vias and plated pads): the vias' own, or a
+ * plated pad's where that is less and passes the kit's own check (pcb.ring). A pad that fails it counts as the fab's
+ * least, so KiCad fails it too. A plated hole in a surface pad of its pin is held to a via's figures by that check, and
+ * counts as a via does here, by its own ring.
+ * @param {object[]} json @param {number} vias the vias' least ring @param {number} annular the fab's least for a plated
+ *   hole's
+ */
+function leastAnnular(json, vias, annular) {
+  const plated = ringsOf(json).filter((h) => h.e.type === 'pcb_plated_hole');
+  return Math.min(
+    vias,
+    ...plated.map((h) => {
+      if (!h.via && h.ring < annular - 1e-9) return annular;
+      return Math.max(0, h.own - (h.e.shape === 'circle' ? 0 : CURVE_ERROR));
+    }),
+  );
+}
+
 /**
  * KiCad's project file (.kicad_pro) with the board's own design rules, and a custom rules file (.kicad_dru):
  * minimums from pcb_board's min_* values (what our checks use), the default net class at the board's clearance and
  * track. edgeExempt: parts whose pads may come as close to the board's edge as the source has them ({ ref, edge }).
- * @param {object[]} json @param {{ clearance?: number, track?: number, edgeExempt?: { ref: string, edge: number }[] }} [o]
+ * annular: the fab's least ring round a plated hole (the board's own, where it names its fab, when not given).
+ * @param {object[]} json
+ * @param {{ clearance?: number, track?: number, edgeExempt?: { ref: string, edge: number }[], annular?: number }} [o]
  * @returns {{ pro: string, dru: string }}
  */
-export function kicadProject(json, { clearance, track, edgeExempt = [] } = {}) {
+export function kicadProject(json, { clearance, track, edgeExempt = [], annular } = {}) {
   const b = json.find((e) => e.type === 'pcb_board') || {};
   const via = json.find((e) => e.type === 'pcb_via');
   const vias = json.filter((e) => e.type === 'pcb_via'),
@@ -323,9 +346,10 @@ export function kicadProject(json, { clearance, track, edgeExempt = [] } = {}) {
     ),
     min_via_diameter: viaPad,
     min_through_hole_diameter: Math.min(viaHole, ...holes),
-    min_via_annular_width: Math.min(
-      ...vias.map((v) => (v.outer_diameter - v.hole_diameter) / 2),
-      (viaPad - viaHole) / 2,
+    min_via_annular_width: leastAnnular(
+      json,
+      Math.min(...vias.map((v) => (v.outer_diameter - v.hole_diameter) / 2), (viaPad - viaHole) / 2),
+      annular ?? b.rulecad_annular_min ?? LEAST_RING,
     ),
     min_copper_edge_clearance: b.min_board_edge_clearance ?? 0.2,
     min_hole_clearance: b.min_trace_to_hole_edge_clearance ?? 0.2,
@@ -449,14 +473,15 @@ function runDrc(cli, dir, board, extra = []) {
  * KiCad's own design-rule check on the board, as a second opinion: its files written as kicadFiles() writes them
  * (KiCad pours the planes itself, by its rules), checked by kicad-cli. -> { version, errors: [{ type, description,
  * items }], warnings } or null when KiCad isn't installed.
- * @param {object[]} json @param {{ clearance?: number, track?: number, edgeExempt?: { ref: string, edge: number }[] }} [o]
+ * @param {object[]} json
+ * @param {{ clearance?: number, track?: number, edgeExempt?: { ref: string, edge: number }[], annular?: number }} [o]
  */
 export async function kicadDrc(json, o = {}) {
   return onKicadBoard(json, o, ({ cli, dir, board }) => runDrc(cli, dir, board));
 }
 
 /**
- * Whether a board's fab files must come from KiCad: slotted holes (the Gerber writer can't drill one), or rounded pads
+ * Whether a board's fab files must come from KiCad: plated slots (the Gerber writer's own are not relied on), or rounded pads
  * beside a copper plane (it plots them square, so their corners reach into a plane cut round the true shape).
  * @param {object[]} json @returns {boolean}
  */
@@ -523,7 +548,7 @@ export function drillMismatches(json, pth, npth) {
   const hole = (e) => {
     const w = e.hole_width,
       h = e.hole_height,
-      slot = e.hole_diameter == null && w != null && h != null;
+      slot = e.hole_shape !== 'circle' && w != null && h != null;
     return {
       x: e.x + (e.hole_offset_x ?? 0),
       y: e.y + (e.hole_offset_y ?? 0),
@@ -557,7 +582,8 @@ export function unmirroredBackText(warnings) {
  * finds an error (allow(finding): one that's accepted, the source's own) or text on the back that isn't mirrored, or
  * the drill files aren't the design's holes;
  * null when KiCad isn't installed.
- * @param {object[]} json @param {string} name @param {{ clearance?: number, track?: number, edgeExempt?: object[], allow?: (x: any) => boolean }} [o]
+ * @param {object[]} json @param {string} name
+ * @param {{ clearance?: number, track?: number, edgeExempt?: object[], annular?: number, allow?: (x: any) => boolean }} [o]
  */
 export async function kicadFab(json, name, o = {}) {
   return onKicadBoard(json, o, ({ cli, dir, board }) => {

@@ -1,5 +1,6 @@
 // Copper layers and planes: each plane pin's via or a track to one, then the pours that fill the inner layers.
 import { SUB, holeSize, padsByPin, smtBounds } from './board-basics.mjs';
+import { copperShape, holeShape } from './board-shape.mjs';
 import { refuse, whole } from './given.mjs';
 import { roomFor } from './room.mjs';
 
@@ -11,6 +12,17 @@ export function copperLayers(n) {
       got: n,
     });
   return ['top', ...Array.from({ length: n - 2 }, (_, i) => `inner${i + 1}`), 'bottom'];
+}
+
+// A shape (copperShape's, holeShape's) as roomFor's circles are: a round one by its middle, a slot by its two ends
+const roomOf = ({ pts, r }) => (pts.length > 1 ? { points: pts, r } : { ...pts[0], r });
+// What a via keeps clear of at a plated pad, for roomFor: the pad's own copper, its corners square or rounded, turned as
+// it is on the board; and the circle as wide as the pad is long, which was all that was measured once. (The circle is
+// more than the gap asks for beside a long pad, but the vias of boards already made stand where it puts them)
+function platedRoom(e) {
+  const copper = roomOf(copperShape(e)),
+    round = { x: e.x, y: e.y, r: Math.max(holeSize(e).w, holeSize(e).h) / 2 };
+  return copper.points ? [round, copper] : [round];
 }
 
 // Plane vias. Each pad of a plane net gets to the plane: a plated hole goes through it already (and so does an SMD pad
@@ -31,10 +43,8 @@ export function planeVias(out, add, board, copper) {
   const circles = [
     ...out
       .filter((e) => e.type === 'pcb_plated_hole')
-      .map((e) => ({ id: e.pcb_plated_hole_id, x: e.x, y: e.y, r: Math.max(holeSize(e).w, holeSize(e).h) / 2 })),
-    ...out
-      .filter((e) => e.type === 'pcb_hole')
-      .map((e) => ({ id: e.pcb_hole_id, x: e.x, y: e.y, r: e.hole_diameter / 2 })),
+      .flatMap((e) => platedRoom(e).map((c) => ({ id: e.pcb_plated_hole_id, ...c }))),
+    ...out.filter((e) => e.type === 'pcb_hole').map((e) => ({ id: e.pcb_hole_id, ...roomOf(holeShape(e)) })),
   ];
   const segs = [],
     sameNet = Object.fromEntries(Object.keys(board.planes).map((n) => [n, []])); // plane tracks drawn so far; each net's vias
@@ -305,15 +315,20 @@ export async function pours(out, add, board, nets, netOf) {
         })),
       ...out
         .filter((e) => e.type === 'pcb_hole')
-        .map((e) => ({
-          padId: e.pcb_hole_id,
-          connectivityKey: `hole:${e.pcb_hole_id}`,
-          layer,
-          shape: 'circle',
-          x: e.x,
-          y: e.y,
-          radius: e.hole_diameter / 2,
-        })),
+        .map((e) => {
+          const { kind, w, h, r } = holeShape(e);
+          return {
+            padId: e.pcb_hole_id,
+            connectivityKey: `hole:${e.pcb_hole_id}`,
+            layer,
+            ...(kind === 'slot'
+              ? { shape: 'pill', width: w, height: h, ccwRotation: e.ccw_rotation ?? 0 }
+              : { shape: 'circle' }),
+            x: e.x,
+            y: e.y,
+            radius: r,
+          };
+        }),
       ...out
         .filter((e) => e.type === 'pcb_trace' && e.route.some((p) => p.layer === layer))
         .map((e) => ({

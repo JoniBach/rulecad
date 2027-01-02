@@ -169,9 +169,10 @@ const round = (v) => {
   const next = (i) => v[(i + 1) % v.length];
   return Math.abs(v.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0)) / 2;
 };
+const SLOT = { is: "a slot's size, [w, h], each above 0", ok: (v) => pair.ok(v) && v[0] > 0 && v[1] > 0 };
 const RECT = object({
   offset: maybe(pair),
-  slot: maybe({ is: "a slot's size, [w, h], each above 0", ok: (v) => pair.ok(v) && v[0] > 0 && v[1] > 0 }),
+  slot: maybe(SLOT),
   corner: maybe(from0),
   turn: maybe(num),
 });
@@ -188,8 +189,13 @@ const padShape = (p) => ({
 });
 const PINS = listOf(word, "a list of pins (['U1.GND', 'J1.1'])"),
   sizes = (shape, ...keys) => Object.fromEntries(keys.map((k) => [k, maybe(shape)]));
-// a hole goes through: its diameter is above 0
-const HOLES = maybe(listOf(object({ d: above0 })));
+// a hole goes through: its diameter is above 0, and so are a slot's two sizes
+const HOLES = maybe(
+  listOf({
+    ...object({}),
+    fields: (h) => ({ d: h?.slot ? maybe(above0) : above0, slot: maybe(SLOT), turn: maybe(num) }),
+  }),
+);
 const REST = object({
   // (true or false: no nets here, as a board without them)
   nets: maybe({
@@ -200,7 +206,7 @@ const REST = object({
   copper: maybe(keptWith()),
   holes: HOLES,
   route_via: maybe(object({ pad: above0, hole: above0 })),
-  fab: maybe(object(sizes(num, 'track_min', 'gap_min'))),
+  fab: maybe(object(sizes(num, 'track_min', 'gap_min', 'annular_min'))),
   pipeline: maybe(word),
   ...sizes(num, 'thickness', 'track', 'clearance', 'effort', 'neck', 'track_gap', 'via_hole_gap'),
   ...sizes(num, 'plane_clearance', 'plane_edge', 'silk_line', 'silk_text'),
@@ -208,7 +214,7 @@ const REST = object({
 });
 const LISTS = {
   parts: 'a list of parts',
-  holes: 'a list of holes ({ x, y, d })',
+  holes: 'a list of holes ({ x, y, d }, or { x, y, slot: [w, h], turn })',
   traces: 'a list of tracks ({ from, to, width, path })',
   silk: 'a list of silkscreen ({ rect } or { text, x, y, size }), or an empty one',
 };
@@ -326,13 +332,9 @@ export function checkBoard(board) {
       place(what, field, { x: p?.x, y: p?.y });
       if (p && !p.smd && !p.points) copperSize(what, field, p);
     });
-    (part.holes || []).forEach((h, j) =>
-      place(`${who}, hole ${j + 1}`, `${at}.holes[${j}]`, { x: h?.x, y: h?.y, d: h?.d }),
-    );
+    (part.holes || []).forEach((h, j) => place(`${who}, hole ${j + 1}`, `${at}.holes[${j}]`, holeNumbers(h)));
   });
-  (board.holes || []).forEach((h, i) =>
-    place(`the board's hole ${i + 1}`, `board.holes[${i}]`, { x: h?.x, y: h?.y, d: h?.d }),
-  );
+  (board.holes || []).forEach((h, i) => place(`the board's hole ${i + 1}`, `board.holes[${i}]`, holeNumbers(h)));
   (board.traces || []).forEach((t, i) => {
     given(`trace ${i + 1}`, `board.traces[${i}]`, t, TRACE);
     (t.path || []).forEach((q, j) =>
@@ -352,6 +354,28 @@ export function checkBoard(board) {
   });
   (board.parts || []).forEach((part, i) => partGiven(`part ${part.name ?? '(no name)'}`, `board.parts[${i}]`, part));
   restGiven(board);
+}
+
+// The numbers a hole must have: its place and its diameter, which a slot may leave out
+const holeNumbers = (h) => ({ x: h?.x, y: h?.y, ...(h?.slot && h.d === undefined ? {} : { d: h?.d }) });
+/**
+ * A board's or a part's unplated hole as the fab drills it, as Circuit JSON has it: round, or a slot, its two sizes and
+ * its turn on the board (hole_diameter: its narrow side, the drill's own size). A slot with a diameter and no turn is
+ * from a rule set read before its turn was: a round hole as wide as the slot is long, as it was drilled then.
+ * @param {{ d?: number, slot?: number[], turn?: number }} h @param {number} [rotation] its part's turn @param {number}
+ *   [mirror] -1 for a part on the bottom
+ */
+export function drillOf(h, rotation = 0, mirror = 1) {
+  if (!h.slot || (h.turn == null && h.d !== undefined)) return { hole_shape: 'circle', hole_diameter: h.d };
+  const [w, k] = h.slot;
+  if (w === k) return { hole_shape: 'circle', hole_diameter: w };
+  return {
+    hole_shape: 'rotated_pill',
+    hole_diameter: Math.min(w, k),
+    hole_width: w,
+    hole_height: k,
+    ccw_rotation: turnOf(mirror * ((h.turn ?? 0) + rotation)) % 180, // (half a turn leaves it as it was)
+  };
 }
 
 // A plated pad turned on its part (rect.turn, degrees: not a quarter turn, as a clone's part at 45° has them), as Circuit

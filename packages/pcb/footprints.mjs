@@ -1,8 +1,20 @@
 // Parts from KiCad footprints (.kicad_mod): pads of any shape, turned and with their holes, as circuit.mjs takes them.
 // A pad is read as a whole board's are (kicad-board.mjs) and made as a clone's are (kicad-pads.mjs), so that one
 // footprint gives the same pads and holes on its own and on a board.
-import { courtyardOf, kidOf, kidsOf, notTooLong, opening, padsOf, pegOf, sexpr } from './kicad-board.mjs';
-import { bareAsGiven, isRing, platedPad, surfacePad } from './kicad-pads.mjs';
+import {
+  courtyardOf,
+  gapNotes,
+  gapsOf,
+  kidOf,
+  kidsOf,
+  notTooLong,
+  ofAKind,
+  opening,
+  padsOf,
+  pegOf,
+  sexpr,
+} from './kicad-board.mjs';
+import { bareAsGiven, holeInPad, isRing, platedPad, surfacePad } from './kicad-pads.mjs';
 import { ROOM, given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
 
@@ -10,22 +22,16 @@ import { chip, hole, pad } from './parts.mjs';
 const unread = (why, got) => refuse('pcb.file', `fromKicad: ${why}`, { field: 'text', got });
 // A pad's lists before its layers, as KiCad writes them, for a refusal: (at 0 0) (size 2 2) (drill 1)
 const written = (l) => (Array.isArray(l) ? `(${l.map(written).join(' ')})` : l);
-const wordsOf = (p) =>
-  p
-    .slice(
-      4,
-      p.findIndex((l) => l[0] === 'layers'),
-    )
+const wordsOf = (p) => {
+  const end = p.findIndex((l) => l[0] === 'layers');
+  return p
+    .slice(4, end < 0 ? undefined : end)
     .map(written)
     .join(' ');
+};
 
 // A surface or plated pad (KiCad's lists) as fromKicad gives it: one, or bare copper on both sides as two
 function kicadPads(p, stand) {
-  if (!['smd', 'thru_hole', 'connect'].includes(p[2]))
-    unread(
-      `pad "${p[1]}" is of kind "${p[2]}", and a KiCad pad is of kind smd, thru_hole, np_thru_hole or connect`,
-      p[2],
-    );
   return padsOf(p, stand, `fromKicad: pad "${p[1]}"`).map((q) => kicadPad(p, q));
 }
 function kicadPad(p, q) {
@@ -38,12 +44,7 @@ function kicadPad(p, q) {
   }
   if (q.hole == null) unread(`pad "${pin}" is a through-hole pad with no drill`, wordsOf(p));
   const round = isRing(q); // (the same however it's turned: only its hole's place turns with it)
-  if (angle % 90 !== 0 && !round)
-    unread(
-      `${turned}, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
-      wordsOf(p),
-    );
-  const made = platedPad(q, round ? 0 : angle, at, q.hole_offset ?? [0, 0]);
+  const made = platedPad(q, round ? 0 : angle, at, round ? (q.hole_offset ?? [0, 0]) : holeInPad(q));
   return { pin, ...made, outer: Math.max(q.w, q.h) };
 }
 
@@ -61,19 +62,22 @@ function kicadPad(p, q) {
  * land round a mounting hole), have paste: false, and other_side: true where they are on the side of the board the part
  * isn't. Plated holes:
  * { pin, x, y, hole, outer }; one that isn't round (oval, rectangular or square copper, a slotted hole, a hole off its
- * pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h], corner? }: its copper's size, the hole's place from
+ * pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h], corner?, turn? }: its copper's size, the hole's place from
  * the copper's centre (x, y), a slotted hole's size, and its corners' radius (0 for KiCad's rect, its share of the
- * shorter side for roundrect; none for an oval, whose ends are round).
- * Unplated holes in holes: [{ x, y, d }]; an unplated slot is a round hole as wide as the slot is long, with its own
- * sizes in slot: [w, h].
- * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical).
+ * shorter side for roundrect; none for an oval, whose ends are round). One turned by other than a quarter turn has its
+ * turn there, in degrees, its sizes and the hole's place as they are before it.
+ * Unplated holes in holes: [{ x, y, d }]; an unplated slot has its own sizes in slot: [w, h], its turn in degrees
+ * (counter-clockwise), and d, its longer side.
+ * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical), and openings for paste alone.
+ * notes says so, and what else is read otherwise than KiCad has it, where there is anything to say.
  * A footprint cut out of a board's file is read without the turn it had there. One cut from the back comes out turned
  * half a turn from the library's, as fromKicadPcb gives it.
  * Text that isn't a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, a pad with no place, size or
- * drill, and a through-hole pad that isn't round turned by other than a quarter turn are refused; so is text of more
+ * drill, and one of a kind KiCad hasn't are refused; so is text of more
  * than 64 MB, or of more than 4 million bracketed lists, the most that is read.
  * @param {string} text
- * @returns {{ pads: object[], holes?: object[], courtyard: import('./kicad-board.mjs').Courtyard | null }}
+ * @returns {{ pads: object[], holes?: object[], courtyard: import('./kicad-board.mjs').Courtyard | null,
+ *   notes?: string[] }}
  */
 export function fromKicad(text) {
   notTooLong(text, 'fromKicad: the KiCad footprint');
@@ -95,21 +99,23 @@ export function fromKicad(text) {
   const pads = [],
     holes = [];
   for (const p of kidsOf(root, 'pad')) {
-    const [, name, kind] = p;
-    if (!kidOf(p, 'layers')) continue;
+    const [, name, kind] = ofAKind(p, `fromKicad: pad "${p[1]}"`);
     if (kind === 'np_thru_hole') {
       const { at, ...peg } = pegOf(p, stand, `fromKicad: pad "${name}"`);
       holes.push(peg); // a locating peg's hole: unplated, nothing to connect
     } else if (name) pads.push(...kicadPads(p, stand)); // (unnamed: mechanical)
   }
   if (!pads.length && !holes.length) unread('the footprint has no pads', opening(text));
+  const notes = gapNotes(gapsOf(kidsOf(root, 'pad'), stand));
   return {
     pads,
     ...(holes.length ? { holes } : {}),
     courtyard: courtyardOf(root, stand, "fromKicad: the footprint's courtyard"),
+    ...(notes.length ? { notes } : {}),
   };
 }
 
+const slotIn = (h) => (h.slot ? { slot: h.slot, ...(h.turn != null ? { turn: h.turn } : {}) } : {});
 // What footprint() reads of a footprint's data
 const FOOTPRINT = object(
   {
@@ -117,7 +123,9 @@ const FOOTPRINT = object(
       object({ pin: named, x: num, y: num, rect: maybe(object({})), points: maybe(listOf(pair)) }, 'a pad'),
       "a list of the footprint's pads",
     ),
-    holes: maybe(listOf(object({ x: num, y: num, d: num }, 'a hole, { x, y, d }'))),
+    holes: maybe(
+      listOf(object({ x: num, y: num, d: num, slot: maybe(pair), turn: maybe(num) }, 'a hole, { x, y, d }')),
+    ),
     courtyard: maybe(ROOM),
     body: maybe(ROOM),
   },
@@ -152,6 +160,9 @@ export function footprint(name, data, x, y, o = {}) {
     x,
     y,
     { courtyard: data.courtyard, body: data.body, mpn: data.mpn, labels: data.labels, ...o },
-    { pads, ...(data.holes?.length ? { holes: data.holes.map((h) => hole(h.x, h.y, h.d)) } : {}) },
+    {
+      pads,
+      ...(data.holes?.length ? { holes: data.holes.map((h) => ({ ...hole(h.x, h.y, h.d), ...slotIn(h) })) } : {}),
+    },
   );
 }

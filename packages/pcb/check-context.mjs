@@ -1,6 +1,6 @@
 // The context the board checks read (boardContext), measured from the board once, and what it takes from a clone's
 // source: its own design-rule errors and its tracks by the edge, which the checks then say rather than fail.
-import { copperShape, copperSized, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
+import { copperShape, copperSized, designRules, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
 import { leastDrill, smtBounds } from './board-basics.mjs';
 import { onBoard } from './placement.mjs';
 import { partModels } from './models.mjs';
@@ -38,13 +38,17 @@ export function sourceEdgeGap(circuit) {
   return gaps.length && edges.length ? Math.min(...gaps) : null;
 }
 
-// The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them
-// (inherited: the design-rule errors already said to be the source's)
-export function kicadRules(json, inherited) {
+/**
+ * The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them.
+ * @param {object[]} json @param {{ message?: string }[]} inherited the design-rule errors already said to be the
+ *   source's @param {number} [annular] the fab's least ring round a plated hole, where the caller has the fab's figures
+ * @returns {{ clearance?: number, edgeExempt: { ref: string, edge: number }[], annular?: number }}
+ */
+export function kicadRules(json, inherited, annular) {
   const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map(
     (ref) => ({ ref, edge: 0 }),
   );
-  return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
+  return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt, annular };
 }
 /**
  * A test for a KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest
@@ -73,9 +77,8 @@ export function kicadAsSource(json, source) {
 // The design-rule errors a clone has where its source has them, for kicadRules
 export async function sourceErrors(json, source) {
   if (!source?.circuit) return [];
-  const { runAllChecks } = await import('@tscircuit/checks'),
-    same = asSource(json, source.circuit, source.arranged?.kept);
-  return (await runAllChecks(structuredClone(json))).filter((e) => same(e));
+  const same = asSource(json, source.circuit, source.arranged?.kept);
+  return (await designRules(structuredClone(json))).filter((e) => same(e));
 }
 
 // ---------- the context the board checks read ----------
@@ -187,7 +190,7 @@ export async function boardContext(json, v, matrix, source, o = {}) {
     asSourceVia,
     drilled: drilledHoles(json),
     drc,
-    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc)),
+    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc, v.jlcpcb.annular_min)),
   };
 }
 
@@ -198,7 +201,7 @@ export async function boardContext(json, v, matrix, source, o = {}) {
 // (tscircuit's checks throw on what they can't read, such as a hole with no size: unread, said as a failure, and the
 // checks after still run, so that the fault is named)
 async function designRuleErrors(json, source, board, halves, same) {
-  const { runAllChecks, checkPcbComponentsOutOfBoard } = await import('@tscircuit/checks');
+  const { checkPcbComponentsOutOfBoard } = await import('@tscircuit/checks');
   // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
   // part is checked pad by pad against the outline instead (shapedBoard)
   const padsOf = (id) =>
@@ -219,7 +222,7 @@ async function designRuleErrors(json, source, board, halves, same) {
   let unread = null,
     unjudged = [];
   const cloned = new Set((source?.circuit?.parts ?? []).map((p) => String(p.ref)));
-  const all = await runAllChecks(json)
+  const all = await designRules(json)
     .then((said) => {
       const edge = partsPastEdge(json, said, checkPcbComponentsOutOfBoard, !!board.outline, fits, cloned);
       unjudged = edge.unjudged;
@@ -389,9 +392,9 @@ function drilledHoles(json) {
 // clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
 // errors), and its kept tracks as near the edge as the source's, and its parts' courtyards that overlap there too, are
 // taken out of the errors into inherited
-async function kicadOpinion(json, source, inherited, kicadDrc) {
+async function kicadOpinion(json, source, inherited, kicadDrc, annular) {
   const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
-  const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
+  const kicad = await (async () => run(json, kicadRules(json, inherited, annular)))().catch((e) => ({ failed: e }));
   if (!kicad || kicad.failed) return kicad;
   const asSrc = kicadAsSource(json, source);
   return {
@@ -478,6 +481,7 @@ const roomOnly = (e) =>
 // What can't be told, as with two parts of one name, is not as the source has it. pinOf: the pin a pad here is on
 function asTogether(json, circuit, comp, pinOf) {
   const near = (a, b) => Math.abs(a - b) <= 0.02,
+    across = (e) => Math.max(e.hole_diameter ?? 0, e.hole_width ?? 0, e.hole_height ?? 0), // (a slot: its length)
     at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) <= 0.02;
   // each corner of a box { x, y, w, h, turn }, and how far a pad's copper reaches each way in that box's own frame
   const cornersOf = (box) => {
@@ -525,7 +529,7 @@ function asTogether(json, circuit, comp, pinOf) {
       pads.every((e) =>
         source.pads.some((q) => e.pin === `pin${q.pin}` && (e.plated ? fills(e.plated, boxOf(q), lay) : at(lay(e), q))),
       ) &&
-      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(e.hole_diameter, q.d)));
+      drawn.holes.every((e) => source.holes.some((q) => at(lay(e), q) && near(across(e), q.d)));
     return { room: room && { here: room, there: was }, lies };
   };
   return (names, hole = null) => {
@@ -537,7 +541,7 @@ function asTogether(json, circuit, comp, pinOf) {
     return [0, 90, 180, 270].some((quarter) => {
       const lay = laying(room.here, room.there, room.there.turn - room.here.turn + quarter);
       if (!parts.every((p) => p.lies(lay))) return false;
-      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(hole.hole_diameter, h.d));
+      return !hole || (circuit.holes ?? []).some((h) => at(lay(hole), h) && near(across(hole), h.d));
     });
   };
 }

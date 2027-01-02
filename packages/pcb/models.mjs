@@ -367,4 +367,9 @@ export function parts(json) {
 export const holes = (json) =>
   circuitGiven('holes', json, { board: false })
     .filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id)
-    .map((e) => ({ x: e.x, y: e.y, d: e.hole_diameter }));
+    .map((e) => ({
+      x: e.x,
+      y: e.y,
+      d: e.hole_diameter,
+      ...(holeShape(e).kind === 'slot' ? { slot: [e.hole_width, e.hole_height], turn: e.ccw_rotation ?? 0 } : {}),
+    }));

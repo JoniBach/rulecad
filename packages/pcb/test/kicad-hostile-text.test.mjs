@@ -84,13 +84,15 @@ test('text made to be read again from every place in it is read once', () => {
     /no footprints in this board/,
   );
   const foot = (body) => `(footprint "x" (layer "F.Cu")\n${body})`;
-  assert.deepEqual(
-    within(5000, 'a footprint of pads with no layers', () =>
-      fromKicad(foot('(pad "1" smd rect (at 0 0) (size 1 1))\n'.repeat(30_000))),
-    ),
-    { refused: 'fromKicad: the footprint has no pads' },
+  assert.equal(
+    within(
+      5000,
+      'a footprint of pads with no layers',
+      () => fromKicad(foot('(pad "1" smd rect (at 0 0) (size 1 1))\n'.repeat(30_000))).pads.length,
+    ).read,
+    30_000,
   );
-  const pad = '(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))';
+  const pad = '(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Paste"))';
   assert.deepEqual(
     within(5000, 'a footprint of blank lines', () => fromKicad(foot(pad + '\n'.repeat(80_000)))),
     { read: { pads: [{ pin: '1', smd: true, x: 0, y: 0, w: 1, h: 1 }], courtyard: null } },

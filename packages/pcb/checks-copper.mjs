@@ -4,7 +4,7 @@
 import { finding, measured, mm } from './board-finding.mjs';
 import { r4, segmentsGap, traceNets } from './geometry.mjs';
 import { leastDrill } from './board-basics.mjs';
-import { leastCopper, ringOf, within } from './board-shape.mjs';
+import { LEAST_RING, leastCopper, ringsOf, within } from './board-shape.mjs';
 import { holeGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
@@ -362,25 +362,13 @@ export function makeable({ json, board, edgeHoles, holeName }) {
 // have their own figures (JLCPCB asks a via's pad only 0.1 mm wider than its hole). A clone's vias as its source
 // has them are the source's design: said, not failed (asSourceVia)
 export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
-  // (a plated hole sharing its pin with a surface pad of its part is a via in that pad, such as a chip's thermal vias
-  // under its exposed pad: a via's figures. The bare land round a mounting hole makes it no via)
-  const padPins = new Set(
-    json
-      .filter((e) => e.type === 'pcb_smtpad' && e.rulecad_paste !== false)
-      .map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`),
-  );
-  const inPad = (e) =>
-    e.type === 'pcb_plated_hole' &&
-    e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
-  // every via's and plated hole's ring, by ringOf: slots and holes in rectangular or oval pads, off-centre or not, too
-  // (it used to take only a round hole in a round pad). One with no size for its hole or its pad is refused by
-  // undrillable
-  const rings = json
-    .filter((e) => e.type === 'pcb_via' || e.type === 'pcb_plated_hole')
-    .map((e) => ({ e, ring: ringOf(e), via: e.type === 'pcb_via' || inPad(e) }))
-    .filter((h) => h.ring != null);
+  // every via's and plated hole's ring, with its bare lands, by ringsOf: slots and holes in rectangular or oval pads,
+  // off-centre or not, too (it used to take only a round hole in a round pad). One with no size for its hole or its pad
+  // is refused by undrillable
+  const rings = ringsOf(json);
   if (!rings.length) return [];
-  const leastOf = (h) => (h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? 0.18) : (jlc.annular_min ?? 0.18)),
+  const leastOf = (h) =>
+      h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? LEAST_RING) : (jlc.annular_min ?? LEAST_RING),
     wantOf = (h) => (h.via ? (jlc.via_annular ?? jlc.annular) : jlc.annular);
   // (a via's hole by its narrowest drill and its pad by its smallest copper width, whatever their shapes: a slotted
   // via, or one in a rectangular or oval pad, has no hole_diameter or outer_diameter to read, and used to pass)

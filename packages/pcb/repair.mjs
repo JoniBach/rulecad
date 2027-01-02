@@ -1,5 +1,6 @@
 // After routing: tracks finished and pulled tight, then repairs where a routed track runs too close to a via's hole or
 // to another track (viaHoleGaps, viaHoleRepair, gapRepair), and stubs left by a repair taken away.
+import { designRules } from './board-shape.mjs';
 import { circuitGiven, leftOut, optionsGiven } from './given.mjs';
 import { nearestOnSegment, toSegment, traceNets } from './geometry.mjs';
 
@@ -7,8 +8,7 @@ import { nearestOnSegment, toSegment, traceNets } from './geometry.mjs';
 // measurements, which change as tracks move: what each repair compares before and after a change, to keep only a change
 // that makes no new error. The checks run on a copy, as they write into the routes they read.
 async function designErrors(json) {
-  const { runAllChecks } = await import('@tscircuit/checks');
-  return (await runAllChecks(structuredClone(json)))
+  return (await designRules(structuredClone(json)))
     .filter((e) => /_error$/.test(e.type))
     .map((e) => JSON.stringify([e.type, ...[...new Set(JSON.stringify(e).match(/pcb_[a-z_]+?_\d+/g) || [])].sort()]));
 }

@@ -81,10 +81,11 @@ export function main(v) {
   (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
   corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
   keeps its turn. An SMD pad's copper set off its place is where KiCad draws it. An unplated
-  slot (a socket's locating peg) is a round hole as wide as the slot is long, with the slot's own sizes in `slot`. These
+  slot (a socket's locating peg) has its own sizes in `slot` and its turn in `turn`, and is drilled as a slot. These
   are the pads and holes the same footprint gives on a whole board (below), but for a castellated pad, which is a whole
-  one here. A through-hole pad that isn't round can turn only by quarter turns: one at another angle is refused by
-  name. A slide switch's oval pad, as `fromKicad` gives it:
+  one here. A through-hole pad that isn't round keeps any other turn in `rect.turn`. A surface pad is on the side its
+  layers say: on the other side of the board it has `other_side: true`, and `paste: false` where KiCad gives it none
+  there. A slide switch's oval pad, as `fromKicad` gives it:
 
   <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
@@ -92,6 +93,11 @@ export function main(v) {
   { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }
   // placed on a board: footprint('SW1', v.parts.footprints.switch, 10, 5)
   ```
+- **What is left out or changed in reading a footprint** is said in `notes`, by `fromKicad` and, for a whole board, by
+  `clone` (and so by `cad clone`). Pads with no name are left out, a plated one with its hole. So are pads with no copper
+  (openings for paste alone). A surface pad on its part's own side with no paste in KiCad's file gets paste. A pad of
+  KiCad's `custom` or `trapezoid` shape is drawn by its plain size. A castellated pad is a whole pad from `fromKicad`,
+  and a round half hole on a cloned board. A pad of a kind KiCad hasn't (`conect`) is refused by name.
 - **Solder paste and bare copper:** every SMD pad gets a paste opening of its own shape (round, oval, rounded,
   rectangular or any outline), turned with it and kept inside its copper: 90% of its size each way. (Where KiCad plots
   the fab files, for a board with slots or with rounded plated pads beside a plane, the paste is KiCad's: the pad's own
@@ -183,10 +189,16 @@ export function main(v) {
   here. Each via's hole is measured edge to edge to the nearest track of another net (`via_hole_track`, 0.2 mm):
   JLCPCB measures from the hole, so a small via's thin ring leaves less room than the copper clearance suggests.
 - **Fab files, plotted by KiCad where they must be:** the Gerber writer plots a rounded pad square, so beside a copper
-  plane its corners would short to it, and it can't drill a slot. For a board with either, `fabFiles` has KiCad plot the
+  plane its corners would short to it, and KiCad drills a plated slot. For a board with either, `fabFiles` has KiCad plot the
   Gerbers and drill files from the very board its design-rule check has just passed, and refuses if the check finds an
   error or the drill files aren't the design's holes, slots included. Without KiCad such a board's fab files aren't
-  made. The plots share the design's origin with the placement file. A source's slotted holes are kept as slots.
+  made. The plots share the design's origin with the placement file. A source's slotted holes are kept as slots. An
+  unplated slot on its own needs no KiCad.
+- **Unplated slots:** a board's or a part's hole given as `{ x, y, slot: [1, 5], turn: 30 }` is a slot 1 mm wide and 5 mm
+  long, turned 30 degrees counter-clockwise (`turn` is 0 when left out). It is one in the drill file, in KiCad's files
+  and in the solid, and copper keeps its room from the slot's own edge. A rule set cloned by an older release has slots
+  with no `turn`: they are still drilled as round holes as wide as the slot is long, and `clone`'s notes say so. Run
+  `cad clone` again to have them as slots.
 - **KiCad, as a second opinion:** `kicadFiles` writes the board as KiCad reads it (kicad.mjs: every pad, track and via
   on its named net, a hole set off-centre in its pad where KiCad drills it, castellated pins marked, rounded pads round,
   and a `.kicad_pro` and `.kicad_dru` with the board's rules). Where KiCad is installed, `checks` also runs its
@@ -247,10 +259,10 @@ export function main(v) {
   as a ring from `shape.ring(r0, r1)` (a rotary contact, a touch pad). The router sees it as strips that follow its shape.
 - **Nets:** each net's pins are joined by the shortest set of links between them, at `board.track` (or the net's own
   `{ pins, width }`); pins are named `part.pin` by label, name or number. The schematic labels them by net.
-- **What a board tells the parts around it:** `board_x`, `board_y`, `board_w`, `board_d`, its mounting holes, where
-  each part is (`parts(json)`: `{ U1: { x, y, w, h, layer, rotation } }`) and a shaped board's outline, so a case can
-  read it (`"uses": ["macropad/pcb"]` in @rulecad/cad: bosses under its holes, openings over its USB socket and
-  buttons) and a holes fit can check the screws find their inserts.
+- **What a board tells the parts around it:** `board_x`, `board_y`, `board_w`, `board_d`, its mounting holes
+  (`{ x, y, d }`; a slot has `slot` and `turn` too, and `d` is its width), where each part is (`parts(json)`:
+  `{ U1: { x, y, w, h, layer, rotation } }`) and a shaped board's outline, so a case can read it (`"uses": ["macropad/pcb"]`
+  in @rulecad/cad: bosses under its holes, openings over its USB socket and buttons) and a holes fit can check the screws find their inserts.
 - **Routing:** connections no rule draws go to tscircuit's capacity autorouter. Its tracks come back as pieces of each
   net, named here by the pads they end on; where a piece ends on a one-sided pad from the other layer, a via is added
   clear of the pad; a track may change layer inside a plated hole or a via, whose copper already joins the layers; and the build fails if any pad is left without a track. Drawn tracks can name their `layer`.
@@ -281,7 +293,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 
 - The checks are tscircuit's design rules and JLCPCB's limits measured from the board itself: track widths, holes (vias
   too; a hole with no size fails), each via's and plated hole's ring where it is thinnest (a slot on its narrow side, a
-  hole set off its pad's centre on its near side, a slot in an L-shaped or notched pad all along its length; under
+  hole set off its pad's centre on its near side, a slot in an L-shaped or notched pad all along its length; with the
+  bare land round a mounting hole counted, by the side of the board that has less copper; under
   `annular_min` fails, under the recommended `annular` warns), the
   silkscreen's line widths and text heights, castellated holes, the board's size, and the matrix. A board says what
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
