@@ -377,7 +377,7 @@ test('a frame of printed beams inside another assembly has its order, its kit an
   }
 });
 
-test('a kit says its assembly sets values in a frame inside only where a layout gives them, not where one only places it', () => {
+test('a kit says its assembly sets values in a frame inside where a layout, set or from gives them, not where it only places it', () => {
   const { ws, cad, done } = workspace();
   try {
     project(ws);
@@ -388,6 +388,11 @@ test('a kit says its assembly sets values in a frame inside only where a layout 
     const row = (more) => ({ items: [{ id: 'leg', assembly: 'leg', repeat: { layout: 'row', step: 400, ...more } }] });
     assembly(ws, 'placed', row({}));
     assembly(ws, 'given', row({ rows: { 'block.w': [16] } }));
+    const two = (more) => ({
+      items: ['leg-0-0', 'leg-0-1'].map((id, i) => ({ id, assembly: 'leg', at: [400 * i, 0, 0], ...more })),
+    });
+    assembly(ws, 'by-set', two({ set: { 'block.w': 16 } }));
+    assembly(ws, 'by-from', two({ from: { 'block.w': '12 + 4' } }));
     const said = (name) => {
       const kit = cad.json('kit', `frame/${name}`, '--json');
       assert.deepEqual(
@@ -397,20 +402,21 @@ test('a kit says its assembly sets values in a frame inside only where a layout 
       return readme(ws, name).match(/`cad check frame\/leg` gives them.*$/m)[0];
     };
     assert.equal(said('placed'), '`cad check frame/leg` gives them.');
-    assert.equal(
-      said('given'),
-      '`cad check frame/leg` gives them, with the values that file has: `frame/given` sets others.',
-    );
+    for (const name of ['given', 'by-set', 'by-from'])
+      assert.equal(
+        said(name),
+        `\`cad check frame/leg\` gives them, with the values that file has: \`frame/${name}\` sets others.`,
+      );
     const wide = run(
       ws,
       'the block',
       `
         const { buildAssembly } = await import(${lib('assembly.mjs')});
         const wide = async (name) => (await buildAssembly('frame/' + name)).objects.find((o) => o.objName === 'block').built.values.w;
-        console.log(JSON.stringify([await wide('placed'), await wide('given')]));
+        console.log(JSON.stringify([await wide('placed'), await wide('given'), await wide('by-set'), await wide('by-from')]));
       `,
     );
-    assert.deepEqual(wide, [20, 16]);
+    assert.deepEqual(wide, [20, 16, 16, 16]);
   } finally {
     done();
   }

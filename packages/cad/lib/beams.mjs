@@ -360,7 +360,7 @@ export function marksOf(objects) {
  * order they are built in). Joins are between beams of one assembly, so each is built by itself and goes on whole.
  * @param {object} s a built assembly
  * @returns {{ id: string, ref: string, set: boolean, s: object, places: number[][] }[]} id: the way to it (cell.box); ref:
- *   its assembly; set: whether a layout gives values to it or to an assembly it is in; places: where each assembly on that way stands in
+ *   its assembly; set: whether values are given to it or to an assembly it is in; places: where each assembly on that way stands in
  *   the one it is in, the outermost first, as 12 numbers by rows
  */
 export function framesInside(s) {

@@ -25,6 +25,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `assembly.loose` | pass, warn | Parts placed in an assembly that nothing holds: no join, fit, fasten or joint. | Give each a join, a fit that fastens, a fasten or a joint. |
 | `assembly.missing` | refused | There is no assembly at the place given. | Check the name (<project>/<assembly>), or make it with cad new. |
 | `assembly.order` | pass, fail | The order of assembly: each item can be reached and put in place after those before it. | Open a way to the item named, or change the order. |
+| `assembly.set` | refused | A value an assembly gives an item (its set or from, a layout's, a pose's) goes nowhere: nothing inside the item has the name, the variable does not take the value, or the item's kind does not read the field. | Name an item inside and a variable of its object (foot.w), with a value in the variable's range; the refusal says the field, and the names there are. |
 | `beam.coupon` | info, fail | A printed beam's coupon: the figures it predicts, to measure on a test print. | Print the coupon and measure it; where it is not predicted, read the error. |
 | `beam.creep` | pass, warn, fail | A printed beam's sag after its plastic creeps under the frame's long-term load. | A deeper printed section, a shorter span, a stiffer plastic, or a bought beam. |
 | `beam.printable` | pass, info, fail | Which of a frame's beams are printed, and whether each prints. | Read the finding for the beam named; a bought profile is cut, not printed. |

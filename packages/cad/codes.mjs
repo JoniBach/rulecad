@@ -62,6 +62,12 @@ export const codes = {
     meaning: 'The order of assembly: each item can be reached and put in place after those before it.',
     fix: 'Open a way to the item named, or change the order.',
   },
+  'assembly.set': {
+    levels: ['refused'],
+    meaning:
+      "A value an assembly gives an item (its set or from, a layout's, a pose's) goes nowhere: nothing inside the item has the name, the variable does not take the value, or the item's kind does not read the field.",
+    fix: "Name an item inside and a variable of its object (foot.w), with a value in the variable's range; the refusal says the field, and the names there are.",
+  },
   'beam.coupon': {
     levels: ['info', 'fail'],
     meaning: "A printed beam's coupon: the figures it predicts, to measure on a test print.",

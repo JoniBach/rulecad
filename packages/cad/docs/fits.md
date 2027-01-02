@@ -9,6 +9,7 @@ joints, motors and frames have pages of their own, linked from [Assemblies](../R
 - [Fits](#fits)
 - [Placing items](#placing-items)
 - [Progress](#progress)
+- [Values for the parts of a component](#values-for-the-parts-of-a-component)
 - [Values from other parts](#values-from-other-parts)
 <!-- /contents -->
 
@@ -65,7 +66,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 - **Turning:** `"rotate": [0, 180, 0]` turns an item (degrees about x, y, z, in that order) about its own origin
   before `at` moves it: a pod on a side mount, or a lid modelled face down as it prints.
 - **Components:** an item can be a whole assembly (`"assembly": "keycap-on-switch"`). Its parts, fits and `requires`
-  come along, named per copy (`key-1-1.cap.cap`), and its overlaps are still checked inside each copy.
+  come along, named per copy (`key-1-1.cap.cap`), and its overlaps are still checked inside each copy. `set` and
+  `from` change the parts inside it ([below](#values-for-the-parts-of-a-component)).
 - **Repeats:** `"repeat": { "x": { "count": "plate.cols", "step": "plate.pitch" }, "y": { … } }` places a grid of
   copies, `key-0-0` to `key-2-2`, starting from `at`. Counts and steps are expressions, so the plate decides the grid.
 - **Layouts:** `"repeat": { "layout": "staggered-55-arrows", "step": "plate.pitch", "per": { "cap.units": "u",
@@ -111,6 +113,39 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   The first check of an assembly in a workspace says first that it builds every part and takes minutes, and that later
   checks are kept. A program passes `progress` to `buildAssembly`, `sweep` and `checkAssembly` and gets `{ stage, … }`
   events (`lib/progress.mjs` says each).
+
+## Values for the parts of a component
+
+An item that is an assembly takes `set` and `from`, as an object does. Each value is named by the item inside and its
+variable:
+
+```json
+{ "id": "left", "assembly": "leg", "set": { "foot.w": 16 }, "from": { "knee.pin.d": "axle.d + 0.2" } }
+```
+
+- `foot` is an item of `leg`. `knee.pin.d` goes on through `knee`, an item of `leg` that is an assembly itself, to the
+  `d` of its item `pin`. `"set": { "foot": { "w": 16 } }` says the same as `"foot.w": 16`: give a value one way only.
+- `set` takes figures, or the name a text or a choice holds. `from` takes expressions in the names of the assembly the
+  item is in, not of the one inside.
+- A pose sets the same names after the item's own (`"left.foot.w": 18`), and `--set left.foot.w=18` does on the command
+  line. Two items of one assembly given different values are two different parts, each on the cut list and the plates at
+  its own size. A pose changes how the part it names is drawn, not the size `cad plates` prints it at.
+- Only the variables of objects can be given. A beam, a bought part or a motor inside takes none: have it read an
+  object's variable there (`"length": "foot.w * 10"`), and give that.
+- A name nothing inside has, and a value the variable does not take, are refused (`assembly.set`), with the field to
+  change. So is a field an item's kind does not read, such as `set` on a beam.
+
+Where several give one variable, the later in this list wins, for an object and for a component alike:
+
+1. the object's own value, or its variant's
+2. the item's `set`
+3. the item's `from`
+4. the pose being built
+5. `--set` on the command line
+6. the item's own layout (`width`, `each`, `per`, `rows`)
+
+What an assembly gives a component's item, by any of these, wins over the first four inside the component. The layout of
+the item inside still wins over it.
 
 ## Values from other parts
 

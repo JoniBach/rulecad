@@ -539,8 +539,8 @@ another site unseen.
 - `tweak: { min, max }`: may be changed with `--set`, within the range. Both ends are plain numbers (an expression
   there is refused by name). Variables without one are fixed by their rule. On an assembly,
   `--set <item>.<variable>=<value>` builds that object item at the value (`cad check`, `preview`, `export`, `show`,
-  `link`, `animate`, `cad list`, `wires` and `beams`); a name that is not one of the assembly's object items and that
-  object's variables is refused by name, never passed over.
+  `link`, `animate`, `cad list`, `wires` and `beams`), and `<item>.<item>.<variable>` one inside an item that is itself
+  an assembly; a name that is not one of these is refused by name, never passed over.
 
   The commands that make a build from the file as written (`kit`, `plates`, `order`, `frame`, `machine`, `plot`,
   `measured`) refuse `--set`: write the value with `cad set`.
