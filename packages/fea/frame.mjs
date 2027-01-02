@@ -417,7 +417,7 @@ const multiply = (P, x, y = new Float64Array(P.n)) => {
 };
 // Cholesky, L Lᵀ, in the same rows. A pivot that all but vanishes is a freedom nothing holds: it is noted, held,
 // and the factorisation goes on, so every loose freedom is found in one pass; `faint` are the pivots small enough to be
-// one that rounding hides. The freedoms given as `held` are held whatever their pivots come to, and
+// one that rounding hides, each with its share of its row. The freedoms given as `held` are held whatever their pivots come to, and
 // those as `felt` are not unless theirs is under 0. With `strict` it stops,
 // and gives null, at any other that vanishes: the matrix, held there, is not positive definite.
 function factorise(P, { held = [], felt = [], strict = false } = {}) {
@@ -443,7 +443,7 @@ function factorise(P, { held = [], felt = [], strict = false } = {}) {
       if (strict && !kept) return null;
       loose.push(i);
       d = Math.max(a, 1) * 1e20;
-    } else if (d < 1e-7 * a) faint.push(i);
+    } else if (d < 1e-4 * a) faint.push({ i, share: d / a });
     v[ri + i] = Math.sqrt(d);
   }
   const solve = (b, x = new Float64Array(n)) => {
@@ -474,11 +474,8 @@ function factorise(P, { held = [], felt = [], strict = false } = {}) {
 const NOTHING = 1e-14;
 function heldWhereLoose(K) {
   let factor = factorise(K);
-  const resists = (i) => {
-    const { n, first, start, v } = K,
-      e = new Float64Array(n);
-    e[i] = 1;
-    const x = factor.solve(e);
+  const { n, first, start, v } = K;
+  const costs = (x) => {
     let energy = 0,
       terms = 0;
     for (let q = 0; q < n; q++)
@@ -489,10 +486,28 @@ function heldWhereLoose(K) {
       }
     return energy > NOTHING * terms;
   };
-  const felt = factor.loose.filter(resists);
-  if (felt.length) factor = factorise(K, { felt });
-  for (let at; (at = factor.faint.find((i) => !resists(i))) !== undefined;)
-    factor = factorise(K, { held: [...factor.loose, at], felt });
+  const resists = (i) => costs(factor.solve(Float64Array.from({ length: n }, (_, q) => +(q === i))));
+  // whether the softest way of all is resisted: any load moves a frame mostly that way, the more so put through twice
+  const sound = () => {
+    const x = factor.solve(Float64Array.from({ length: n }, (_, q) => Math.sin(q + 1))),
+      size = x.reduce((t, c) => Math.max(t, Math.abs(c)), 0);
+    return costs(factor.solve(x.map((c) => c / size)));
+  };
+  let felt = [];
+  const findMissed = () => {
+    while (factor.faint.length && !sound()) {
+      const missed = factor.faint.sort((a, b) => a.share - b.share).find(({ i }) => !resists(i));
+      if (!missed) break;
+      factor = factorise(K, { held: [...factor.loose, missed.i], felt });
+    }
+  };
+  findMissed();
+  // (each is told with the others held: one that passed for loose is let go, then whatever that leaves loose is found)
+  felt = factor.loose.filter(resists);
+  if (felt.length) {
+    factor = factorise(K, { held: factor.loose.filter((i) => !felt.includes(i)), felt });
+    findMissed();
+  }
   return factor;
 }
 
@@ -1164,18 +1179,19 @@ const condensedLoad = (el, fb) => {
  *   Each figure is worked out when it is first read
  * @property {(sums: Record<string, number>[], o?: { from?: number }) => null | { at: number, factors: number[],
  *   modes: BucklingMode[], tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[],
- *   tipping?: number[], resting?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its
+ *   least?: number, tipping?: number[], resting?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its
  *   place in the list; the first of those that come to the same), and its first factor, what buckling() gives for its
  *   loads; null where no sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of
  *   all that do, one for each way they squeeze it. resting: where a sum's loads alone hold the frame up one way, as it
- *   hangs from its pins, the places of all that do (one for each way they squeeze it): the true factor of each may be
- *   lower than its own solve gives (`rests`), so it may be under the soonest given here. solves: how many sums were
+ *   hangs from its pins, the places of all that do (one for each way they squeeze it). least: where some of those may
+ *   buckle at less than is found (`frame` says when), the least that any of the sums may. solves: how many sums were
  *   solved for their factor; tests: how many tests of many at once showed that the rest come to no less. from: the sum
  *   to try first (0), a good guess saving work
  * @property {(sums: Record<string, number>[], limit: number, o?: { most?: number }) => { found: { at: number,
- *   factor: number }[], tipping: number[], whole: boolean, solves: number, tests: number }} under every sum that buckles
+ *   factor: number }[], tipping: number[], unsure?: number[], whole: boolean, solves: number, tests: number }} under every sum that buckles
  *   the frame at a factor under `limit`, in the order of the list, one for each way they squeeze it: its place and its
- *   factor. tipping: those that tip it over, which are not among `found`. most: stop after so many solves (no bound),
+ *   factor. tipping: those that tip it over, which are not among `found`. unsure: those whose factor may be less than is
+ *   found (`frame` says when), and so may be under the limit though they are not among `found`. most: stop after so many solves (no bound),
  *   `whole` then false: some that were not looked at may be under it too
  */
 /**
@@ -1191,7 +1207,7 @@ const condensedLoad = (el, fb) => {
  *   StaticResult,
  *   buckling: (o?: { count?: number, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number> }) => {
  *   factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[],
- *   rests?: { node: string, freedom: string }[] },
+ *   rests?: { node: string, freedom: string }[], least?: number },
  *   modes: (o?: { count?: number, masses?: Record<string, number> }) => { frequencies: number[], modes: VibrationMode[]
  *   },
  *   combine: (parts: Record<string, FramePart>) => CombinedLoads,
@@ -1208,9 +1224,11 @@ const condensedLoad = (el, fb) => {
  *   free: each way that moves mass unresisted is a mode of 0 Hz (marked free), and the rest are the frame's own,
  *   whatever freedom was held. Buckling where the loads lean the frame that way (its squeezed members turning with it)
  *   gives a factor of 0, the frame tipping over before anything buckles, with the ways named as `tipped`; where the
- *   loads pull it back (a frame hanging from its pins), the factors are of the frame held there, so at most the true
- *   ones, and the ways are named as `rests`; where the loads leave it alone (a strut spinning on its axis), the factors
- *   are exact.
+ *   loads pull it back (a frame hanging from its pins), the factors are of the frame as it swings there, and the ways are
+ *   named as `rests`; where the loads leave it alone (a strut spinning on its axis), no factor depends on it. Only the
+ *   members' axial forces enter a factor. Where the loads pull the frame back by less than those tell (their shears push
+ *   it over), the first factor may be less than is found: `least` is then the least it may be, and 0 where that is not
+ *   found either.
  */
 export function frame(model, o = {}) {
   const f = read(model, options(o, FRAME_OPTIONS, 'frame()')),
@@ -2341,8 +2359,8 @@ export const statics = (model, o = {}) => {
  *   count: how many modes (1); any other key is refused (`fea.frame.input`)
  * @returns
  *   {{ factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[],
- *   rests?: { node: string, freedom: string }[] }}
- *   tipped and rests: with loose: 'hold', as `frame` says
+ *   rests?: { node: string, freedom: string }[], least?: number }}
+ *   tipped, rests and least: with loose: 'hold', as `frame` says
  */
 export const buckling = (model, o = {}) => {
   const [fo, bo] = oneCall(o, BUCKLING_OPTIONS, 'buckling');

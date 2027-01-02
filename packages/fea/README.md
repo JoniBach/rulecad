@@ -232,9 +232,11 @@ result carries its `axes`, so nothing has to be guessed.
   which has the same shapes as `K` against `M` with every eigenvalue raised by s. Buckling gives a factor of 0 when
   the loads lean the frame the way it is free (its squeezed members turning with it, `vᵀ B v > 0` for that way v,
   B the geometric stiffness's negative): the frame tips over under any share of its loads before anything buckles,
-  and `tipped` names the freedoms. When the loads pull it back (a frame hanging from its pins), the factors are of
-  the frame held there, so they can only be higher than the true ones, and `rests` names the freedoms. When the
-  loads leave that way alone (a strut spinning on its axis), the factors are exact.
+  and `tipped` names the freedoms. When the loads pull it back (a frame hanging from its pins), the factors are of the
+  frame as it swings there, and `rests` names the freedoms. When the loads leave that way alone (a strut spinning on
+  its axis), no factor depends on it. Where the loads pull the frame back by less than the axial forces alone tell,
+  as the shears in its members push it over, the first factor may be less than is found. `least` is then the least it
+  may be, and 0 where that is not found either: a frame is not shown to hold on a factor whose `least` is too low.
 - `statics({ loads, gravity, masses, samples })`: `displacements` and `reactions` by node, each `[x, y, z, rx, ry,
   rz]` in global axes; `deflection: { most, node }`; and `elements`, each with its `length`, `axes`, the `ends`
   forces its nodes put on it (local axes), `axial` (its mean axial force, tension positive), and `along`: at each
@@ -254,17 +256,19 @@ result carries its `axes`, so nothing has to be guessed.
   `statics` gives for the sum's loads. `soonest(sums)` gives the sum that buckles the frame soonest: `at`, its place in
   the list, its `factors` and `modes`, and how many `solves` and `tests` that took (`null` where no sum squeezes
   anything). Where sums tip the frame over, `tipping` gives their places. Where the loads of some sums alone hold the
-  frame up one way, as it hangs from its pins, `resting` gives the places of those: the true factor of each may be
-  lower than is found, and so may be the least. Buckling is no sum of the parts, so it
+  frame up one way, as it hangs from its pins, `resting` gives the places of those, and `least` the least that any sum's
+  factor may be, where that is less than is found. Buckling is no sum of the parts, so it
   solves the sums that could be worst, and rules the rest out many at a time (Buckling many load cases, below).
   `under(sums, limit, { most })` gives every sum that buckles the frame at a factor under `limit`: `found`, each `{
-  at, factor }`, one for each way they squeeze it, and apart from them those that tip it over (`tipping`). It stops
+  at, factor }`, one for each way they squeeze it, and apart from them those that tip it over (`tipping`) and those whose factor may be less than is found (`unsure`). It stops
   after `most` solves, and `whole` is false where it did.
 - `sizing(model, o)`: each group of members given the lightest section from a list that meets limits on
   deflection, stress, buckling and frequency (below).
 - `subdivide(model, pieces)` cuts every element into equal pieces. One element cannot bow between its own ends, so
   buckling and modes want members in pieces: a pinned column's Euler load is 22% out with one element, 0.8% with
   two and 0.05% with four. Statics is exact with one.
+  An element with `whole: true` is left in one piece: a short rigid link does not bow, and cut up it is so stiff that
+  a soft sway of the frame can be lost in the rounding.
   A load spread along an element goes with its pieces: the model's own, and one given to a solve of the cut frame by
   the name the element had before (each piece keeps the names it was cut from, as `cutFrom`).
   The pieces of `x` are `x/1`, `x/2` and on, and so are the nodes made in it. Where the frame has one of those names
@@ -300,6 +304,12 @@ With `loose: 'hold'` a test also reads each way the frame moves unresisted, unde
 leave alone may stay held: no factor depends on it. A way they hold up (a frame that hangs from its pins) is not held
 in the test, as the frame can buckle by swinging that way. Loads that lean the frame over rule nothing out: the list is
 split.
+
+**A frame that hangs.** Let V be the ways the frame moves unresisted (`K V = 0`) that the loads hold up, so that
+`G = Vᵀ B V` is negative definite, with `B = −Kg`. As the frame buckles into a shape z it also gives along V, by
+`c = −G⁻¹ Vᵀ B z`, which costs least. Put back in, that is the frame held still at those freedoms, with
+`B − B V G⁻¹ Vᵀ B` for B: a plain buckling problem of full rank. Its factors are those that the frame tends to on ever
+weaker springs there. The ways are judged together, as two that the loads each hold up can tip the frame over together.
 
 **Units.** mm, N, MPa, rad, N·mm; springs in N/mm and N·mm/rad; masses in kg, densities in g/cm³, gravity in N/kg;
 frequencies in Hz. In the modal solve stiffness is N/mm and mass kg. A newton is a kg·m/s² and lengths are mm, so
