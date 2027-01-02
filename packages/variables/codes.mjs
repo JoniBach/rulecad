@@ -100,7 +100,7 @@ export const codes = {
   'rules.unit': {
     levels: ['fail'],
     meaning: "A rule's unit is missing, unknown, or not the one the vocabulary gives that name.",
-    fix: 'Give the unit the finding names ("" for a plain number).',
+    fix: 'Give the unit the finding names: "" for a plain number, such as a count or a ratio, and "deg" for an angle.',
   },
   'rules.value': {
     levels: ['fail'],

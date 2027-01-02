@@ -8,7 +8,7 @@
 // and it is let through only when that script is a file of the workspace and names the file it writes (outside its
 // imports). A file that names no such script is checked as hand-written.
 import path from '#path';
-import { lint, generatedBy } from '@rulecad/variables';
+import { lint, unnamedAngles, generatedBy } from '@rulecad/variables';
 import { wsRoot } from './workspace.mjs';
 import { host, readOwnText } from './host.mjs';
 import { isWorkspacePath } from './names.mjs';
@@ -42,21 +42,24 @@ function headerFault(file, by) {
 }
 
 // A file's raw numbers (lint), and the lines of them that are a polyhedron's faces (a line naming faces or polyhedron):
-// corner numbers, not sizes, which the finding explains, as the rule holds them all the same (issue #526)
+// corner numbers, not sizes, which the finding explains, as the rule holds them all the same (issue #526). And the
+// angles it works out from small numbers alone (Math.atan(1)), which hide a number rather than name it (issue #1189)
 function numbersIn(file, text) {
   const numbers = lint(text),
     rows = text.split('\n'),
     faces = [...new Set(numbers.map((n) => n.line))].filter((l) => /\b(faces|polyhedron)\b/.test(rows[l - 1] ?? ''));
-  return { file, numbers, ...(faces.length ? { faces } : {}) };
+  const angles = unnamedAngles(text);
+  return { file, numbers, ...(faces.length ? { faces } : {}), ...(angles.length ? { angles } : {}) };
 }
 /**
  * The raw numbers in a design and in the files of the workspace it imports.
  * @param {{ js: string }} d the design
  * @param {{ imports?: string[] }} b its build: imports, the files of the workspace it imported (paths inside it, with
  *   forward slashes)
- * @returns {{ file: string, numbers: { line: number, text: string }[], faces?: number[], generated?: string, fault?: string,
+ * @returns {{ file: string, numbers: ReturnType<typeof lint>, faces?: number[], angles?: { line: number, text: string }[], generated?: string, fault?: string,
  *   unread?: string }[]} the design's own .js first, then each file it imports: the numbers in it that should be
- *   variables (faces: the lines of them that list a polyhedron's faces), and for a file
+ *   variables (faces: the lines of them that list a polyhedron's faces; angles: the angles worked out from small numbers alone,
+ *   where there are any), and for a file
  *   that says a script made it, that script (generated) when that holds, else why not (fault); for a file it imports
  *   that could not be read, why (unread)
  */
@@ -99,9 +102,24 @@ export function rawNumbers(d, b) {
   return out;
 }
 
+// What to write in place of the numbers a finding names, by the kinds of them lint() saw. Without it, a reader looks
+// for a way to hide the number instead (Math.atan(1) for 45 degrees, issue #1189)
+const AS_ANGLE =
+  'name an angle in degrees ("unit": "deg") and turn it with jscad.utils.degToRad(v.<name>); the steepest overhang the printer prints is v.printer.overhang, with "uses": ["printer"]';
+function inPlace(r, own) {
+  const numbers = r.numbers.filter((n) => !r.faces?.includes(n.line)), // (a polyhedron's faces have words of their own)
+    has = (kind) => numbers.find((n) => n.kind === kind);
+  if (!numbers.length) return '';
+  return [
+    `. Give each a name and a rule in the design's .json, and ${own ? 'write v.<name>' : 'pass v.<name> to this file'}`,
+    has('sum') ? `. ${has('sum').text} makes a new number, so it needs a name too` : '',
+    has('count') ? '. A count is a variable as well, with "unit": ""' : '',
+    has('turn') ? `. For a part of a turn, ${AS_ANGLE}` : '',
+  ].join('');
+}
 /**
- * cad check's findings from rawNumbers: a fail for each file with numbers, naming the file and each number's line, or
- * one pass.
+ * cad check's findings from rawNumbers: a fail for each file with numbers, naming the file, each number's line and what
+ * to write in its place, or one pass; and a warning for each file that works out an angle from small numbers alone.
  * @param {ReturnType<typeof rawNumbers>} files
  * @returns {import('../finding-type.mjs').Finding[]}
  */
@@ -128,8 +146,8 @@ export function rawFindings(files) {
       level: 'fail',
       text:
         r === own
-          ? `numbers in ${name} that should be variables: ${lines(r)}${faces(r)}`
-          : `numbers in ${r.file}, which ${name} imports, that should be variables: ${lines(r)}${r.fault ? ` (${r.fault})` : ''}${faces(r)}`,
+          ? `numbers in ${name} that should be variables: ${lines(r)}${inPlace(r, true)}${faces(r)}`
+          : `numbers in ${r.file}, which ${name} imports, that should be variables: ${lines(r)}${r.fault ? ` (${r.fault})` : ''}${inPlace(r, false)}${faces(r)}`,
       code: 'lint.numbers',
       refs: {
         file: r.file,
@@ -138,7 +156,15 @@ export function rawFindings(files) {
         ...(r === own ? {} : { importedBy: own.file }),
       },
     }));
-  if (fails.length || unread.length) return [...fails, ...unread];
+  const warns = files
+    .filter((r) => r.angles)
+    .map((r) => ({
+      level: 'warn',
+      text: `${r === own ? name : `${r.file}, which ${name} imports,`} works out an angle from small numbers, so nothing says what it is or why: ${r.angles.map((a) => `line ${a.line}: ${a.text}`).join(', ')}. Instead, ${AS_ANGLE}`,
+      code: 'lint.numbers',
+      refs: { file: r.file, angles: r.angles, ...(r === own ? {} : { importedBy: own.file }) },
+    }));
+  if (fails.length || unread.length || warns.length) return [...fails, ...unread, ...warns];
   const made = imported.filter((r) => r.generated),
     howMany = (n) => (n === 1 ? 'the file' : `the ${n} files`),
     also = imported.length

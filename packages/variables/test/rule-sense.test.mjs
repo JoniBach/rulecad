@@ -108,3 +108,61 @@ test('every set in the kit passes the sense checks it is now held to', () => {
     if (set.rules) assert.deepEqual(codes(set), [], f);
   }
 });
+
+// Issue #1191: a user wrote count, ratio and rad, was shown a list of about forty units, and never learnt of the empty
+// one. So the finding says what to write for the unit that was written
+test('a unit the vocabulary lacks is refused with what to write in its place, not with every unit there is', () => {
+  const said = (unit, value = 5) => {
+    const rules = { a: { value, unit, rule: 'A figure of it', kind: 'spec', source: 'Me', checked: '2026-12-01' } };
+    const found = checkRuleSet({ name: 'deck', rules }, vocabulary);
+    assert.deepEqual(
+      found.map((f) => [f.level, f.code, f.rule]),
+      [['fail', 'rules.unit', 'a']],
+      unit,
+    );
+    return found[0].text;
+  };
+  for (const plain of ['count', 'ratio', 'pcs', 'Factor']) assert.match(said(plain), /: give "unit": "", as a count/);
+  assert.match(said('rad', 0.7854), /: give the angle in "deg" \(0\.7854 rad is 45 deg\)$/);
+  assert.match(said('radians', 'lean * 2'), /: give its value in "deg"$/, 'no sum made of an expression');
+  // the same unit, spelt as people spell it
+  for (const [unit, as] of [
+    ['mm2', 'mm²'],
+    ['MM', 'mm'],
+    ['Nm', 'N m'],
+    ['N/mm²', 'MPa'],
+    ['degrees', 'deg'],
+    ['g/cm^3', 'g/cm³'],
+  ])
+    assert.ok(said(unit).endsWith(`: it is written "${as}"`), said(unit));
+  // the same sort of unit, of another size
+  for (const [unit, as] of [
+    ['cm', 'mm'],
+    ['inch', 'mm'],
+    ['GPa', 'MPa'],
+    ['ms', 's'],
+    ['kg/m³', 'g/cm³'],
+  ])
+    assert.ok(said(unit).endsWith(`: give its value in "${as}"`), said(unit));
+  // a slip of a letter or two, and a unit nothing is near: never the whole list, and always the count and the angle
+  assert.match(said('tooth'), /: the nearest is "teeth" \(a count or a ratio has the unit "", an angle has "deg"\)$/);
+  const far = said('lumens');
+  assert.match(far, /: the usual ones are "mm", "deg", .* \(a count or a ratio has the unit "", an angle has "deg"\)$/);
+  assert.ok(far.length < 200, `${far.length} characters`);
+  // and what it says to write is taken
+  for (const unit of ['', 'deg', 'mm', 'teeth'])
+    assert.deepEqual(
+      checkRuleSet(
+        { rules: { a: { value: 5, unit, rule: 'A figure of it', kind: 'spec', source: 'Me', checked: '2026-12-01' } } },
+        vocabulary,
+      ),
+      [],
+      unit,
+    );
+  // a vocabulary with no empty unit is not said to have one
+  const few = { ...vocabulary, units: ['mm'] };
+  const rules = {
+    a: { value: 5, unit: 'count', rule: 'A figure of it', kind: 'spec', source: 'Me', checked: '2026-12-01' },
+  };
+  assert.doesNotMatch(checkRuleSet({ rules }, few)[0].text, /""|deg/);
+});

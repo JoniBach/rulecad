@@ -110,9 +110,9 @@ npx cad check home/soap-tray
 npx cad measured home/lidded-box --table
 ```
 
-A design that still rests on an estimate says so by name (`uses estimates, not measurements: printer.fit`), and
-`--table` lists every figure an assembly assumes with the coupon that measures it. When the figures you rely on are
-measured, the warnings go.
+A design that still rests on an estimate says so by name (`uses estimates, not measurements: printer.fit`), the riskiest
+first. The check's last lines say which to test first and on what small print. `--table` lists every figure an assembly
+assumes with the coupon that measures it. When the figures you rely on are measured, the warnings go.
 
 `npx cad measured --export` prints what you measured as a change to the kit's rule sets. Send it to the kit with the
 printer and plastic, and the next owner of your printer starts from your figures.

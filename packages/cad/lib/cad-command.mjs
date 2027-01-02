@@ -50,6 +50,7 @@ import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
 import { agents as agentsNotes, topicsOf, topicHints } from './agents.mjs';
 import { progressLine } from './progress.mjs';
+import { testFirst, passesRest } from './estimates.mjs';
 import {
   setVariables,
   addToAssembly,
@@ -242,10 +243,11 @@ const tallyOf = (findings) => {
   return n;
 };
 // The tally in words: '178 pass, 98 notes, 1 warning, 3 fail', each level only where there are some, so a check
-// with nothing failing has no "fail" in it at all (a script that looks for the word still finds only failures)
-const tallyText = (n) =>
+// with nothing failing has no "fail" in it at all (a script that looks for the word still finds only failures). Beside
+// the passes, what they rest on that is a guess: '11 pass (the design rests on 1 estimate)' (estimates.mjs)
+const tallyText = (n, rest = '') =>
   [
-    n.pass && `${n.pass} pass`,
+    n.pass && `${n.pass} pass${rest ? ` (${rest})` : ''}`,
     n.info && `${n.info} note${n.info === 1 ? '' : 's'}`,
     n.warn && `${n.warn} warning${n.warn === 1 ? '' : 's'}`,
     n.fail && `${n.fail} fail`,
@@ -284,7 +286,10 @@ function report(findings, about = {}, { after = [] } = {}) {
       console.log(`  The ${bad.length === 1 ? 'one' : bad.length} to look at again, together:`);
       for (const r of bad) line(r);
     }
-    if (checked) console.log(`  ${tallyText(tally)}`);
+    // (and which guess to test first, so that the last lines of a check say what its passes do not)
+    const first = checked && testFirst(findings);
+    if (first) console.log(`  ${first}`);
+    if (checked) console.log(`  ${tallyText(tally, passesRest(findings))}`);
   }
   return findings.some((r) => r.level === 'fail');
 }

@@ -140,7 +140,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `kit.order` | refused | The order of assembly is stuck, so there is no build to write. | Open a way to the item named, or change the order. |
 | `kit.pictures` | refused | cad kit --pictures was given no preview to draw with. | Run it where the preview is installed. |
 | `link.deflection` | info | How far a machine's tool drops under its load, link by link, by finite elements from the parts as drawn. | Nothing to do: stiffen the link that gives the most. |
-| `lint.numbers` | pass, fail | Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. | Put each number in the design's variables, with its rule, or in a rule set. |
+| `lint.numbers` | pass, warn, fail | Every size, angle and count is a variable: a number in a design, or in a file it imports, fails, as does a sum of 0, 1 and 2 alone. Those three pass, as do an index (list[3]), the 180 between degrees and radians, and a file a script wrote. An angle worked out from them alone, Math.atan(1), is a warning. | Put each number in the design's variables, with its rule, or in a rule set: an angle in "deg", a count with the unit "". |
 | `loop` | pass, fail | A closed loop of joints: whether it closes in each pose, within a gap and an angle. | Change the lengths or the joints so the loop closes. |
 | `mass.parts` | info | The mass printed, and the heaviest parts. | Nothing to do: figures to read. |
 | `measure.source` | refused | --rules was given without --source. | Say where the model comes from, with --source. |
@@ -199,7 +199,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `rules.alias` | info | A rule of your set is also read under the vocabulary's name for it. | Nothing to do; rename the rule to the vocabulary's name if you like. |
 | `rules.changed` | info | The kit's rule set has a newer figure than your copy. | Copy the figures you want, or cad rules update <set>. |
 | `rules.draft` | warn, fail | A drafted rule set still has the draft's figures or placeholder names. | Fill each from the maker's sheet, and rename each for what it is. |
-| `rules.estimate` | warn | The design rests on estimates, not measurements. | Measure each and settle it with cad measured. |
+| `rules.estimate` | warn | The design rests on estimates, not measurements. The riskiest come first: a snap, another fit, a strength, then the rest. | Test the first one named on a small print, and settle each with cad measured. |
 | `rules.name` | refused | "printer" names whichever printer a project prints on, so a rule set cannot be named printer. | Give the set a name of its own, as mk3s. |
 | `rules.new` | info | The kit's rule set now has rules your copy lacks. | Copy the ones you want, or cad rules update <set> adds them and keeps yours. |
 | `rules.same` | info | Your copy of a rule set is the kit's as it is: nothing in it is yours. | You can delete it; the next design to use it copies the kit's in. |
@@ -1073,7 +1073,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `rules.sense` | fail | A rule's value lies outside the range the vocabulary holds sensible for it: likely a slip. | Check the figure and its unit against the source. |
 | `rules.shape` | refused, fail | A rule set has no "rules". | Give the set its rules, as { "rules": { name: { value, unit, rule, source, kind } } }. |
 | `rules.source` | fail | A rule (or a variant) has no source: where its value comes from. | Give the source: a link, a document, or the measurement. |
-| `rules.unit` | fail | A rule's unit is missing, unknown, or not the one the vocabulary gives that name. | Give the unit the finding names ("" for a plain number). |
+| `rules.unit` | fail | A rule's unit is missing, unknown, or not the one the vocabulary gives that name. | Give the unit the finding names: "" for a plain number, such as a count or a ratio, and "deg" for an angle. |
 | `rules.value` | fail | A rule has no value, or a list with an entry that is not a number. | Give the value. |
 | `rules.variant` | fail | A variant changes a rule the set does not have. | Name a rule of the set in the variant, or add the rule. |
 | `set.fixed` | refused | A variable was set that its rule fixes: only variables with a tweak range can be set. | Give the variable a tweak range, or change the rule it reads. |

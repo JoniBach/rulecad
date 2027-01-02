@@ -172,10 +172,11 @@ workspace with AGENTS.md lacks, `cad check` names the command (`agents.topic`, a
 
 `cad check` prints a line for each finding, each with its mark: `✓` a pass, `·` a note, `!` a warning and `✗` a
 failure. It ends with the tally, such as `178 pass, 98 notes, 1 warning, 3 fail` (a level with none is left out), and a check longer than twenty lines
-(an assembly's runs to hundreds) says its warnings and failures again just before the tally, together, so none is lost
+(an assembly's runs to hundreds) says its warnings and failures again near its end, together, so none is lost
 among the passes. `cad check <design> --fails` prints only the warnings, the failures and the tally; with `--json` it
 gives only those findings, and the `tally` still counts them all.
 
+- Where a design rests on guesses, the tally counts them beside the passes, and the line above it says which to test first.
 - An overlap between two parts says where it is: the middle of the space they share and that space's size
   (`centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`). With `--json`, each pair in the finding's `refs.overlaps` has
   its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's own `at` and `box` are the largest overlap's.
@@ -641,7 +642,8 @@ another site unseen.
   print, which beats the rest), plus `source` and `checked`; the rules README says what each means.
 
   `cad check` warns (`rules.estimate`) when an object or an assembly rests on an estimate: a rule it reads, or a seat
-  drawn to an estimated fit (a press-fit `shaftBore`), naming each one to measure.
+  drawn to an estimated fit (a press-fit `shaftBore`). It names the riskiest three: a snap first,
+  then another fit, a strength or a load, and the rest (`--json`: `refs.rules` has them all, `refs.first` the riskiest).
 
 ## Versions
 
@@ -1221,7 +1223,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
 - **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
 - **`vars.literal`** (info): How many of the design's variables are bare numbers, out of all of them. Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.
-- **`lint.numbers`** (pass, fail): Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. Put each number in the design's variables, with its rule, or in a rule set.
+- **`lint.numbers`** (pass, warn, fail): Every size, angle and count is a variable: a number in a design, or in a file it imports, fails, as does a sum of 0, 1 and 2 alone. Those three pass, as do an index (list[3]), the 180 between degrees and radians, and a file a script wrote. An angle worked out from them alone, Math.atan(1), is a warning. Put each number in the design's variables, with its rule, or in a rule set: an angle in "deg", a count with the unit "".
 - **`object.no-name`** (warn): The object has no "name". Give it the file's name, so links and releases say what it is.
 - **`print.reference`** (pass): An object marked as a reference is not printed, so it gets no print checks. Nothing to do.
 - **`print.base`** (pass, fail): How much of the part lies flat on the bed. It fails when nothing does: the part would stand on an edge or a point. Turn the part so that a flat face is on the bed (z = 0), or give it a flat foot to stand on.
@@ -1254,6 +1256,8 @@ Two of them in more detail:
 
 - **Every measurement is a variable** (`lint.numbers`): numbers other than 0, 1 and 2 in a design fail, and so does a
   sum made of them alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does).
+  Name an angle in `deg` (`jscad.utils.degToRad(v.lean)`, not `Math.PI / 4`; `Math.atan(1)` warns) and a count with the
+  unit `""`. What only picks or converts passes: an index (`list[3]`), the 180 of `(v.lean * Math.PI) / 180`.
 
   The files of the workspace a design imports are read too (a helper beside it, and whatever that imports), each
   number named by its file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't
@@ -1276,6 +1280,7 @@ What the check says before it builds anything:
   comes to another unit than its variable says (mm × mm with unit mm). Counts (keys, u, rows) are plain numbers.
   Every length is in millimetres: a variable in another length unit (`in`, `inch`, `cm`, `m`) fails the check, which
   says the value in mm to write instead, and a unit one letter off a known one (`mmm`) warns.
+  An object may give any other unit (`cards`, `rad`); a rule set may not (`rules.unit`: `""` for a count, `deg`).
 - **Files are read against their schemas first:** an assembly or problem that does not match its schema
   (`packages/cad/schemas/`: a number out of its range, a list given as one entry, a value of the wrong kind, a key it
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two

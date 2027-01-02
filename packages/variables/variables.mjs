@@ -932,6 +932,75 @@ function rangeFindings(name, r, range, units, f) {
       { value: r.value, low: range.low, high: range.high },
     );
 }
+// What people write where a rule set's unit is one of the list's: words for a plain number, and units of the same sort
+// as one it has, each under the one to give instead. Read with no regard to case, spaces, dots or raised figures
+const PLAIN_WORDS =
+  'count counts number numbers quantity qty pcs pieces pc items each ea ratio fraction share factor multiplier coefficient scale none unitless dimensionless plain x -'.split(
+    ' ',
+  );
+const SAME_SORT = {
+  mm: 'cm m um µm μm nm km in inch inches ft mil thou millimetre millimetres millimeter millimeters',
+  'mm²': 'cm2 m2 in2',
+  'mm³': 'cm3 m3 ml l litre litres',
+  deg: 'rad rads radian radians mrad grad gradians turn turns rev revs',
+  MPa: 'pa kpa gpa psi ksi bar',
+  g: 'mg oz gram grams',
+  kg: 'lb lbs t tonne tonnes',
+  N: 'kn mn lbf kgf newton newtons',
+  'N m': 'ncm nmm kgcm ozin',
+  s: 'ms us min mins minute minutes h hour hours sec secs second seconds',
+  A: 'ma amp amps',
+  V: 'mv kv volt volts',
+  W: 'mw kw watt watts',
+  degC: 'k f degf °f c celsius kelvin',
+  '%': 'percent pct',
+  Hz: 'khz mhz',
+  ohm: 'ω ohms kohm',
+  'g/cm³': 'kg/m3',
+};
+const plainly = (u) =>
+  u
+    .toLowerCase()
+    .replace(/[\s·.*^]/g, '')
+    .replace(/[²³⁴]/g, (c) => String(SUP[c]));
+// What to write for a unit the list lacks, and always how a count, a ratio and an angle are given (issue #1191: a user
+// who wrote count, ratio and rad was shown forty units, and not the empty one that two of the three wanted). In turn:
+// a word for a plain number (ratio), the same unit written another way (mm2, Nm, N/mm²), a unit of the same sort (cm:
+// its value is then worked out in mm), and the units a letter or two away (tooth: teeth)
+function unitAdvice(r, units) {
+  const unit = typeof r.unit === 'string' ? r.unit : '',
+    got = `unit ${JSON.stringify(r.unit)} is not one a rule set takes`,
+    quoted = (list) => list.map((u) => JSON.stringify(u)).join(', '),
+    as = plainly(unit),
+    power = parseUnit(unit),
+    known = units.filter(Boolean);
+  if (units.includes('') && PLAIN_WORDS.includes(as))
+    return `${got}: give "unit": "", as a count or a ratio is a plain number, and say in its "rule" what it is of`;
+  const same = known.find((u) => plainly(u) === as || (power && parseUnit(u) && sameUnit(parseUnit(u), power)));
+  if (same) return `${got}: it is written ${quoted([same])}`;
+  const sort = known.find((u) => SAME_SORT[u]?.split(' ').includes(as));
+  if (sort === 'deg' && as.startsWith('rad') && finite(r.value))
+    return `${got}: give the angle in "deg" (${r.value} rad is ${fmt((r.value * 180) / Math.PI)} deg)`;
+  if (sort) return `${got}: give its value in ${quoted([sort])}`;
+  const far = (u) =>
+      distance(as, plainly(u)) /
+      (Math.abs(as.length - plainly(u).length) > 2 ? 1 : Math.max(as.length, plainly(u).length)),
+    near = known
+      .filter((u) => far(u) <= 0.4)
+      .sort((a, b) => far(a) - far(b))
+      .slice(0, 3),
+    usual = ['mm', 'deg', 'g', 'kg', 'N', 'N m', 'MPa', 's', 'V', 'A'].filter((u) => known.includes(u)),
+    ways = [
+      units.includes('') ? 'a count or a ratio has the unit ""' : '',
+      known.includes('deg') ? 'an angle has "deg"' : '',
+    ].filter(Boolean);
+  return (
+    got +
+    (near.length ? `: the nearest ${near.length > 1 ? 'are' : 'is'} ${quoted(near)}` : '') +
+    (!near.length && usual.length ? `: the usual ones are ${quoted(usual)}` : '') +
+    (ways.length ? ` (${ways.join(', ')})` : '')
+  );
+}
 /**
  * What is wrong with a rule set, read against the vocabulary it is written in (units, fields, parts and the ranges
  * values must fall in).
@@ -1028,12 +1097,7 @@ export function checkRuleSet(set, vocabulary) {
     }
     const date = badDate(r.checked);
     if (date) f('rules.checked', `${name}: checked is ${date}`, name);
-    if (r.unit != null && !units.includes(r.unit))
-      f(
-        'rules.unit',
-        `${name}: unit ${JSON.stringify(r.unit)} is not one of ${units.filter(Boolean).join(', ')}`,
-        name,
-      );
+    if (r.unit != null && !units.includes(r.unit)) f('rules.unit', `${name}: ${unitAdvice(r, units)}`, name);
     rangeFindings(name, r, vocabulary.ranges?.[name], units, f);
     if (set.part) {
       if ((typeof r.value === 'number' || list) && r.unit == null)
@@ -1121,10 +1185,16 @@ export function checkRuleSet(set, vocabulary) {
 export const fmt = (n) =>
   typeof n === 'number' ? String(Number(n.toFixed(2))) : Array.isArray(n) ? n.map(fmt).join(', ') : String(n); // choices are names; a list rule, each entry
 
-// lint(source) -> [{ line, text }]: number literals in a design's code that should be variables. Every measurement
-// belongs in a variable that says where it comes from; only 0, 1 and 2 (and numbers in comments, strings and regex
-// patterns) pass, and not even they when a sum is made of them alone: `(2 + 2) * 2` is an 8 by another name. A
-// percentage in a message, `${(strain * 100).toFixed(1)}%`, passes: its 100 converts a share, it measures nothing.
+// lint(source) -> [{ line, text, kind? }]: number literals in a design's code that should be variables. The rule:
+//   - a number that measures (a size, an angle, a share) or counts (four legs) decides the part, so it is a variable that
+//     says where it comes from. The code can't tell a 4 that counts from a 4 in mm, so both are listed
+//   - 0, 1 and 2 pass, as halves, doubles and the next one along need them, but not in a sum made of them alone:
+//     `(2 + 2) * 2` is an 8 by another name. Nor does `Math.PI / 4` pass: it is an angle of 45 degrees
+//   - a number that only picks passes: a whole number alone in the brackets after a list, `list[3]`. The size it picks
+//     is in the list, whose own numbers are still listed
+//   - a number that only converts passes: the 180 of `Math.PI / 180` and `180 / Math.PI`, between degrees and radians,
+//     and the 100 of a percentage in a message, `${(strain * 100).toFixed(1)}%`
+//   - numbers in comments, strings and regex patterns are not read
 // The code is read as tokens (a small tokeniser, so a // inside a string doesn't hide the rest of the line, code inside
 // a template's ${…} is read as code, a regex's pattern is read as a pattern, and every way of writing a number is seen:
 // 1e3, 0x1F, 1_000, .5), then each operator whose two sides are both small numbers is flagged.
@@ -1416,23 +1486,118 @@ function percents(source, t) {
   return out;
 }
 
+// Where the bracket closed at k opens, or -1
+function opensAt(t, k) {
+  for (let i = k, open = 0; i >= 0; i--) {
+    if (t[i].text === ')' || t[i].text === ']' || t[i].text === '}') open++;
+    else if ((t[i].text === '(' || t[i].text === '[' || t[i].text === '{' || t[i].text === '${') && !--open) return i;
+  }
+  return -1;
+}
+// Whether a [ after the token at k is an index into it, `list[`, `row(i)[`, `rows[1][` or `list?.[`, and not a list of
+// its own, as after `return`, `export default`, `if (…)` or a block's }
+function isList(t, k) {
+  const x = t[k];
+  if (!x) return false;
+  if (x.type === 'name') return !KEYWORDS.has(x.text) && x.text !== 'default';
+  if (x.text === ')') return !['if', 'for', 'while', 'with'].includes(t[opensAt(t, k) - 1]?.text);
+  return x.type === 'str' || x.text === ']' || x.text === '?.';
+}
+// Whether the number at k only picks from a list: a whole number, alone in the brackets after it (`list[3]`)
+const isIndex = (t, k) =>
+  /^\d+$/.test(t[k].text) && t[k - 1]?.text === '[' && t[k + 1]?.text === ']' && isList(t, k - 2);
+// Whether Math.PI starts at k
+const isPi = (t, k) => t[k]?.text === 'Math' && t[k + 1]?.text === '.' && t[k + 2]?.text === 'PI';
+// Whether the bracket closed at k holds one product, and no call's arguments: `(angle * Math.PI)`, not `f(a, b)` nor
+// `(a + b)`. Gives where it opens, else -1
+function productTo(t, k) {
+  const from = opensAt(t, k);
+  if (t[k]?.text !== ')' || from < 0 || endsValue(t[from - 1])) return -1;
+  for (let i = k - 1; i > from; i--) {
+    if (t[i].text === ')' || t[i].text === ']') i = opensAt(t, i);
+    else if (t[i].type === 'op' && !['*', '.', '?.'].includes(t[i].text)) return -1;
+  }
+  return from;
+}
+// Whether the number at k is the 180 that turns degrees into radians, `Math.PI / 180` or `(angle * Math.PI) / 180`, or
+// radians into degrees, `180 / Math.PI` or `(angle * 180) / Math.PI`
+function isDegrees(t, k) {
+  if (t[k].text !== '180') return false;
+  const before = t[k - 1]?.text,
+    after = t[k + 1]?.text;
+  if (before === '/' && after !== '**') {
+    if (isPi(t, k - 4)) return !['/', '%', '**'].includes(t[k - 5]?.text);
+    const from = productTo(t, k - 2);
+    for (let i = from + 1; from >= 0 && i < k - 2; i++) if (isPi(t, i)) return true;
+  }
+  if (['/', '%', '**'].includes(before)) return false;
+  if (after === ')' && productTo(t, k + 1) >= 0) return t[k + 2]?.text === '/' && isPi(t, k + 3);
+  return after === '/' && isPi(t, k + 2);
+}
+// What kind of number a listed one is, where the code shows it, so a finding can say what to write in its place: 'turn'
+// divides Math.PI (`Math.PI / 4`), 'count' ends a loop (`for (let i = 0; i < 4; i++)`). Else undefined
+function kindAt(t, k) {
+  if (['<', '<='].includes(t[k - 1]?.text) && t[k - 3]?.text === ';' && t[k + 1]?.text === ';') return 'count';
+  if (t[k - 1]?.text !== '/') return undefined;
+  for (let i = k - 2; i >= 0; i--) {
+    if (t[i].text === 'PI' && isPi(t, i - 2)) return 'turn';
+    if (t[i].type !== 'num' && !['(', ')', '*', '/'].includes(t[i].text)) return undefined;
+  }
+  return undefined;
+}
+
 /**
- * Number literals in a design's code other than 0, 1 and 2 (outside comments, strings and regex patterns), and sums
- * made of 0, 1 and 2 alone (`2 + 2`), each with its line, in the order they come. A 100 that turns a share into a
- * percentage in a message passes: multiplied, inside a template's ${…} with a % straight after it
- * (`${(strain * 100).toFixed(1)}%`).
+ * Number literals in a design's code that should be variables: each but 0, 1 and 2, and each sum made of 0, 1 and 2
+ * alone (`2 + 2`), with its line, in the order they come. Numbers in comments, strings and regex patterns are not read.
+ * Two sorts pass, as they decide no size. One picks: a whole number alone in the brackets after a list (`list[3]`). One
+ * converts: the 180 of `Math.PI / 180` or `180 / Math.PI`, and the 100 of a percentage in a message, multiplied inside a
+ * template's ${…} with a % straight after it (`${(strain * 100).toFixed(1)}%`).
  * @param {string} source
- * @returns {{ line: number, text: string }[]}
+ * @returns {{ line: number, text: string, kind?: 'sum' | 'turn' | 'count' }[]} kind: what the number is, where the code
+ *   shows it: a sum of 0, 1 and 2 alone; a part of a turn (the 4 of `Math.PI / 4`); how often a loop runs
  */
 export function lint(source) {
   wants(source != null, 'lint', 'source', "give the design's code, as text", source);
   const t = codeTokens(source),
     percent = percents(source, t),
-    numbers = t
-      .filter((x) => x.type === 'num' && !small(x) && !percent.has(x.start))
-      .map((x) => ({ line: x.line, text: x.text, at: x.start })),
-    sums = smallSums(source, t);
-  return [...numbers, ...sums].sort((a, b) => a.line - b.line || a.at - b.at).map(({ line, text }) => ({ line, text }));
+    numbers = t.flatMap((x, k) =>
+      x.type !== 'num' || small(x) || percent.has(x.start) || isIndex(t, k) || isDegrees(t, k)
+        ? []
+        : [{ line: x.line, text: x.text, at: x.start, kind: kindAt(t, k) }],
+    ),
+    sums = smallSums(source, t).map((x) => ({ ...x, kind: /** @type {const} */ ('sum') }));
+  return [...numbers, ...sums]
+    .sort((a, b) => a.line - b.line || a.at - b.at)
+    .map(({ line, text, kind }) => ({ line, text, ...(kind ? { kind } : {}) }));
+}
+
+/**
+ * The angles a design's code works out from written numbers alone, by Math.atan, atan2, asin or acos: `Math.atan(1)` is
+ * 45 degrees, and nothing there says so. lint() lets them through, as their numbers are 0, 1 and 2, so cad check warns
+ * of them. A quarter turn, a half or none (`Math.acos(0)`) is not listed, as `Math.PI / 2` is not.
+ * @param {string} source
+ * @returns {{ line: number, text: string }[]}
+ */
+export function unnamedAngles(source) {
+  wants(source != null, 'unnamedAngles', 'source', "give the design's code, as text", source);
+  const t = codeTokens(source),
+    out = [];
+  t.forEach((x, k) => {
+    if (x.text !== 'Math' || t[k + 1]?.text !== '.' || !['atan', 'atan2', 'asin', 'acos'].includes(t[k + 2]?.text))
+      return;
+    if (t[k + 3]?.text !== '(') return;
+    let end = k + 4;
+    while (t[end]?.type === 'num' || ['-', '+', '*', '/', ','].includes(t[end]?.text)) end++;
+    if (end === k + 4 || t[end]?.text !== ')') return; // (a name among them: what it comes from can be seen)
+    const given = source
+        .slice(t[k + 3].end, t[end].start)
+        .split(',')
+        .map(Number), // (a sum in them: NaN, so listed)
+      quarters = Math[t[k + 2].text](...given) / (Math.PI / 2);
+    if (Math.abs(quarters - Math.round(quarters)) < 1e-9) return;
+    out.push({ line: x.line, text: source.slice(x.start, t[end].end).replace(/\s+/g, ' ') });
+  });
+  return out;
 }
 
 /**

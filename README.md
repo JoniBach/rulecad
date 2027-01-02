@@ -54,7 +54,7 @@ from. It is:
   are 3MF in Bambu Studio's own project layout (or STL), and a new project prints on a Bambu Lab X1C. Rule sets for
   a P1S, a Prusa MK4 and an Ender-3 V3 come with it, most of their figures the X1C's until you measure them.
 - **Traced.** Every measurement is a variable with its rule, and every rule a sourced figure; `cad check` fails a
-  bare number typed into a design (other than 0, 1 and 2).
+  bare number typed into a design (other than 0, 1, 2 and an index).
 - **Checks as data.** Every check gives findings in one shape (a level, plain words and a code), so a program, an
   editor or an AI agent can act on them.
 - **Shared without uploading.** A model link holds the model in the address itself; nothing goes to a server unless
