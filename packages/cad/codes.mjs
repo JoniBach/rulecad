@@ -842,7 +842,7 @@ export const codes = {
   'plate.near': {
     levels: ['warn'],
     meaning:
-      "Two parts of a plate are nearer each other than the printer prints apart, so they print as one: its print_gap at any height, and on the first layer twice its foot as well.",
+      'Two parts of a plate are nearer each other than the printer prints apart, so they print as one: its print_gap at any height, and on the first layer twice its foot as well.',
     fix: 'Move the parts apart on the plate, or say in the plate that they meet (a fit, a joint or printInPlace).',
   },
   'plate.reference': {

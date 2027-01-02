@@ -189,7 +189,7 @@ function refuseUnreadable(printer) {
  * @property {{ resting: object[], onBed: object[], heldArea: number, restOf: Map<Face, Face[]>, touchOf: Map<Face, Face[]>, levels: Map<string, Face[]> }} undersides
  *   the flat undersides against the supports' tops: those resting on one (whole or in part), those near the bed, and
  *   the rest by height
- * @property {{ kind: 'support' | 'pieces' | 'parts' | 'touching', part?: object, above?: object, below?: object, whole: boolean, area: number, gap: number, box: object }[]} joined
+ * @property {{ kind: 'support' | 'pieces' | 'parts' | 'touching', part?: object, above?: object, below?: object, whole: boolean, area: number, gap: number, box: object, sloped?: boolean }[]} joined
  *   where an underside lies nearer than half a support gap over a top, so that the two print joined: how much of it,
  *   how far apart they are drawn, and whether the top is a support's, another piece of the same part (touching, where
  *   the two are drawn up against each other) or another part's
@@ -448,7 +448,8 @@ function joinedOf(ctx) {
       );
     return pieceOf.get(print).get(key(p));
   };
-  return close.flatMap(({ d, top, area, gap, touches, angle = 0 }) => {
+  /** @type {(x: any) => PrintContext['joined']} */
+  const toEach = ({ d, top, area, gap, touches, angle = 0 }) => {
     // (its share of what is covered: supports that lie over each other hold it once, not once each)
     const share = area * (d.joined / d.close.reduce((s, c) => s + c.area, 0)),
       found = { whole: d.whole && area > hairOf(d.area), area: share, gap, box: sharedBox(d.p, top), sloped: d.sloped },
@@ -469,7 +470,8 @@ function joinedOf(ctx) {
     // (a slit no wider than a hairline in one solid is a seam a boolean left, as closed() has it; and a slope's two sides
     // that are not parallel are a notch that comes to a point)
     return gap > HAIRLINE && angle < NOTCH ? [{ ...found, kind: /** @type {const} */ ('support') }] : [];
-  });
+  };
+  return close.flatMap(toEach);
 }
 
 const NOTCH = (2.5 * Math.PI) / 180; // two sides of one solid further than this from parallel are a notch

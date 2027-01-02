@@ -8,7 +8,11 @@ import { refuse } from '@rulecad/variables';
 
 // a value as it was given: a word in quotes, so "2" does not read as the number 2
 const given = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
-/** A list, or what came where one goes, as a message shows it: a number as itself (JSON writes NaN as null). @param {unknown} v */
+/**
+ * A list, or what came where one goes, as a message shows it: a number as itself (JSON writes NaN as null).
+ * @param {unknown} v
+ * @returns {string}
+ */
 export const shown = (v) =>
   typeof v === 'number' || typeof v === 'bigint'
     ? String(v)
