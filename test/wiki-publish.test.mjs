@@ -70,8 +70,8 @@ test('the wiki is published on a push to main that changes its pages, and by han
     .map((p) => p.trim());
   assert.deepEqual(
     paths?.sort(),
-    ['.github/workflows/wiki.yml', 'scripts/wiki-publish.mjs', 'wiki/**'],
-    'it runs when the pages, the script or the workflow change, and for nothing else',
+    ['.github/workflows/wiki.yml', 'scripts/started.mjs', 'scripts/wiki-publish.mjs', 'wiki/**'],
+    'it runs when the pages, the script (with the module it imports) or the workflow change, and for nothing else',
   );
   for (const p of paths.filter((x) => !x.includes('*'))) assert.ok(fs.existsSync(path.join(ROOT, p)), `${p} is there`);
   // The job itself is skipped anywhere but on main of this repository: a fork's own main, or a run started by hand

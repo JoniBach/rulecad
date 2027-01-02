@@ -25,7 +25,7 @@ name: wiki
 on:
   push:
     branches: [main]
-    paths: [wiki/**, scripts/wiki-publish.mjs, .github/workflows/wiki.yml]
+    paths: [wiki/**, scripts/wiki-publish.mjs, scripts/started.mjs, .github/workflows/wiki.yml]
   workflow_dispatch:
 permissions:
   contents: write

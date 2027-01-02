@@ -264,7 +264,7 @@ function importsOf(files) {
   return [...seen];
 }
 
-test('the docs site is rebuilt, and the slow tests run, when a script they are made from changes', () => {
+test('the docs site and the wiki are published, and the slow tests run, when a script they are made from changes', () => {
   assert.ok(covers(['packages/*/CHANGELOG.md'], 'packages/cad/CHANGELOG.md'));
   assert.ok(!covers(['packages/*'], 'packages/cad/CHANGELOG.md'), '* is one folder');
   assert.ok(covers(['docs/**'], 'docs/src/demos/a.mjs') && !covers(['docs/**'], 'docsx/a.mjs'));
@@ -296,6 +296,9 @@ test('the docs site is rebuilt, and the slow tests run, when a script they are m
   assert.deepEqual(uncovered(nightly, importsOf(scripts)), [], 'modules its scripts import that slow-tests.yml lacks');
   // (each script by name: a change to any other would hold four systems for hours)
   assert.ok(!covers(nightly, 'scripts/release.mjs'), 'slow-tests.yml does not name every script');
+
+  const wiki = pathsOf('wiki.yml', 'push');
+  assert.deepEqual(uncovered(wiki, importsOf(['scripts/wiki-publish.mjs'])), [], 'modules that wiki.yml does not name');
 });
 
 test('the test job runs in parts side by side on each Node, each part a share of the files, within a limit', () => {
