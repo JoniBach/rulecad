@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a slab on a pad that touches it is held by the pad, and is one piece with it",
+  "code": "print.pieces",
+  "level": "pass",
+  "must_not": ["print.pieces", "print.bridge", "print.ledge"]
+}

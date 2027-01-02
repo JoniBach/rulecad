@@ -4,6 +4,7 @@
 // wrong, and whatever it throws must carry a listed code: a raw TypeError from reading into null fails it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import jscad from '@jscad/modeling';
 import * as shapes from '@rulecad/shapes';
 import { codes } from '@rulecad/shapes/codes';
 
@@ -161,6 +162,49 @@ const CASES = [
     2,
     'clipGroove: a groove 2 mm deep leaves too little of a 5 mm shaft (under 1.25 mm)',
   ],
+  // a place, a fit or a clearance that is no number (issue #1129)
+  [
+    () => S.teardropHole({ d: 3, length: 5, at: [0, NaN, 0] }),
+    'shapes.input',
+    'at',
+    [0, NaN, 0],
+    'at is a point in numbers, [x, y, z] in mm (got [0,NaN,0])',
+  ],
+  [
+    () => S.shaftShoulder(5, { shoulder: 8, height: 4, at: [0, 0, '2'] }),
+    'shapes.input',
+    'at',
+    [0, 0, '2'],
+    'at is a point in numbers, [x, y, z] in mm (got [0,0,"2"])',
+  ],
+  [
+    () => S.beltComb({ pitch: 2, width: 6 }, { length: 20, height: 3, wall: 1, at: [1, 2] }),
+    'shapes.input',
+    'at',
+    [1, 2],
+    'beltComb: at is a point, [x, y, z] in mm (got [1,2])',
+  ],
+  [
+    () => S.bearingSeat(bearing, { printer, fit: NaN }),
+    'shapes.input',
+    'fit',
+    NaN,
+    'bearingSeat: fit is press or slip, or a clearance in mm (got NaN)',
+  ],
+  [
+    () => S.lm8uuPocket({ outer_diameter: 15, length: 24, bore: 8 }, { printer, fit: NaN }),
+    'shapes.input',
+    'fit',
+    NaN,
+    'bearingSeat: fit is press or slip, or a clearance in mm (got NaN)',
+  ],
+  [
+    () => S.lm8uuPocket({ outer_diameter: 15, length: 24, bore: 8 }, { printer, clearance: NaN }),
+    'shapes.input',
+    'clearance',
+    NaN,
+    'lm8uuPocket: clearance is a size of 0 mm or more (got NaN)',
+  ],
   // the JSCAD engine has no gap
   [
     async () => (await S.ops()).gap(),
@@ -295,4 +339,93 @@ test('one option given wrong in a sound call is refused with a code and a name t
   }
   assert.ok(refusals > 400, `the wrong options are refused (${refusals})`);
   assert.deepEqual(wrong, []);
+});
+
+// Every number in a sound call, however deep, given wrong in turn (issue #1129): refused with a code, or what is drawn
+// has no corner that is no number
+const ring = [[-5, -5], [5, -5], [5, 5], [-5, 5]], // prettier-ignore
+  cube = jscad.primitives.cuboid({ size: [10, 10, 10] }),
+  mesh = {
+    vertices: [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], // prettier-ignore
+    faces: [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], // prettier-ignore
+  },
+  regions = { keep: [{ at: [1, 1], r: 1 }], avoid: [{ at: [0, 0], size: [2, 2] }] },
+  bodies = { keep: [{ at: [1, 1, 1], r: 1 }], avoid: [{ at: [0, 0, 0], size: [2, 2, 2] }] };
+const CALLS = [
+  ...SOUND.filter(([name, args]) => name !== 'nutTrapCut' || args[1].hole).map(([name, args]) => [name, args]), // (the slow one, once)
+  ['bearingSeat', [bearing, { fit: 0.1, through: true, lead: 0.4, printer, at, into: '+z' }]],
+  ['bearingSeat', [bearing, { fit: 0.1, lead: 0.2, printer, at, into: '+x' }]],
+  ['lm8uuPocket', [linear, { fit: 0.1, clearance: 1, printer, at, into: '+z' }]],
+  ['lm8uuPocket', [linear, { fit: 0.1, clearance: 1, through: true, printer, at, into: '+y' }]],
+  ['plainBearing', [5, { fit: 0.1, length: 8, printer, at, into: '+z' }]],
+  ['pulleyBore', [{ bore: 5 }, { length: 8, fit: 0.1, printer, at, into: '+x' }]],
+  ['gabled', [[0, 5], [0, 3], [0, 4], 'x']], // prettier-ignore
+  ['diamond', [3, 'x', 10]],
+  ['anchor', [box, [2, 2], 'tl']],
+  ['cut', [cube, jscad.transforms.translate([4, 0, 0], cube), 0.05]],
+  ['seal', [cube, { within: 1e-5 }]],
+  ['fromOutlines', [[ring]]],
+  ['regionShape', [{ at: [1, 1], r: 2 }, 16]],
+  ['regionShape', [{ at: [1, 1], size: [2, 2] }]],
+  ['regionShape', [{ points: ring }]],
+  ['regionShape', [{ rings: [ring] }]],
+  ['solidRegion', [{ at, r: 2 }, 16]],
+  ['solidRegion', [{ at, size: [2, 2, 2] }]],
+  ['solidRegion', [{ at, r: 2, length: 5, axis: 'x', teardrop: '+z' }, 16]],
+  ['optimisedOutline', [{ outlines: [ring], regions }, { segments: 16 }]],
+  ['optimisedSolid', [{ mesh, regions: bodies }, { segments: 16 }]],
+];
+// Each number in a value, as the keys that lead to it (the sides a JSCAD solid is made of are not the caller's)
+const numbers = (v, to = []) =>
+  typeof v === 'number'
+    ? [to]
+    : v && typeof v === 'object' && !v.polygons
+      ? Object.keys(v).flatMap((k) => numbers(v[k], [...to, k]))
+      : [];
+const put = (v, [k, ...rest], bad) =>
+  k === undefined ? bad : Object.assign(Array.isArray(v) ? [...v] : { ...v }, { [k]: put(v[k], rest, bad) });
+const { geom2, geom3 } = jscad.geometries;
+const corners = (g) =>
+  geom3.isA(g)
+    ? geom3.toPolygons(g).flatMap((p) => p.vertices.map((v) => [...v]))
+    : geom2.isA(g)
+      ? geom2.toSides(g).flat()
+      : numbers(g).map((to) => to.reduce((o, k) => o[k], g));
+const sound = (g) => corners(g).flat().every((x) => typeof x === 'number' && Number.isFinite(x)); // prettier-ignore
+
+test('one number given wrong in a sound call is refused with a code, or what is drawn has corners that are numbers', () => {
+  const wrong = [];
+  let refusals = 0;
+  for (const [name, args] of CALLS) {
+    assert.ok(sound(S[name](...args)), `${name} draws as it stands`);
+    for (const to of numbers(args))
+      for (const bad of [NaN, Infinity, 1e7, 1e-9, -1, 'x', null]) {
+        const said = `${name}, ${to.join('.')} = ${typeof bad === 'string' ? `'${bad}'` : bad}`;
+        try {
+          if (!sound(S[name](...put(args, to, bad)))) wrong.push(`${said}: a corner that is no number`);
+        } catch (e) {
+          refusals++;
+          if (!codes[e.code] || typeof e.field !== 'string' || !('got' in e)) wrong.push(`${said}: ${e}`);
+        }
+      }
+  }
+  assert.ok(refusals > 900, `the wrong numbers are refused (${refusals})`);
+  assert.deepEqual(wrong, []);
+});
+
+test('an endless or huge number of things to draw is refused, not drawn until the memory is gone (issue #1129)', async () => {
+  const comb = (pitch) => S.beltComb({ pitch, width: 6 }, { length: 20, height: 3, wall: 1 });
+  for (const [f, field, got] of [
+    [() => comb(1e-7), 'pitch', 1e-7],
+    [() => S.vents({ count: 1e8, width: 2, pitch: 4, length: 10, depth: 3 }), 'count', 1e8],
+    [() => S.nutTrapCut({ ...nut, hole_count: 1e8 }, { printer }), 'hole_count', 1e8],
+    [() => S.text({ text: 'A', height: 5, stroke: 1, segments: Infinity }), 'segments', Infinity],
+    [() => S.slab({ ...box, round: 2, segments: Infinity }), 'segments', Infinity],
+    [() => S.solidRegion({ at, r: 2 }, 1e8), 'segments', 1e8],
+  ]) {
+    const e = await caught(f);
+    assert.deepEqual([e.code, e.field, e.got], ['shapes.input', field, got], e.message);
+  }
+  assert.ok(sound(comb(0.1)), 'a fine pitch is still drawn');
+  assert.ok(sound(S.slab({ ...box, round: 2, segments: 1000 })), 'and a very round corner');
 });

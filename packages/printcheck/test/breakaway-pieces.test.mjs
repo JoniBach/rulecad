@@ -83,6 +83,31 @@ test('a bit hovering over a lower ledge of the part is loose, and the part is no
   assert.equal(pieces.values.supports, undefined);
 });
 
+// the same over the part's highest face (#1044): most of a pad lies under what it holds, and most of a part lies beside a
+// bit over it
+test('a bit one support gap over the highest face of a part is loose, and the part is not its support', () => {
+  const block = box([-20, -20, 0], [20, 20, 10]);
+  for (const gap of [0.1, 0.15, 0.2, 0.3, 0.4]) {
+    const found = look([...block, ...box([-5, -5, 10 + gap], [5, 5, 11 + gap])]),
+      pieces = firstByCode(found, 'print.pieces');
+    assert.equal(pieces.level, 'warn', `${gap} mm over it\n${said(found)}`);
+    assert.deepEqual([pieces.values.pieces, pieces.values.supports], [2, undefined]);
+    assert.ok(Math.abs(pieces.values.loose[0] - 100) < 1e-6, said(found));
+    assert.match(pieces.text, /6% of a piece's top .* role: 'support'/);
+  }
+});
+
+test('a pad is a support while half of its top is under what it holds or it is the smaller, and as a support part at any size', () => {
+  const pads = (half) => box([-half, -half, 0], [half, half, 9.8]);
+  assert.equal(firstByCode(look([...slab, ...pads(28)]), 'print.pieces').level, 'pass'); // (51%)
+  assert.equal(firstByCode(look([...slab, ...pads(29)]), 'print.pieces').level, 'warn'); // (48%)
+  const parts = [{ triangles: slab }, { triangles: pads(60), role: 'support' }];
+  assert.equal(firstByCode(look([...slab, ...pads(60)], { parts }), 'print.pieces').level, 'pass');
+  // a foot 4 mm square and 4 tall on a thin pad 6 mm square, there to hold to the bed (44%)
+  const foot = [...box([-2, -2, 1], [2, 2, 5]), ...box([-3, -3, 0], [3, 3, 0.8])];
+  assert.deepEqual(firstByCode(look(foot), 'print.pieces').values, { pieces: 1, supports: 1 });
+});
+
 test('a part another part rests over is still said to be one piece, not a support', () => {
   const parts = [{ triangles: pad }, { triangles: slab }];
   const pieces = look([...pad, ...slab], { parts }).filter((x) => x.code === 'print.pieces');
@@ -243,6 +268,42 @@ test('what the warning says to do clears it: one solid, or the support a full ga
     one.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.text),
     [],
   );
+});
+
+// A support drawn as its own solid and up against what it holds prints as one with it, as the same drawn as one solid
+// does: it was not seen at all, and the slab on it was called a bridge (#1108)
+const faults = (found) => found.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.code);
+test('a slab on a pad that touches it is held by it, in one piece, and nothing is to snip off', () => {
+  for (const pads of [[under(0)], [box([-20, -20, 0], [0, 20, 10]), box([0, -20, 0], [20, 20, 10])]]) {
+    const found = check([slab, ...pads].flat(), printer);
+    assert.deepEqual(faults(found), [], said(found));
+    assert.deepEqual(firstByCode(found, 'print.pieces').values, { pieces: 1 });
+    assert.equal(firstByCode(found, 'print.breakaway'), undefined, said(found));
+  }
+  assert.deepEqual(faults(look([...slab, ...under(0.01)])), ['print.pieces']); // (a hair apart it still warns: #1009)
+});
+
+test('what lies past a smaller pad that touches is measured from it: a rim hangs, a gap between two is bridged', () => {
+  const rim = look([...slab, ...box([-14, -14, 0], [14, 14, 10])]);
+  assert.deepEqual(faults(rim), ['print.ledge'], said(rim));
+  assert.ok(Math.abs(firstByCode(rim, 'print.ledge').values.reach - Math.hypot(6, 6)) < 0.01, said(rim));
+  const legs = look([...slab, ...box([-20, -20, 0], [-2, 20, 10]), ...box([2, -20, 0], [20, 20, 10])]);
+  assert.deepEqual(faults(legs), [], said(legs));
+  assert.ok(Math.abs(firstByCode(legs, 'print.bridge').values.span - 4) < 0.01, said(legs));
+});
+
+test("a top at an underside's height, off to the side of it, holds nothing of it", () => {
+  // (a shelf 4 mm out from a wall, and a block 1 mm past its edge whose top is level with the shelf's underside)
+  const shelf = [...box([0, 0, 0], [5, 20, 10]), ...box([0, 0, 10], [9, 20, 12])],
+    beside = [...shelf, ...box([10, 0, 0], [30, 20, 10])];
+  for (const mesh of [shelf, beside])
+    assert.ok(Math.abs(firstByCode(look(mesh), 'print.ledge').values.reach - 4) < 0.01, said(look(mesh)));
+});
+
+test('a support that is a part of its own and touches what it holds is said to print joined to it', () => {
+  const found = FORMS['as a part of its own'](0);
+  assert.deepEqual(faults(found), ['print.breakaway'], said(found));
+  assert.deepEqual(firstByCode(found, 'print.breakaway').values.drawn, [0, 0]);
 });
 
 test('two parts that are no support, touching or nearly, stay without a warning', () => {

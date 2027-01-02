@@ -92,7 +92,10 @@ What it checks:
   sliced (`layer` given), the layers decide and the faces' figure is a note. Neither overhang check gives a tick when
   a finding after it says part of the print needs support (a ledge, a bridge too wide, an underside or island in
   mid-air): the tick becomes a note (`info`) that says so. The faces' tick becomes a note too when the sliced layers
-  lean past the limit.
+  lean past the limit. Both say where: the three biggest places, each with its area, a point on the overhang near its
+  middle (in the part's own coordinates, as it lies on the bed) and its heights, and how many more there are. The same
+  is in the finding's values, `places` (`{ area, at, z }`, `z` the lowest and highest) and `more`, and the finding's `at`
+  is the point of the biggest. `islands()` gives every place, as `overhangs`.
 - **Inside out**: a mesh whose faces all point inwards (corners running clockwise seen from outside) fails as that,
   before anything else is read from it.
 - **Flat undersides above the bed**: each must start on something. Either it rests on a built-in **breakaway support**
@@ -104,7 +107,10 @@ What it checks:
   support drawn nearer than half a `support_gap` under the part gets no tick: no printer leaves a gap that small, so
   the two print joined, and a warning says so with the gap drawn. It is `print.breakaway` for a support that is a part
   of its own or is built into the part, and `print.pieces` for one that is a separate piece of the part's mesh. Join
-  the two into one solid if they should be one, or draw the support a full gap away. Between two parts neither of
+  the two into one solid if they should be one, or draw the support a full gap away. Under a sloped underside, the gap
+  is measured square to the slope, over a support's top that follows it. A solid of the same part that
+  touches the underside holds it, and the two are one piece; a support that is a part of its own and touches warns, as
+  it would not snip off. Between two parts neither of
   which is a support, it is a note. A rim left bare all round that is nowhere half a print line from the support is
   not spoken of. A support drawn in the same mesh is not joined to what
   it holds, and is not called a loose piece for that (**One piece**, below). The bridge is the widest circle that
@@ -163,8 +169,10 @@ What it checks:
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
   isn't a piece. Nor is a breakaway support: a piece whose highest face is a flat top that the check above counts as
   holding up another piece of the part. One nearer than half a `support_gap` to what is over it is neither a support nor
-  loose: the two print joined, and the warning says that, with the gap drawn. The tick says how many there are, so read that number: a stray bit drawn one
-  `support_gap` over the part's highest face looks just the same, and the part under it is counted as its support.
+  loose: the two print joined, and the warning says that, with the gap drawn. Nor is one a support when more than half
+  of its highest face is bare and it is bigger than what lies over it: a pad lies under what it holds, while a part
+  with a stray bit drawn one `support_gap` over its top lies mostly beside it, and the bit is called loose. A true pad
+  that large is cleared by making it a part of its own with `role: 'support'`. The tick says how many supports there are.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
   misses a tip like this, because each of its faces may slope at 45° or less. A shallow dip in a smoothed underside
@@ -200,8 +208,10 @@ its own. A part with `role: 'support'` is printed and then removed.
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
 (`{ gaps, tjunctions, hairlines, flipped }`; `seams(triangles, eps, work)` adds to `work.looked` each edge and face an
 open edge was measured against, the work it did), `flipped(triangles)` (the faces turned inside out, by their places),
-`meshPieces(triangles)` (`{ pieces, tips }`; its old name, `shape`, works for one more release), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
-`ledges(polys, held, under)` (how far an underside reaches past its last support).
+`meshPieces(triangles)` (`{ pieces, tips }`; its old name, `shape`, works for one more release), `widest(polys, held, under, bridge, line)`
+(the bridge measurement, the widest circle's diameter to within 0.01 mm) and `ledges(polys, held, under, bridge, line)`
+(how far an underside reaches past its last support). Give these two the printer's `bridge` and `line` and they tell a
+hole from a crack as `check()` does.
 
 To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()` runs them), `PART_CHECKS`
 (those run on each part printed), `printContext(model, printer, options)` (what the checks read; it refuses a printer

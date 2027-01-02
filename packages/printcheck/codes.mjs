@@ -30,7 +30,7 @@ export const codes = {
   'print.breakaway': {
     levels: ['pass', 'info', 'warn'],
     meaning:
-      'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap: they print joined. A note says the same of two parts printed together, neither a support.',
+      'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap, measured square to the underside where it slopes: they print joined. A note says the same of two parts printed together, neither a support.',
     fix: "Snip the support off after printing. If it warns, join the two into one solid if they should be one, or draw the support the printer's full gap (printer.support_gap) under the part.",
   },
   'print.bridge': {
@@ -95,12 +95,13 @@ export const codes = {
   'print.overhang': {
     levels: ['pass', 'info', 'warn'],
     meaning:
-      "Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide.",
+      "Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. It says where the biggest places are.",
     fix: 'Make the slope steeper than the overhang angle, add supports, or print the part another way up.',
   },
   'print.overhang.sliced': {
     levels: ['pass', 'warn'],
-    meaning: 'Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line.',
+    meaning:
+      'Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line, and where the biggest places are.',
     fix: 'Make the slope steeper, add supports, or print the part another way up.',
   },
   'print.pieces': {

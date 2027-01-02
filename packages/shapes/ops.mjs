@@ -118,9 +118,10 @@ export async function ops(engine = 'jscad') {
     stats.ops++;
     const shapes = flat(list);
     if (shapes.length < 2) return shapes[0] ? jscadOp(...shapes) : geom3.create();
-    let made = [];
+    const made = [];
     try {
-      made = shapes.map(toManifold);
+      // (one at a time, so that where one is no closed solid, those already made are freed below)
+      for (const g of shapes) made.push(toManifold(g));
       const out =
         name === 'union'
           ? Manifold.union(made)

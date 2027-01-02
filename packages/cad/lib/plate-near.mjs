@@ -1,7 +1,8 @@
 // Whether two parts of a plate stand nearer each other than the printer prints apart (issue #1106). printcheck looks at
 // each printed part alone, as an assembly's parts may well touch; two on one plate may not. So the parts are cut at each
 // layer's middle, and the distance between two parts' outlines is held to the gap the printer needs there: print_gap,
-// and on the first layer the spread each side (foot) with it. Two that overlap are checkAssembly's to find.
+// and on the first layer the spread each side (foot) with it. Two that lean together higher up fuse there as surely as on
+// the bed, so every layer is looked at (issue #1153). Two that overlap are checkAssembly's to find.
 //
 // Only what a plate itself lays side by side is looked at (tooNear), as only there is a gap the plate's to choose. An
 // object's own bodies are one thing, whose print check and in-place check judge them; an assembly that is no plate has
@@ -73,17 +74,40 @@ const boxed = ([a, b]) => ({
   hi: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
 });
 
+// What two parts need between them on the first layer, where the plastic spreads by foot each side
+const onTheBed = ({ print_gap = 0.3, foot = 0.15 }) => print_gap + 2 * foot;
+
 /**
- * Each two parts of a plate that stand nearer each other than prints apart, at their nearest: on the first layer, or
- * with `all` on any layer.
+ * A part's faces, cut at one height after another, each higher than the last: only the faces there are looked at.
+ * @param {number[][][]} tris @returns {(z: number) => ReturnType<typeof boxed>[]}
+ */
+function cutter(tris) {
+  const faces = tris
+    .map((t) => ({ t, lo: Math.min(...t.map((v) => v[2])), hi: Math.max(...t.map((v) => v[2])) }))
+    .sort((p, q) => p.lo - q.lo);
+  let next = 0,
+    there = [];
+  return (z) => {
+    there = there.filter((f) => f.hi >= z);
+    for (; next < faces.length && faces[next].lo <= z; next++) if (faces[next].hi >= z) there.push(faces[next]);
+    return cutAt(
+      there.map((f) => f.t),
+      z,
+    ).map(boxed);
+  };
+}
+
+/**
+ * Each two parts of a plate that stand nearer each other than prints apart, on any layer: where they are furthest short
+ * of the gap they need there. Above the first layer that is print_gap alone, as nothing spreads there.
  * @param {Map<string, number[][][]>} parts each part's faces, by its name, laid on the bed (z 0)
  * @param {{ print_gap?: number, foot?: number, layer?: number }} printer the printer's rules, as numbers
- * @param {{ all?: boolean }} [options]
- * @returns {{ a: string, b: string, gap: number, need: number, at: number[] }[]}
+ * @returns {{ a: string, b: string, gap: number, need: number, at: number[], first: boolean }[]} first: whether they
+ *   are too near on the first layer, there or as well
  */
-export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, { all = false } = {}) {
+export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }) {
   const list = [...parts].map(([name, tris]) => ({ name, tris, ...bounds(tris) })),
-    most = print_gap + 2 * foot,
+    most = onTheBed({ print_gap, foot }),
     out = [];
   // (only the faces of one part within reach of the other's box can be too near it)
   const facing = (p, q) =>
@@ -92,26 +116,40 @@ export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, 
         (k) => Math.min(...t.map((v) => v[k])) < q.hi[k] + most && Math.max(...t.map((v) => v[k])) > q.lo[k] - most,
       ),
     );
+  const clear = (s, t, need) =>
+    s.lo[0] - t.hi[0] > need || t.lo[0] - s.hi[0] > need || s.lo[1] - t.hi[1] > need || t.lo[1] - s.hi[1] > need;
   list.forEach((a, i) => {
     for (const b of list.slice(i + 1)) {
       if ([0, 1].some((k) => a.lo[k] - b.hi[k] > most || b.lo[k] - a.hi[k] > most)) continue;
-      const [fa, fb] = [facing(a, b), facing(b, a)],
-        top = all ? Math.min(a.hi[2], b.hi[2]) : layer;
-      let worst = null;
+      const [cutA, cutB] = [cutter(facing(a, b)), cutter(facing(b, a))],
+        top = Math.min(a.hi[2], b.hi[2]);
+      let worst = null,
+        first = false;
       for (let n = 0; (n + 0.5) * layer < top; n++) {
         const z = (n + 0.5) * layer,
           need = n ? print_gap : most,
-          other = cutAt(fb, z).map(boxed);
-        for (const s of cutAt(fa, z).map(boxed))
+          mine = cutA(z),
+          other = cutB(z);
+        if (!mine.length || !other.length) continue;
+        const all = { lo: other[0].lo.slice(), hi: other[0].hi.slice() };
+        for (const t of other)
+          for (const k of [0, 1]) {
+            all.lo[k] = Math.min(all.lo[k], t.lo[k]);
+            all.hi[k] = Math.max(all.hi[k], t.hi[k]);
+          }
+        for (const s of mine) {
+          if (clear(s, all, need)) continue;
           for (const t of other) {
             // (two lines whose boxes are further apart than that are too: most pairs, of two finely drawn outlines)
-            if (s.lo[0] - t.hi[0] > need || t.lo[0] - s.hi[0] > need) continue;
-            if (s.lo[1] - t.hi[1] > need || t.lo[1] - s.hi[1] > need) continue;
+            if (clear(s, t, need)) continue;
             const { gap, at } = apart(s.line, t.line);
-            if (gap < need - NEAR && (!worst || gap < worst.gap)) worst = { gap, need, at: [...at, z] };
+            if (gap >= need - NEAR || (worst && need - gap <= worst.need - worst.gap)) continue;
+            worst = { gap, need, at: [...at, z] };
+            first ||= n === 0;
           }
+        }
       }
-      if (worst) out.push({ a: a.name, b: b.name, ...worst });
+      if (worst) out.push({ a: a.name, b: b.name, ...worst, first });
     }
   });
   return out;
@@ -166,36 +204,43 @@ function meant(s, a, b, need) {
 }
 
 // The parts of a built plate that stand too near each other for the project's printer, those meant to among them
-const nearOn = (s, options) => nearParts(facesBy(s, 'leaf'), printerRules(s), options);
-// Those of them that are not meant to
-const unmeant = (s, near) => near.filter(({ a, b, need }) => !meant(s, a, b, need));
+const nearOn = (s) => nearParts(facesBy(s, 'leaf'), printerRules(s));
+// Those of them that are not meant to (said to meet by a fit that wants them nearer than they print apart on the bed,
+// wherever it is that they are nearest)
+const unmeant = (s, near) => {
+  if (!near.length) return near;
+  const need = onTheBed(printerRules(s));
+  return near.filter(({ a, b }) => !meant(s, a, b, need));
+};
 
 /**
  * The parts of a built plate that stand too near each other for the project's printer, as nearParts gives them, but for
  * those meant to.
- * @param {object} s a built plate @param {{ all?: boolean }} [options] @returns {ReturnType<typeof nearParts>}
+ * @param {object} s a built plate @returns {ReturnType<typeof nearParts>}
  */
-export const tooNear = (s, options) => unmeant(s, nearOn(s, options));
+export const tooNear = (s) => unmeant(s, nearOn(s));
 
 /**
  * What a plate is checked for as a print, by cad check, cad plates and cad kit alike: printcheck's findings over the
- * whole bed, and each two parts that stand too near each other on the first layer, which printcheck cannot see, as it
- * looks at each part alone. Its word that nothing stands too near is of each part alone too, so it is left out where any
- * two do, meant to or not.
+ * whole bed, and each two parts that stand too near each other on any layer, which printcheck cannot see, as it looks at
+ * each part alone. Its word that nothing stands too near on the first layer is of each part alone too, so it is left out
+ * where any two do there, meant to or not.
  * @param {object} s a built plate @returns {import('../finding-type.mjs').Finding[]}
  */
 export function plateFindings(s) {
   const printed = s.parts.filter((p) => p.role !== 'reference'),
-    near = nearOn(s);
+    rules = printerRules(s),
+    near = nearOn(s),
+    onBed = near.some((x) => x.first);
   return [
     ...printCheck(
       printed.flatMap((p) => p.triangles),
-      printerRules(s),
+      rules,
       { parts: printed },
-    ).filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
+    ).filter((f) => !(onBed && f.code === 'print.first-layer' && f.level === 'pass')),
     ...unmeant(s, near).map(({ a, b, gap, need, at }) => ({
       level: 'warn',
-      text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
+      text: `${at[2] < (rules.layer ?? 0.2) ? 'on the first layer' : `at z ${mm(at[2])}`}, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
       code: 'plate.near',
       refs: { items: [a, b] },
       at,

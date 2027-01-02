@@ -15,7 +15,7 @@ import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
-import { optionsOf, placed, point, shown } from './sizes.mjs';
+import { counts, optionsOf, placed, point, shown, stepsIn } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -117,7 +117,7 @@ export function seatSize(bearing, o = {}) {
     p = printerOf(what, printer),
     comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true });
   let clearance;
-  if (typeof fit === 'number') clearance = fit;
+  if (Number.isFinite(fit)) clearance = Number(fit);
   else if (fit === 'press') clearance = -size(what, 'printer.press', p.press, { zero: true });
   else if (fit === 'slip') clearance = size(what, 'printer.slip', p.slip, { zero: true });
   else
@@ -523,13 +523,14 @@ export function lm8uuPocket(bearing, o = {}) {
   const what = 'lm8uuPocket',
     p = printerOf(what, printer),
     L = size(what, 'length', bearing?.length),
+    round = size(what, 'clearance', clearance, { zero: true }),
     s = seatSize(
       { bore: bearing?.bore, outer_diameter: bearing?.outer_diameter, width: L },
       { fit, printer: p, lip: 0.01 },
     ),
     up = UP[into] ?? null,
     R = s.pocket / 2,
-    rod = bearing.bore / 2 + clearance,
+    rod = bearing.bore / 2 + round,
     // going up from the bed, the pocket steps in to the rod at 45°
     rise = into === '+z' ? R - rod : 0;
   if (thickness != null) {
@@ -630,7 +631,8 @@ export function nutTrapCut(nut, o = {}) {
     body = size(what, 'body_diameter', nut.body_diameter),
     length = size(what, 'length', nut.length),
     circle = size(what, 'hole_circle', nut.hole_circle),
-    n = size(what, 'hole_count', nut.hole_count);
+    n = nut.hole_count;
+  counts(what, { hole_count: n });
   const hole = screwHole(what, hole_, nut, comp);
   const flat = nut.flange_thickness != null ? 'flange_thickness' : 'flange_width',
     t = size(what, flat, nut[flat] ?? 3.5, { zero: true }),
@@ -691,10 +693,10 @@ export function beltComb(belt, o = {}) {
   size(what, 'length', length);
   size(what, 'height', height);
   size(what, 'wall', wall);
-  point(what, at);
+  point(what, at, 3);
   // The comb's side view, the block and its teeth, as one outline pushed out across the belt: one closed solid, with
   // no seams where a union of blocks would leave them
-  const count = Math.floor(length / pitch),
+  const count = stepsIn(what, 'pitch', pitch, length),
     tooth = pitch * 0.45,
     across = width + 2 * wall,
     top = [];

@@ -1063,8 +1063,8 @@ test('two parts of a plate too near to print apart: measured between their outli
       ]);
     },
     printer = { print_gap: 0.3, foot: 0.15, layer: 0.2 },
-    near = (a, b, options) =>
-      nearParts(new Map(Object.entries({ a, b })), printer, options).map((x) => [
+    near = (a, b) =>
+      nearParts(new Map(Object.entries({ a, b })), printer).map((x) => [
         +x.gap.toFixed(3),
         x.need,
         +x.at[2].toFixed(3),
@@ -1075,11 +1075,55 @@ test('two parts of a plate too near to print apart: measured between their outli
   assert.deepEqual(near(one, box(5, 20, 0, 4, 5, 15)), [[0, 0.6, 0.1]], 'one through the other');
   // corner to corner, where the boxes round them are nearer than the parts
   assert.deepEqual(near(one, box(10.4, 20, 0, 4, 10.5, 20)), [], '0.64 mm apart, 0.4 and 0.5 each way');
-  // a rim further up needs the print gap alone, and is looked at only where that is asked
-  const rim = (x) => [...box(12, 20), ...box(x, 20, 2, 4)];
-  assert.deepEqual(near(one, rim(10.1)), []);
-  assert.deepEqual(near(one, rim(10.1), { all: true }), [[0.1, 0.3, 2.1]]);
-  assert.deepEqual(near(one, rim(10.4), { all: true }), []);
+  // a rim further up needs the print gap alone (issue #1153)
+  const rim = (x, foot = 12) => [...box(foot, 20), ...box(x, 20, 2, 4)];
+  assert.deepEqual(near(one, rim(10.1)), [[0.1, 0.3, 2.1]]);
+  assert.deepEqual(near(one, rim(10.3)), []);
+  // told where they are furthest short of what they need there: the rim here, and the first layer there
+  assert.deepEqual(near(one, rim(10.1, 10.5)), [[0.1, 0.3, 2.1]]);
+  assert.deepEqual(near(one, rim(10.25, 10.35)), [[0.35, 0.6, 0.1]]);
+  // two that lean together, from 10 mm apart on the bed to 0.04 mm in the last layer
+  const lean = (tris, by) => tris.map((t) => t.map(([x, y, z]) => [x + (by * z) / 3.9, y, z]));
+  assert.deepEqual(near(lean(one, 4.98), lean(box(20, 30), -4.98)), [[0.04, 0.3, 3.9]]);
+});
+
+test('two parts of a plate that lean together are warned of at the height they nearly touch', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    // 20 mm square on the bed, and its right side 5 mm further out at the top than at the foot
+    object(
+      ws,
+      'home/leaning',
+      block,
+      `import jscad from '@jscad/modeling'
+export function main (v) {
+  const at = (x, z) => jscad.primitives.cuboid({ size: [v.w, v.d, 0.01], center: [x, 0, z] })
+  return jscad.hulls.hull(at(0, 0.005), at(5, v.h - 0.005))
+}
+`,
+    );
+    const plate = (gap) =>
+      write(ws, 'projects/home/assemblies/lean.json', {
+        title: 'Lean',
+        kind: 'plate',
+        items: [
+          { id: 'left', object: 'leaning', at: [-15 - gap / 2, 0, 0] },
+          { id: 'right', object: 'leaning', rotate: [0, 0, 180], at: [15 + gap / 2, 0, 0] },
+        ],
+      });
+    plate(0.04);
+    const said = cad.findings('check', 'home/lean', '--json'),
+      [f] = nearSaid(said);
+    assert.deepEqual([f?.level, f?.refs.items, f?.values.need], ['warn', ['left', 'right'], 0.3]);
+    assert.ok(f.values.gap >= 0.04 && f.values.gap < 0.2, `${f.values.gap} mm in the last layer`);
+    assert.match(f.text, /^at z \d+\.\d+, left and right are /);
+    assert.ok(firstLayer(said).length > 0, 'the first layer has its own word still: they are 10 mm apart there');
+    plate(0.4);
+    assert.deepEqual(nearSaid(cad.findings('check', 'home/lean', '--json')), []);
+  } finally {
+    done();
+  }
 });
 
 test('what a plate remembers a part by: its shape, whatever order it is built in, and how the plate names it', () => {

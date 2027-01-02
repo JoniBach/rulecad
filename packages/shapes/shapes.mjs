@@ -11,7 +11,7 @@
 //     depth (centred on 0, y to the back) at one of 9 anchors: tl tc tr / ml mc mr / bl bc br
 import jscad from '@jscad/modeling';
 import { ANCHORS, refuse } from '@rulecad/variables';
-import { byJscad, optionsOf, shown } from './sizes.mjs';
+import { byJscad, optionsOf, shown, sides } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -70,12 +70,29 @@ export function text(options) {
       `text: height and stroke are sizes above 0 mm (got ${height} and ${stroke})`,
       isSize(height) ? { field: 'stroke', got: stroke } : { field: 'height', got: height },
     );
+  sides('text', segments);
   // A line of points as wide as the stroke, its ends round
   const thick = (l) =>
     byJscad('segments', segments, () =>
       expand({ delta: stroke / 2, corners: 'round', segments }, path2.fromPoints({}, l)),
     );
-  if (Object.hasOwn(ARROWS, input)) return union(...arrow(input, height).map(thick));
+  // (lines so far apart in size that JSCAD's union of them breaks off in words of its own)
+  const join = (shapes) => {
+    try {
+      return union(...shapes);
+    } catch (e) {
+      return refuse(
+        'shapes.fit',
+        `text: letters ${height} mm high in lines ${stroke} mm wide can't be drawn (${e.message})`,
+        {
+          field: 'height',
+          got: height,
+          cause: e,
+        },
+      );
+    }
+  };
+  if (Object.hasOwn(ARROWS, input)) return join(arrow(input, height).map(thick));
   // One scale for every legend: a capital H is height tall, so a dash or a full stop stays small. Then centre the text
   // on its own outline, and thicken the lines (after scaling, so the stroke is exactly as wide as asked)
   const capital = measureBoundingBox(path2.fromPoints({}, vectorText({ height, input: 'H' }).flat()));
@@ -129,7 +146,7 @@ export function text(options) {
       return kept.slice(1).map((p, i) => thick([kept[i], p]));
     })
     .flat();
-  return strokes.length > 1 ? union(...strokes) : strokes[0];
+  return strokes.length > 1 ? join(strokes) : strokes[0];
 }
 
 /**
@@ -140,7 +157,14 @@ export function text(options) {
  */
 export function anchor(face, size, at = 'mc') {
   const { width, depth } = optionsOf('anchor', face, 'face');
-  if (typeof size?.[Symbol.iterator] !== 'function')
+  for (const [field, got] of Object.entries({ width, depth }))
+    if (!Number.isFinite(got))
+      refuse('shapes.input', `anchor: ${field} is the face's, a number of mm (got ${shown(got)})`, { field, got });
+  if (
+    typeof size?.[Symbol.iterator] !== 'function' ||
+    ![...size].slice(0, 2).every(Number.isFinite) ||
+    [...size].length < 2
+  )
     refuse('shapes.input', `anchor: size is what goes on the face, [width, depth] in mm (got ${shown(size)})`, {
       field: 'size',
       got: size,

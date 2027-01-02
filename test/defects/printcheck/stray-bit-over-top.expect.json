@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a stray bit one support gap over a part's highest face is loose, not a part on its support",
+  "code": "print.pieces",
+  "level": "warn",
+  "text": "1 loose from the main one"
+}
