@@ -176,9 +176,7 @@ failure. It ends with the tally, such as `178 pass, 98 notes, 1 warning, 3 fail`
 among the passes. `cad check <design> --fails` prints only the warnings, the failures and the tally; with `--json` it
 gives only those findings, and the `tally` still counts them all.
 
-- **A pass is no proof where the design rests on a guess.** The tally says so beside the passes:
-  `20 pass (the design rests on 3 estimates), 2 notes, 1 warning`. The line above it says which to test first, what it
-  decides, and the small test piece to print: `Test first, of the 3 estimates it rests on: printer.pin_press, a fit …`.
+- Where a design rests on guesses, the tally counts them beside the passes, and the line above it says which to test first.
 - An overlap between two parts says where it is: the middle of the space they share and that space's size
   (`centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`). With `--json`, each pair in the finding's `refs.overlaps` has
   its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's own `at` and `box` are the largest overlap's.
@@ -644,11 +642,8 @@ another site unseen.
   print, which beats the rest), plus `source` and `checked`; the rules README says what each means.
 
   `cad check` warns (`rules.estimate`) when an object or an assembly rests on an estimate: a rule it reads, or a seat
-  drawn to an estimated fit (a press-fit `shaftBore`). It names the riskiest three first and counts the rest.
-
-  The riskiest is the one whose part fails soonest if the guess is wrong: a snap or a catch, then another fit (a press,
-  a slide, a gap, a pilot hole), then a strength or a load, then the rest. With `--json`, `refs.rules` lists them all
-  and `refs.first` is the riskiest: its name, its sort, what it decides and the coupon that measures it.
+  drawn to an estimated fit (a press-fit `shaftBore`). It names the riskiest three: a snap first,
+  then another fit, a strength or a load, and the rest (`--json`: `refs.rules` has them all, `refs.first` the riskiest).
 
 ## Versions
 
@@ -1260,16 +1255,9 @@ Two of them in more detail:
   and no printer can resolve. Anything wider is reported as a hole.
 
 - **Every measurement is a variable** (`lint.numbers`): numbers other than 0, 1 and 2 in a design fail, and so does a
-  sum made of them alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does). The
-  finding says what to write instead.
-  - **What measures or counts is named.** A size, a share, an angle (`Math.PI / 4` is 45 degrees) and a count (the 4 of
-    `i < 4`) each decide the part. Give an angle in degrees (`"lean": { "value": 45, "unit": "deg" }`) and write
-    `jscad.utils.degToRad(v.lean)`; the steepest overhang the printer prints is `v.printer.overhang`. A count has the
-    unit `""`.
-  - **What only picks or converts passes.** An index passes (`list[3]`: a whole number alone in the brackets), as the
-    size it picks is in the list. So does the 180 of `(v.lean * Math.PI) / 180` or `180 / Math.PI`, and the 100 of a
-    percentage in a message.
-  - **An angle hidden in small numbers is a warning.** `Math.atan(1)` is 45 degrees and does not say so.
+  sum made of them alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does).
+  Name an angle in `deg` (`jscad.utils.degToRad(v.lean)`, not `Math.PI / 4`; `Math.atan(1)` warns) and a count with the
+  unit `""`. What only picks or converts passes: an index (`list[3]`), the 180 of `(v.lean * Math.PI) / 180`.
 
   The files of the workspace a design imports are read too (a helper beside it, and whatever that imports), each
   number named by its file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't
@@ -1292,9 +1280,7 @@ What the check says before it builds anything:
   comes to another unit than its variable says (mm × mm with unit mm). Counts (keys, u, rows) are plain numbers.
   Every length is in millimetres: a variable in another length unit (`in`, `inch`, `cm`, `m`) fails the check, which
   says the value in mm to write instead, and a unit one letter off a known one (`mmm`) warns.
-  An object's own variables may give any other unit (`cards`, `ratio`, `rad`). A rule set is shared, so its units are
-  held to one list (`rules.unit`): there a count or a ratio has `"unit": ""` and an angle is in `deg`. The finding says
-  what to write for the unit you gave.
+  An object may give any other unit (`cards`, `rad`); a rule set may not (`rules.unit`: `""` for a count, `deg`).
 - **Files are read against their schemas first:** an assembly or problem that does not match its schema
   (`packages/cad/schemas/`: a number out of its range, a list given as one entry, a value of the wrong kind, a key it
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two
