@@ -14,8 +14,7 @@ bump: minor
 
 - **`cad kit` of an assembly that holds a frame has all that the frame's own kit has**: the squaring corners, where the
   uprights stand, the build step by step, the tightening and the diagonals. It left them out without a word (#1172).
-  Two frames alike share one section and the same jigs. The kit also says that `cad check` of the whole does not check
-  such a frame as a frame, and names the command that does.
+  Two frames alike share one section and the same jigs.
 - The steps of an assembly that holds a frame no longer tell that frame's screws as its own: `cad order` counted them
   among a join's screws where the two frames' joins had the same number, and again as the frame went on. The outer
   frame's cut and drill steps say that the beams of the frames inside are among theirs, each cut once.

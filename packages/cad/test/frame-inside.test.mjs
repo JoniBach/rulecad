@@ -93,16 +93,15 @@ test("the kit of an assembly that holds a frame has all that the frame's own kit
     assert.equal(steps(held, 'Steps'), steps(alone, 'Build').replace(/^From bars[^]*?2\. /, '2. '));
     assert.match(under(held, 'Steps'), /^1\. Cut the beams, with the rest of frame\/outer's: 1 × A at /);
     assert.match(under(held, 'Steps'), /Then screw foot-pad/);
-    // the step the box goes on in names its own build, and the checks say what they do not cover and what does
+    // the step the box goes on in names its own build, and the checks say what it was judged at
     assert.match(
       under(held, 'Build'),
       /First, build inner \(frame\/box\) by itself, .*: under "Build inner \(frame\/box\)"/,
     );
-    assert.match(
-      under(held, 'What the checks say'),
-      /inner \(frame\/box\) is a frame .*`cad check frame\/box` gives them/,
-    );
-    assert.doesNotMatch(alone, /is a frame built by itself/);
+    const checks = under(held, 'What the checks say');
+    assert.match(checks, /^- inner \(frame\/box\): judged as cad check .*: under its own loads/m);
+    assert.match(checks, /^- inner: racked along x/m);
+    assert.doesNotMatch(alone, /judged as cad check/);
   } finally {
     done();
   }
@@ -394,13 +393,12 @@ test('a kit says its assembly sets values in a frame inside only where a layout 
         kit.frames.map((x) => x.items),
         [['leg-0-0', 'leg-0-1']],
       );
-      return readme(ws, name).match(/`cad check frame\/leg` gives them.*$/m)[0];
+      return readme(ws, name).match(
+        /judged once, as cad check frame\/leg judges one by itself(.*?): under its own loads/,
+      )[1];
     };
-    assert.equal(said('placed'), '`cad check frame/leg` gives them.');
-    assert.equal(
-      said('given'),
-      '`cad check frame/leg` gives them, with the values that file has: `frame/given` sets others.',
-    );
+    assert.equal(said('placed'), '');
+    assert.equal(said('given'), ', but with the values frame/given sets in it');
     const wide = run(
       ws,
       'the block',
@@ -478,7 +476,8 @@ export const holes = () => ({ body: { at: [[-10, 0], [10, 0]], dia: 4.5 } })
     assembly(ws, 'outer', { items: [{ id: 'inner', assembly: 'shut' }] });
     const why = /inner \(frame\/shut\): x1's top slot: 2 slide-in nuts .* would be shut in between/;
     cad.refused(why, 'order', 'frame/outer');
-    cad.refused(why, 'kit', 'frame/outer');
+    // (cad check judges it too, so the kit is refused by what that found)
+    cad.refused(/inner: no build from bars to a square frame: x1's top slot: 2 slide-in nuts /, 'kit', 'frame/outer');
     assert.match(JSON.parse(cad.refused('"frames"', 'order', 'frame/outer', '--json')).frames[0].stuck.text, /shut in/);
   } finally {
     done();

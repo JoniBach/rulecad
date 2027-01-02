@@ -249,6 +249,12 @@ export const codes = {
     meaning: 'This work needs Node (the disc, threads, programs, the sandbox or the board engine) and a page has none.',
     fix: 'Do this part in Node, or build only a trusted design from files held in memory.',
   },
+  'frame.inside': {
+    levels: ['info', 'warn'],
+    meaning:
+      'A frame inside another assembly: judged as it is by itself, under its own loads and held where its own file holds it, or (a warning) not judged, or turned another way up here than in that file.',
+    fix: 'Put what the whole rests on the frame in the loads of its own file. For the warning, run the cad check it names.',
+  },
   'host.packages': {
     levels: ['refused'],
     meaning: "The host in use cannot look up where the kit's packages are installed.",

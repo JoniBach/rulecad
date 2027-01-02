@@ -6,6 +6,7 @@ racking, tipping, vibration.
 <!-- contents -->
 **Contents**
 
+- [The frames inside an assembly](#the-frames-inside-an-assembly)
 <!-- /contents -->
 
 **The frame solved.** `cad check` solves an assembly that has joins (or a `"frame"`) as a frame of beam elements
@@ -368,3 +369,22 @@ the formula above gives 74.2 Hz (192 E I / L³ = 461.5 N/mm, M + 0.375 m = 2.122
 square and 400 mm tall, two rings of four beams joined blind to its legs, racks at about 63 N/mm under a push at its
 top; one diagonal brace makes it about 2.6 times stiffer (the bay across from it still racks, and the rings twist),
 a brace in both bays that way about 240 times ("frame checks: an open cube racks").
+
+## The frames inside an assembly
+
+An assembly used as an item of another can be a frame of its own. `cad check` of the whole judges each such frame, at any
+depth, by all the checks it gets by itself, and a frame inside that fails fails the whole.
+
+- Each finding says the way to the frame: `inner: x3 at x3.top@50% sags 3.675 mm`, or `cell.inner: ...` two deep. Its
+  `refs` have `frame` (that way) and `assembly` (the frame's own file), and name beams, joins and items as that file does.
+  Its `at` is where that is in the whole.
+- Frames alike (one file, no values set from outside) are judged once: `left and right: ...`, with both in `refs.frames`.
+  One whose values the whole sets is judged with those values.
+- What the whole says of every part already (its cut list, what is printed, overlaps) is not said again.
+- `frame.inside` says what the frame was judged at: **its own loads, and held where its own file holds it**. What the
+  whole rests on it, pulls on it with or holds it by is not in that. Give what it carries in the `loads` of its own file.
+
+  A frame with no feet and no `supports` is taken as held at its lowest ends, which is a guess, and `frame.inside` says
+  so. Where the whole holds it another way, name the places in its own `"frame": { "supports" }`.
+- `frame.inside` warns where a frame could not be judged, with the reason and the `cad check` to run, and where it stands
+  another way up than in its own file (more than 1°, in any pose of the whole), as its weight then pulls another way.

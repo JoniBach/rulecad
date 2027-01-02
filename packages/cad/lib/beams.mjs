@@ -358,12 +358,12 @@ export function marksOf(objects) {
 /**
  * The frames inside an assembly: each assembly in it, at any depth, that has joins of its own, the deepest first (the
  * order they are built in). Joins are between beams of one assembly, so each is built by itself and goes on whole.
- * @param {object} s a built assembly
+ * @param {object} s a built assembly @param {(s: object) => boolean} [isOne] which assemblies count (those with joins)
  * @returns {{ id: string, ref: string, set: boolean, s: object, places: number[][] }[]} id: the way to it (cell.box); ref:
  *   its assembly; set: whether a layout gives values to it or to an assembly it is in; places: where each assembly on that way stands in
  *   the one it is in, the outermost first, as 12 numbers by rows
  */
-export function framesInside(s) {
+export function framesInside(s, isOne = (sub) => !!sub.joins?.length) {
   const out = [],
     walk = (at, way, set, places) => {
       const placed = at.items?.some((it) => it.sub) ? placeItems(at.motion, at.jointValues) : [];
@@ -377,7 +377,7 @@ export function framesInside(s) {
           places: [...places, placed[at.motion.items.findIndex((m) => m[0] === it.id)]],
         };
         walk(it.sub, `${x.id}.`, x.set, x.places);
-        if (it.sub.joins?.length) out.push(x);
+        if (isOne(it.sub)) out.push(x);
       }
     };
   walk(s, '', false, []);

@@ -20,6 +20,7 @@ import { schemaFindings, ruleSetSchemaFindings } from './schema.mjs';
 import { rawNumbers, rawFindings } from './raw-numbers.mjs';
 import { problemFile } from './optimise.mjs';
 import { checkAssembly as assemblyChecks, sweep } from './assembly.mjs';
+import { withFramesInside } from './insidechecks.mjs';
 import { analyses } from './analyses.mjs';
 import { plateFindings } from './plate-near.mjs';
 import { readMaterial, projectMaterial, anyPlastic } from './materials.mjs';
@@ -366,8 +367,9 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
 
 /**
  * An assembly's findings in each of its poses (or the one asked for), what is the same in every pose said once and
- * the rest under the pose's name, after its files' schema check: what cad check gives before a sweep, and what cad kit
- * and cad frame --size --write count.
+ * the rest under the pose's name, after its files' schema check, then those of each frame inside it, judged as it is by
+ * itself (lib/insidechecks.mjs): what cad check gives before a sweep, and what cad kit and cad frame --size --write
+ * count.
  * @param {any} s the assembly built (lib/assembly.mjs buildAssembly)
  * @param {{ pose?: string, raw?: any, progress?: (e: any) => void }} [options] `pose`: that pose alone; `raw`: the
  *   assembly as it would be written, checked in place of its file's; `progress`: told how far the checks have got
@@ -375,6 +377,15 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
  * @returns {Finding[]}
  */
 export function assemblyFindings(s, { pose, raw, progress } = {}) {
+  return withFramesInside(s, ownFindings(s, { pose, raw, progress }), (sub, id) =>
+    ownFindings(sub, {
+      progress: progress ? (e) => progress({ ...e, pose: [id, e.pose].filter(Boolean).join(', ') }) : undefined,
+    }),
+  );
+}
+
+// The same without the frames inside: what an assembly's own checks give
+function ownFindings(s, { pose, raw, progress } = {}) {
   const a = s.a,
     poses = pose ? [pose] : Object.keys(s.motion.poses);
   const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),

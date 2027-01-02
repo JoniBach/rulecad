@@ -702,22 +702,24 @@ export function frameJoins(set, beams) {
 }
 
 /**
+ * Whether an assembly has a frame: a placed beam, and joins or something said of the frame in "frame" (parts held by
+ * other means are none: fastened to a plate, a lone upright on a printed base). @param {object} s a built assembly
+ */
+export const isFrame = (s) =>
+  !!s.motion &&
+  s.objects.some((o) => o.beam && !o.unplaced) &&
+  (!!s.joins?.length || ['supports', 'limit', 'points', 'rack', 'printed', 'size'].some((k) => s.a.frame?.[k] != null));
+
+/**
  * The frame's input (@rulecad/frames/check's structuralModel) read from a built assembly, with the setting it was read in:
  * each pose with every item's place in it and each pushing joint's axis, so the frame package need not place them.
- * Null where the assembly has no frame: no placed beam, or beams with no joins and nothing said of the frame (parts
- * held by other means: fastened to a plate, a lone upright on a printed base). Refused by name: the "frame" options as
- * frameOptions refuses them, frame.points or frame.supports that name no beam of the frame, or say neither pinned,
- * fixed nor resting.
+ * Null where the assembly has no frame (isFrame). Refused by name: the "frame" options as frameOptions refuses them,
+ * frame.points or frame.supports that name no beam of the frame, or say neither pinned, fixed nor resting.
  * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
  * @returns {{ input: object, set: object, fb: object } | null}
  */
 export function frameInputOf(s, helpers) {
-  if (!s.motion || !s.objects.some((o) => o.beam && !o.unplaced)) return null;
-  if (
-    !s.joins?.length &&
-    !['supports', 'limit', 'points', 'rack', 'printed', 'size'].some((k) => s.a.frame?.[k] != null)
-  )
-    return null;
+  if (!isFrame(s)) return null;
   const set = frameSetting(s, helpers),
     fb = frameBeams(set),
     { beams, missing } = fb;
